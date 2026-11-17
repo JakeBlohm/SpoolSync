@@ -1,0 +1,18 @@
+{
+  "_comment": "# INVENTED FIXTURE - replace with real data",
+  "result": {
+    "status": {
+      "box": {
+        "api_version": 1,
+        "loaded_slot": 1,
+        "slots": [
+          {"material": "PETG", "color": "#000000", "present": true},
+          {"material": "PLA", "color": "#FFFFFF", "present": true},
+          {"material": "None", "color": "#000000", "present": false},
+          {"material": "PLA", "color": "#1E88E5", "present": true},
+          {"material": "TPU", "color": "#FF0000", "present": true, "external": true}
+        ]
+      }
+    }
+  }
+}

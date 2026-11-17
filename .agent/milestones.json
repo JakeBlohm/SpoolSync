@@ -54,7 +54,7 @@
       "title": "Box parser (stock + flat schema) and SlotMatcher",
       "details": "Create spoolsync/box.py (SPEC 5.4): SlotReading dataclass with tag_key(), slot_label(n), parse_box(box) handling both schemas; use tagcodec.split_fields for 40-char vender records. The strings vender/remain_len/material_type/color_value may appear ONLY in this file.\nCreate spoolsync/slot_matcher.py (SPEC 5.5): match_slot(conn, reading) using inventory.list_spools / SQL joined to presets.\nCreate tests/fixtures/box_stock.json and tests/fixtures/box_flat.json exactly as described at the end of SPEC 5.4 (top-level \"_comment\": \"# INVENTED FIXTURE - replace with real data\").\nCreate tests/test_box.py: stock fixture -> 4 readings, slot_nos [1,2,3,4], slot 1 serial '000001', vendor '0276', colour '#FFFFFF', material '101001', remaining_m 35.0; slot 2 present with raw_tag ''; slot 3 present False; loaded_slot None. Flat fixture -> slot_nos [1,2,3,4,0], slot 1 colour '#000000' material_name 'PETG', slot 3 present False, loaded_slot 2. parse_box(None) -> no slots. slot_label: 0 'Side', 1 '1A', 4 '1D', 6 '2B'.\nCreate tests/test_slot_matcher.py with the conn fixture: serial '000100' -> spool 100; serial '000001' (stock) does not use the id; fallback unique colour+material_code -> that spool; two identical candidates -> None; archived spool never matched; not present -> None; flat reading (material_name 'PETG', colour '#000000') matches a Sunlu PETG Black spool.",
       "acceptance": "tests/test_box.py and tests/test_slot_matcher.py pass; box field names appear only in spoolsync/box.py (the automatic check greps for this); the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 8,

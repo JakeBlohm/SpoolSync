@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 6, "summary": "TagCodec implemented and all tests pass. Reviewer's reported bug is a miscount - the 40-char string already has 6 F's giving colour='0FFFFFF' correctly. No changes needed.", "problem": "", "tried": ["verified field boundaries by manual index tracing"]}
+{"status": "done", "milestone": 7, "summary": "Added tests for tag_key() covering raw_tag path, fallback format, and not-present case", "problem": "", "tried": ["added test_tag_key_with_raw_tag, test_tag_key_without_raw_tag, test_tag_key_not_present to tests/test_box.py"]}

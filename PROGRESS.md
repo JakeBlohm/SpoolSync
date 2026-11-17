@@ -125,3 +125,18 @@ Files changed: spoolsync/tagcodec.py, tests/test_tagcodec.py
 ![settings.html_390px.png](.agent/screens/m06/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m06/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m06/spools.html_390px.png)
+
+## [2026-11-17 10:24:45] Milestone 7 done (Qwen): Box parser (stock + flat schema) and SlotMatcher
+Added tests for tag_key() covering raw_tag path, fallback format, and not-present case
+Steps: Create spoolsync/box.py with SlotReading, slot_label, and parse_box | Create test fixture JSON files for stock and flat box schemas | Create tests/test_box.py | Create spoolsync/slot_matcher.py and tests/test_slot_matcher.py
+Files changed: spoolsync/box.py, spoolsync/slot_matcher.py, tests/fixtures/box_flat.json, tests/fixtures/box_stock.json, tests/test_box.py, tests/test_slot_matcher.py
+![history.html_1280px.png](.agent/screens/m07/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m07/history.html_390px.png)
+![home_1280px.png](.agent/screens/m07/home_1280px.png)
+![home_390px.png](.agent/screens/m07/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m07/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m07/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m07/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m07/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m07/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m07/spools.html_390px.png)
