@@ -14,3 +14,5 @@ sourcemap.json
 *.rbxl
 *.rbxlx
 graphify-out/
+data/
+probe_output/

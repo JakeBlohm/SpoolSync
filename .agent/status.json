@@ -1,1 +1,1 @@
-{"status": "idle"}
+{"status": "done", "milestone": 1, "summary": "Added serve.sh and tests/test_smoke.py, and fixed serve.sh to run uvicorn from the project venv.", "problem": "", "tried": ["created serve.sh", "created tests/test_smoke.py", "changed serve.sh to use .venv/bin/python -m uvicorn"]}
