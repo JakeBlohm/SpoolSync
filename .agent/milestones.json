@@ -33,7 +33,7 @@
       "title": "Inventory module: presets, spools, apply_usage, weigh-in",
       "details": "Create spoolsync/inventory.py with every function in SPEC 5.1 (list_presets, get_preset, create_preset, create_spool, get_spool, list_spools, update_spool, archive_spool, apply_usage, weigh_in, spool_usage) and a private `_spool_dict(row)` that builds the spool dict shape of SPEC 5.1 from a SELECT joining spools with presets (preset name AS preset_name, brand, material). apply_usage is the ONLY code that changes remaining_g after creation, inside `with conn:`.\nCreate tests/test_inventory.py using the `conn` fixture: create_spool defaults (preset 3 -> remaining 1000, colour '#000000', id 100, serial '000100', label 'Sunlu PETG'); colour_name 'Black' -> label 'Sunlu PETG Black'; unknown preset -> ValueError; list_spools filters (material, brand, low, q, archived hides/shows); update_spool rejects 'remaining_g' with ValueError; apply_usage 12.5 -> remaining 987.5 and one usage row with source 'gcode'; apply_usage down to 4 g -> archived True; weigh_in(gross 755) on preset 3 (spool weight 155) -> remaining 600 and a 'manual' usage row of 400; weigh_in above current adds weight (negative usage); archive_spool clears it from slots; percent and low are correct (low_threshold 100, remaining 90 -> low True).",
       "acceptance": "tests/test_inventory.py passes with all cases listed; grep shows 'remaining_g =' UPDATE only inside apply_usage in spoolsync/; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 5,

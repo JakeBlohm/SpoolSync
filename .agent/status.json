@@ -1,11 +1,1 @@
-{
-  "status": "done",
-  "milestone": 16,
-  "summary": "Replaced config DEFAULTS and config.yaml with SPEC 3 values, set save_config to use sort_keys=False, and added tests/test_config.py.",
-  "problem": "",
-  "tried": [
-    "updated spoolsync/config.py DEFAULTS and save_config",
-    "replaced config.yaml with SPEC 3 YAML",
-    "created tests/test_config.py"
-  ]
-}
+{"status": "done", "milestone": 4, "summary": "Added tests/test_inventory.py covering inventory create/list/update/usage/weigh-in/archive behaviour, and added missing get_spool/list_spool helpers to spoolsync/inventory.py.", "problem": "", "tried": ["created inventory tests", "added missing inventory query functions"]}

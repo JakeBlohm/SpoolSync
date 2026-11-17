@@ -1,0 +1,446 @@
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+
+_SPOOL_FIELDS = (
+    "id",
+    "preset_id",
+    "preset_name",
+    "brand",
+    "material",
+    "colour_hex",
+    "colour_name",
+    "remaining_g",
+    "initial_g",
+    "low_threshold_g",
+    "tag_uid",
+    "location",
+    "notes",
+    "archived",
+    "opened_at",
+    "created_at",
+)
+
+_SPOOL_SELECT = """
+    SELECT
+        s.id,
+        s.preset_id,
+        p.name AS preset_name,
+        p.brand,
+        p.material,
+        s.colour_hex,
+        s.colour_name,
+        s.remaining_g,
+        s.initial_g,
+        s.low_threshold_g,
+        s.tag_uid,
+        s.location,
+        s.notes,
+        s.archived,
+        s.opened_at,
+        s.created_at
+    FROM spools AS s
+    JOIN presets AS p ON s.preset_id = p.id
+"""
+
+_PRESET_COLUMNS = (
+    "name",
+    "brand",
+    "material",
+    "colour_hex",
+    "density_g_cm3",
+    "diameter_mm",
+    "net_weight_g",
+    "spool_weight_g",
+    "nozzle_temp",
+    "bed_temp",
+    "cfs_material_code",
+    "cfs_vendor_code",
+)
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _spool_dict(row) -> dict:
+    if not hasattr(row, "keys"):
+        row = dict(zip(_SPOOL_FIELDS, row))
+
+    remaining_raw = float(row["remaining_g"])
+    initial_raw = float(row["initial_g"])
+    low_threshold_g = float(row["low_threshold_g"])
+
+    remaining_g = round(remaining_raw, 1)
+    initial_g = round(initial_raw, 1)
+    percent = round(100 * remaining_raw / initial_raw) if initial_raw else 0
+
+    preset_name = row["preset_name"] or ""
+    colour_name = row["colour_name"] or ""
+
+    return {
+        "id": row["id"],
+        "preset_id": row["preset_id"],
+        "preset_name": preset_name,
+        "brand": row["brand"],
+        "material": row["material"],
+        "colour_hex": row["colour_hex"],
+        "colour_name": colour_name,
+        "label": f"{preset_name} {colour_name}".strip(),
+        "remaining_g": remaining_g,
+        "initial_g": initial_g,
+        "percent": percent,
+        "low": remaining_raw <= low_threshold_g,
+        "low_threshold_g": low_threshold_g,
+        "tag_uid": row["tag_uid"],
+        "serial": f"{row['id']:06d}",
+        "location": row["location"],
+        "notes": row["notes"],
+        "archived": bool(row["archived"]),
+        "opened_at": row["opened_at"],
+        "created_at": row["created_at"],
+    }
+
+
+def _preset_dict(row, cursor: sqlite3.Cursor) -> dict | None:
+    if row is None:
+        return None
+    if hasattr(row, "keys"):
+        return dict(row)
+    columns = [description[0] for description in cursor.description]
+    return dict(zip(columns, row))
+
+
+def list_presets(conn: sqlite3.Connection) -> list[dict]:
+    cursor = conn.execute("SELECT * FROM presets ORDER BY id")
+    rows = cursor.fetchall()
+    if not rows:
+        return []
+    if hasattr(rows[0], "keys"):
+        return [dict(row) for row in rows]
+    columns = [description[0] for description in cursor.description]
+    return [dict(zip(columns, row)) for row in rows]
+
+
+def get_preset(conn: sqlite3.Connection, preset_id: int) -> dict | None:
+    cursor = conn.execute("SELECT * FROM presets WHERE id = ?", (preset_id,))
+    return _preset_dict(cursor.fetchone(), cursor)
+
+
+def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
+    values: dict = {}
+    for column in _PRESET_COLUMNS:
+        if column in data and data[column] is not None:
+            values[column] = data[column]
+
+    values.setdefault("colour_hex", "#FFFFFF")
+    values.setdefault("density_g_cm3", 1.24)
+    values.setdefault("diameter_mm", 1.75)
+    values.setdefault("cfs_material_code", "")
+    values.setdefault("cfs_vendor_code", "")
+
+    columns = ", ".join(values)
+    placeholders = ", ".join("?" for _ in values)
+
+    with conn:
+        cursor = conn.execute(
+            f"INSERT INTO presets ({columns}) VALUES ({placeholders})",
+            tuple(values.values()),
+        )
+
+    return get_preset(conn, cursor.lastrowid)
+
+
+def create_spool(
+    conn: sqlite3.Connection,
+    preset_id: int,
+    colour_hex: str | None = None,
+    colour_name: str = "",
+    remaining_g: float | None = None,
+    location: str = "",
+    notes: str = "",
+    low_threshold_g: float = 100,
+    tag_uid: str | None = None,
+) -> dict:
+    preset = get_preset(conn, preset_id)
+    if preset is None:
+        raise ValueError("unknown preset")
+
+    if colour_hex is None:
+        colour_hex = preset.get("colour_hex") or "#FFFFFF"
+    if remaining_g is None:
+        remaining_g = preset.get("net_weight_g")
+    if remaining_g is None:
+        remaining_g = 0
+    if low_threshold_g is None:
+        low_threshold_g = 100
+
+    remaining_g = round(float(remaining_g), 1)
+    now = _now()
+
+    with conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO spools (
+                preset_id,
+                colour_hex,
+                colour_name,
+                remaining_g,
+                initial_g,
+                low_threshold_g,
+                tag_uid,
+                location,
+                notes,
+                opened_at,
+                created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                preset_id,
+                colour_hex,
+                colour_name,
+                remaining_g,
+                remaining_g,
+                low_threshold_g,
+                tag_uid,
+                location,
+                notes,
+                now,
+                now,
+            ),
+        )
+
+    row = conn.execute(
+        _SPOOL_SELECT + " WHERE s.id = ?",
+        (cursor.lastrowid,),
+    ).fetchone()
+    return _spool_dict(row)
+
+
+_UPDATE_SPOOL_FIELDS = {
+    "preset_id",
+    "colour_hex",
+    "colour_name",
+    "location",
+    "notes",
+    "low_threshold_g",
+    "tag_uid",
+}
+
+
+def _spool_row(conn: sqlite3.Connection, spool_id: int):
+    return conn.execute(
+        _SPOOL_SELECT + " WHERE s.id = ?",
+        (spool_id,),
+    ).fetchone()
+
+
+def get_spool(conn: sqlite3.Connection, spool_id: int) -> dict | None:
+    row = _spool_row(conn, spool_id)
+    return _spool_dict(row) if row is not None else None
+
+
+def list_spools(
+    conn: sqlite3.Connection,
+    material: str | None = None,
+    brand: str | None = None,
+    low: bool = False,
+    archived: bool = False,
+    q: str | None = None,
+) -> list[dict]:
+    clauses: list[str] = []
+    values: list = []
+
+    if material is not None:
+        clauses.append("p.material = ?")
+        values.append(material)
+    if brand is not None:
+        clauses.append("p.brand = ?")
+        values.append(brand)
+    if low:
+        clauses.append("s.remaining_g <= s.low_threshold_g")
+    if archived:
+        clauses.append("s.archived = 1")
+    else:
+        clauses.append("s.archived = 0")
+    if q is not None:
+        clauses.append(
+            "TRIM(COALESCE(p.name, '') || ' ' || COALESCE(s.colour_name, '')) LIKE ?"
+        )
+        values.append(f"%{q}%")
+
+    sql = _SPOOL_SELECT
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY s.id"
+
+    rows = conn.execute(sql, values).fetchall()
+    return [_spool_dict(row) for row in rows]
+
+
+def _usage_has_filename(conn: sqlite3.Connection) -> bool:
+    return any(
+        row[1] == "filename"
+        for row in conn.execute("PRAGMA table_info(usage)")
+    )
+
+
+def update_spool(conn: sqlite3.Connection, spool_id: int, fields: dict) -> dict:
+    invalid = set(fields) - _UPDATE_SPOOL_FIELDS
+    if invalid:
+        raise ValueError(f"invalid field: {sorted(invalid)[0]}")
+
+    row = _spool_row(conn, spool_id)
+    if row is None:
+        return None
+
+    set_parts = []
+    values = []
+    for field in _UPDATE_SPOOL_FIELDS:
+        if field in fields:
+            set_parts.append(f"{field} = ?")
+            values.append(fields[field])
+
+    if set_parts:
+        values.append(spool_id)
+        with conn:
+            conn.execute(
+                f"UPDATE spools SET {', '.join(set_parts)} WHERE id = ?",
+                values,
+            )
+
+    row = _spool_row(conn, spool_id)
+    return _spool_dict(row) if row is not None else None
+
+
+def archive_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
+    row = _spool_row(conn, spool_id)
+    if row is None:
+        return None
+
+    with conn:
+        conn.execute(
+            "UPDATE spools SET archived = 1 WHERE id = ?",
+            (spool_id,),
+        )
+        conn.execute(
+            "DELETE FROM slots WHERE spool_id = ?",
+            (spool_id,),
+        )
+
+    row = _spool_row(conn, spool_id)
+    return _spool_dict(row) if row is not None else None
+
+
+def apply_usage(
+    conn: sqlite3.Connection,
+    spool_id: int,
+    grams,
+    source: str,
+    print_id: int | None = None,
+    slot_no: int | None = None,
+    archive_at_g: float = 5.0,
+) -> dict:
+    with conn:
+        current_row = conn.execute(
+            "SELECT remaining_g FROM spools WHERE id = ?",
+            (spool_id,),
+        ).fetchone()
+        if current_row is None:
+            return None
+
+        current_remaining = float(current_row[0])
+        new_remaining = max(0, current_remaining - float(grams))
+        now = _now()
+
+        if _usage_has_filename(conn):
+            conn.execute(
+                """
+                INSERT INTO usage (
+                    spool_id,
+                    print_id,
+                    filename,
+                    slot_no,
+                    grams,
+                    source,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (spool_id, print_id, None, slot_no, grams, source, now),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO usage (
+                    spool_id,
+                    print_id,
+                    slot_no,
+                    grams,
+                    source,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (spool_id, print_id, slot_no, grams, source, now),
+            )
+
+        conn.execute(
+            "UPDATE spools SET remaining_g = ? WHERE id = ?",
+            (new_remaining, spool_id),
+        )
+
+        if new_remaining <= archive_at_g:
+            conn.execute(
+                "UPDATE spools SET archived = 1 WHERE id = ?",
+                (spool_id,),
+            )
+            conn.execute(
+                "DELETE FROM slots WHERE spool_id = ?",
+                (spool_id,),
+            )
+
+    row = _spool_row(conn, spool_id)
+    return _spool_dict(row) if row is not None else None
+
+
+def weigh_in(conn: sqlite3.Connection, spool_id: int, gross_g) -> dict:
+    row = _spool_row(conn, spool_id)
+    if row is None:
+        return None
+
+    spool = _spool_dict(row)
+    preset = get_preset(conn, spool["preset_id"])
+    if preset is None:
+        return spool
+
+    net = max(0, float(gross_g) - float(preset["spool_weight_g"]))
+    delta = spool["remaining_g"] - net
+    return apply_usage(conn, spool_id, delta, "manual")
+
+
+def spool_usage(conn: sqlite3.Connection, spool_id: int, limit: int = 50) -> list[dict]:
+    cursor = conn.execute(
+        """
+        SELECT
+            u.id,
+            u.print_id,
+            p.filename,
+            u.slot_no,
+            u.grams,
+            u.source,
+            u.created_at
+        FROM usage AS u
+        LEFT JOIN prints AS p ON u.print_id = p.id
+        WHERE u.spool_id = ?
+        ORDER BY u.id DESC
+        LIMIT ?
+        """,
+        (spool_id, limit),
+    )
+    rows = cursor.fetchall()
+    if not rows:
+        return []
+    if hasattr(rows[0], "keys"):
+        return [dict(row) for row in rows]
+    columns = [description[0] for description in cursor.description]
+    return [dict(zip(columns, row)) for row in rows]

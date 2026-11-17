@@ -72,3 +72,18 @@ Files changed: config.yaml, spoolsync/config.py, tests/test_config.py
 ![settings.html_390px.png](.agent/screens/m16/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m16/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m16/spools.html_390px.png)
+
+## [2026-11-17 10:01:52] Milestone 4 done (Qwen): Inventory module: presets, spools, apply_usage, weigh-in
+Added tests/test_inventory.py covering inventory create/list/update/usage/weigh-in/archive behaviour, and added missing get_spool/list_spool helpers to spoolsync/inventory.py.
+Steps: Create inventory.py with _spool_dict and read/create functions | Add update_spool, archive_spool, apply_usage, weigh_in, spool_usage | Create tests/test_inventory.py with all test cases
+Files changed: spoolsync/inventory.py, tests/test_inventory.py
+![history.html_1280px.png](.agent/screens/m04/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m04/history.html_390px.png)
+![home_1280px.png](.agent/screens/m04/home_1280px.png)
+![home_390px.png](.agent/screens/m04/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m04/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m04/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m04/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m04/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m04/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m04/spools.html_390px.png)
