@@ -224,3 +224,10 @@ Files changed: site/css/style.css, site/index.html, site/js/api.js, site/js/dash
 ![settings.html_390px.png](.agent/screens/m12/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m12/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m12/spools.html_390px.png)
+
+## [2026-11-17] Manager review (after m12)
+- Going well: m9-m12 all passed on Qwen's first try; check.sh is honest (syntax error in site/js/dashboard.js -> CHECK FAILED, restored -> passes; 129 tests).
+- Found: dashboard slot cards show "Slot 1" + "1A" and never the spool label (SPEC 7.4 wants "Slot 1A" + "Sunlu PETG Black"); spoolsync/api.py guesses slot-table names/columns and can CREATE TABLE - drift from db.py.
+- Changes: new pending m17 (fix both) runs before m13. Browser check now supports per-page `expect` texts; screenshot_plan.json expects the dashboard texts, so check.sh FAILS until m17 lands (intended - it is the m17 acceptance). Add expects for spools/presets/history/settings once m13/m14 are done.
+- System: m12 spent 46 of its 51 min in the test-gap round writing node+fake-DOM tests for browser JS. Kit change: test-gap skips browser .js in web projects without a JS test runner, its prompt is no longer Godot-only, and ocd/web_check.py (with `expect`) is refreshed from the kit each milestone. No tuning changed.
+- LESSONS: +2 (render SPEC wording literally / expect list; schema only in db.py). Shared web.md: +2.

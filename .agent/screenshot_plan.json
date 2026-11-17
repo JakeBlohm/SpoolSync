@@ -9,5 +9,8 @@
   "widths": [
     1280,
     390
-  ]
+  ],
+  "expect": {
+    "/": ["CFS slots", "Slot 1A", "Sunlu PETG Black", "620 g", "LOW", "Camera not configured - set it in Settings."]
+  }
 }

@@ -11,3 +11,5 @@ Curated by the manager. Read before every task.
 - tools/probe_k2.py is the Phase 0 probe (SPEC 8); don't move or rename it.
 - A `sqlite3.Row` never equals a tuple: compare `tuple(row) == (...)` or `row["col"] == x` (m8 lost a try on `row == (0, "complete")`).
 - Tests must never open network sockets: test MoonrakerAdapter with `httpx.MockTransport` or by testing its parse helpers on dicts, and test the app with FastAPI `TestClient` and the `client` fixture.
+- The browser check reads `expect` in .agent/screenshot_plan.json: each page must SHOW those exact texts after its JS runs. Render SPEC 7 wording literally (slot card: meta "Slot 1A" + bold spool label, not "Slot 1" + "1A").
+- The DB schema lives only in spoolsync/db.py. Never CREATE TABLE, read sqlite_master/PRAGMA table_info, or guess column names elsewhere - query the SPEC 4 columns directly (m11 api.py did all three).

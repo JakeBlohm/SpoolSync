@@ -6,7 +6,10 @@
 
 Starts the app with ./serve.sh (must serve on http://127.0.0.1:8000), or serves ./site
 statically if there is no serve.sh. Pages come from .agent/screenshot_plan.json:
-  {"pages": ["/", "/about"], "widths": [1280, 390]}
+  {"pages": ["/", "/about"], "widths": [1280, 390],
+   "expect": {"/": ["Dashboard", "Sunlu PETG Black"]}}
+"expect" (optional, check mode): text each page's rendered body must contain after its
+scripts ran - catches pages that load without errors but render nothing / the wrong data.
 """
 import json
 import os
@@ -83,6 +86,16 @@ def main() -> None:
                     if resp is None or resp.status >= 400:
                         problems.append(f"HTTP {resp.status if resp else 'no response'} for {path}")
                     page.wait_for_timeout(800)
+                    want = (cfg.get("expect") or {}).get(path) or []
+                    if want:
+                        try:
+                            body = page.inner_text("body")
+                        except Exception as e:  # noqa: BLE001
+                            body = ""
+                            problems.append(f"could not read text of {path}: {e}")
+                        for text in want:
+                            if str(text) not in body:
+                                problems.append(f"{path} @{width}px: expected text not shown: {text!r}")
                     if mode == "shots" and out_dir:
                         out_dir.mkdir(parents=True, exist_ok=True)
                         name = (path.strip("/").replace("/", "_") or "home") + f"_{width}px.png"
