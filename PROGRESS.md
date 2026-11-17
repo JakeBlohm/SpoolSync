@@ -46,3 +46,15 @@ Files changed: check.sh, config.yaml, spoolsync/config.py, spoolsync/db.py, spoo
 ![settings.html_390px.png](.agent/screens/m03/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m03/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m03/spools.html_390px.png)
+
+## [2026-11-17] Manager review (after milestone 3)
+**Going well:** M1-M3 each passed on Qwen's first try in about 5 minutes, with auto-split working. I checked that check.sh is honest: it passes on clean code, FAILS when db.py has a syntax error, and passes again after restoring it. The DB schema matches SPEC 4.1 exactly, the presets are verified row by row against SPEC 4.2, and conftest blocks the network.
+**Problem found:** `spoolsync/config.py` DEFAULTS was invented (`{"printer": {host 127.0.0.1, port 7125}}`). SPEC 3 has 7 keys: demo, database.path, port 0, poll_seconds, spools, api.token, camera, orca_proxy. Tests passed because they compare load_config to the same wrong DEFAULTS. M10 and M11 depend on these keys.
+**Root cause (system):** orchestrator.py defined `cited_spec` twice. The planner's version shadowed the reviewer's, and it only matched "N.N", so "SPEC 3" never reached the planner or the reviewer. The planner then wrote the wrong dict into the step text.
+**Changes:**
+- Kit (staging): renamed the planner helper to `planner_spec`, so the reviewer's `cited_spec` works again. It now also includes whole top-level cites such as "SPEC 3" with their subsections. Verified on M3: the planner now sees §3, §4, §4.1 and §4.2.
+- New pending milestone **16** (runs next, before 4): replace DEFAULTS and config.yaml with SPEC 3 exactly, plus tests/test_config.py with literal-value asserts.
+- LESSONS.md: 5 rules (SPEC beats step text, no tautological tests, seams, fixtures).
+- Shared general.md: extended the planner/SPEC rule.
+- Tuning: no change. There were no retries or timeouts, so nothing to tune.
+**Risks:** M6 (tagcodec AES) and M8 (UsageEngine) are the hardest logic. Screenshots show empty page shells, which is expected until M12.

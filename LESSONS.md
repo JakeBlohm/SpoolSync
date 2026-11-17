@@ -1,3 +1,9 @@
 # Lessons learned
 
 Curated by the manager. Read before every task.
+
+- When a step's instructions and SPEC.md disagree, SPEC.md wins. Copy dicts, SQL and table rows from SPEC verbatim; never trim them to a "minimal" version (m3 shipped a 1-key config DEFAULTS instead of SPEC 3's 7 keys).
+- A test that compares code to another value in the same code (e.g. `load_config(missing) == DEFAULTS`) proves nothing about SPEC. Also assert literal SPEC values (`DEFAULTS['printer']['port'] == 0`).
+- Every spoolsync/*.py starts with `from __future__ import annotations`; times use `datetime.now().isoformat(timespec="seconds")`.
+- Never hard-code Moonraker ports (7125/4408), box field names or CFS keys outside the one file SPEC 11 allows - check.sh greps for them.
+- Use the `conn` fixture from tests/conftest.py for DB tests; never open data/spoolsync.db in tests.
