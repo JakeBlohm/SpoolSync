@@ -1,0 +1,193 @@
+import argparse
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+def default_fetch(url, headers=None) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, resp.read()
+    except Exception:
+        return 0, b""
+
+
+def find_port(host, fetch, ports=(7125, 4408)) -> int | None:
+    for port in ports:
+        status, _ = fetch(f"http://{host}:{port}/server/info")
+        if status == 200:
+            return port
+    return None
+
+
+def first_lines(text: str, n: int) -> str:
+    lines = text.splitlines()
+    return "\n".join(lines[:n])
+
+
+def last_lines(text: str, n: int) -> str:
+    if n <= 0:
+        return ""
+    lines = text.splitlines()
+    return "\n".join(lines[-n:])
+
+
+def main(argv=None, fetch=None) -> int:
+    if fetch is None:
+        fetch = default_fetch
+
+    parser = argparse.ArgumentParser(description="Probe a Creality K2 Moonraker endpoint.")
+    parser.add_argument("host")
+    parser.add_argument("--out", default="probe_output")
+    args = parser.parse_args(argv)
+
+    port = find_port(args.host, fetch)
+    if port is None:
+        print("No Moonraker on 7125 or 4408")
+        return 2
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    base = f"http://{args.host}:{port}"
+    summary_lines = [f"port={port}"]
+    steps: dict[str, str] = {}
+
+    def write_json(name: str, data) -> None:
+        (out_dir / name).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def write_null(name: str) -> None:
+        (out_dir / name).write_text("null\n", encoding="utf-8")
+
+    def fetch_json(url: str, name: str, headers=None):
+        status, body = fetch(url, headers=headers)
+        if status == 200:
+            try:
+                data = json.loads(body.decode("utf-8", errors="replace"))
+            except Exception:
+                data = None
+            if data is None:
+                write_null(name)
+                steps[name] = "failed"
+            else:
+                write_json(name, data)
+                steps[name] = "ok"
+            return data
+        write_null(name)
+        steps[name] = "failed"
+        return None
+
+    fetch_json(f"{base}/server/info", "server_info.json")
+    fetch_json(f"{base}/printer/objects/list", "objects_list.json")
+    query_raw = fetch_json(f"{base}/printer/objects/query?box&print_stats&virtual_sdcard", "query_raw.json")
+
+    objects = {}
+    if isinstance(query_raw, dict):
+        result = query_raw.get("result")
+        if isinstance(result, dict):
+            candidate = result.get("objects")
+            if isinstance(candidate, dict):
+                objects = candidate
+
+    for key in ("box", "print_stats", "virtual_sdcard"):
+        value = objects.get(key)
+        if value is None:
+            write_null(f"{key}.json")
+            steps[f"{key}.json"] = "missing"
+        else:
+            write_json(f"{key}.json", value)
+            steps[f"{key}.json"] = "ok"
+
+    print_stats = objects.get("print_stats")
+    filename = None
+    if isinstance(print_stats, dict):
+        candidate = print_stats.get("filename")
+        if isinstance(candidate, str) and candidate:
+            filename = candidate
+
+    if filename is None:
+        status, body = fetch(f"{base}/server/files/list?root=gcodes")
+        if status == 200:
+            try:
+                files = json.loads(body.decode("utf-8", errors="replace"))
+            except Exception:
+                files = None
+            if isinstance(files, list):
+                candidates = [
+                    entry
+                    for entry in files
+                    if isinstance(entry, dict)
+                    and isinstance(entry.get("path"), str)
+                    and entry.get("path")
+                ]
+                if candidates:
+                    def modified_key(entry: dict):
+                        modified = entry.get("modified")
+                        if isinstance(modified, (int, float)) and not isinstance(modified, bool):
+                            return modified
+                        return -1
+
+                    filename = max(candidates, key=modified_key).get("path")
+
+    if filename is not None:
+        gcode_url = f"{base}/server/files/gcodes/{filename}"
+        gcode_targets = (
+            ("gcode_head.txt", {"Range": "bytes=0-262143"}, first_lines),
+            ("gcode_tail.txt", {"Range": "bytes=-262144"}, last_lines),
+        )
+        for name, headers, line_selector in gcode_targets:
+            status, body = fetch(gcode_url, headers=headers)
+            if status in (200, 206):
+                text = body.decode("utf-8", errors="replace")
+                (out_dir / name).write_text(line_selector(text, 300) + "\n", encoding="utf-8")
+                steps[name] = "ok"
+            else:
+                (out_dir / name).write_text("", encoding="utf-8")
+                steps[name] = "failed"
+    else:
+        for name in ("gcode_head.txt", "gcode_tail.txt"):
+            (out_dir / name).write_text("", encoding="utf-8")
+            steps[name] = "skipped"
+
+    box = objects.get("box")
+    if isinstance(box, dict):
+        if "T1" in box:
+            summary_lines.append("box: T1 present")
+        elif "slots" in box:
+            summary_lines.append("box: slots present")
+        else:
+            summary_lines.append("box: present without T1/slots")
+    else:
+        summary_lines.append("box: missing")
+
+    def has_40_char_record(value) -> bool:
+        if isinstance(value, str):
+            return len(value) == 40 and value.isalnum()
+        if isinstance(value, dict):
+            return any(has_40_char_record(item) for item in value.values())
+        if isinstance(value, list):
+            return any(has_40_char_record(item) for item in value)
+        return False
+
+    summary_lines.append(f"tag_record_40: {'yes' if has_40_char_record(box) else 'no'}")
+    summary_lines.append(f"filename: {filename if filename is not None else 'none'}")
+    for name in (
+        "server_info.json",
+        "objects_list.json",
+        "query_raw.json",
+        "box.json",
+        "print_stats.json",
+        "virtual_sdcard.json",
+        "gcode_head.txt",
+        "gcode_tail.txt",
+    ):
+        summary_lines.append(f"{name}: {steps.get(name, 'missing')}")
+
+    (out_dir / "summary.txt").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

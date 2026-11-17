@@ -12,7 +12,7 @@
       "title": "Phase 0 probe script tools/probe_k2.py + tests",
       "details": "Create tools/probe_k2.py exactly as SPEC 8.1 describes (stdlib only: urllib.request, json, argparse, pathlib). Functions: `default_fetch(url, headers=None) -> (status, body_bytes)` using urllib with timeout 5 (returns (0, b'') on any error), `find_port(host, fetch, ports=(7125, 4408)) -> int | None`, `last_lines(text, n)`, `first_lines(text, n)`, `main(argv=None, fetch=None) -> int`, and `if __name__ == '__main__': sys.exit(main())`. Output files go to --out (default probe_output) : server_info.json, objects_list.json, query_raw.json, box.json, print_stats.json, virtual_sdcard.json, gcode_head.txt, gcode_tail.txt, summary.txt. Missing data (e.g. no box key) -> write the file with `null` and note it in summary.txt, never crash.\nCreate tests/test_probe_k2.py: load the module with importlib.util.spec_from_file_location from tools/probe_k2.py. Build a fake fetch from a dict {url: (status, bytes)}; unknown url -> (0, b''). Tests: (1) test_find_port_falls_back_to_4408: 7125 fails, 4408 /server/info returns 200 -> 4408; (2) test_no_moonraker_returns_2; (3) test_main_writes_files: fake responses for port 7125 (server/info, objects/list, the objects query with a box containing T1, print_stats filename 'a.gcode', the gcode url) -> main([host, '--out', str(tmp_path)], fetch=fake) == 0 and box.json, gcode_head.txt, summary.txt exist; summary mentions 'T1'. The fake fetch should ignore the headers argument. Tests never touch the network.",
       "acceptance": "tests/test_probe_k2.py passes (3 tests above); tools/probe_k2.py imports only the standard library; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 3,

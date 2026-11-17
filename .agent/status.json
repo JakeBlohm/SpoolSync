@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 1, "summary": "Added serve.sh and tests/test_smoke.py, and fixed serve.sh to run uvicorn from the project venv.", "problem": "", "tried": ["created serve.sh", "created tests/test_smoke.py", "changed serve.sh to use .venv/bin/python -m uvicorn"]}
+{"status": "done", "milestone": 2, "summary": "Created tests/test_probe_k2.py with three offline tests for tools/probe_k2.py.", "problem": "", "tried": ["Created tests/test_probe_k2.py using importlib and a fake fetch dict.", "Covered port fallback, no Moonraker exit code, and main file output."]}

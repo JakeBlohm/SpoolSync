@@ -16,3 +16,18 @@ Files changed: .gitignore, requirements.txt, serve.sh, site/css/style.css, site/
 ![settings.html_390px.png](.agent/screens/m01/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m01/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m01/spools.html_390px.png)
+
+## [2026-11-17 09:39:57] Milestone 2 done (Qwen): Phase 0 probe script tools/probe_k2.py + tests
+Created tests/test_probe_k2.py with three offline tests for tools/probe_k2.py.
+Steps: Create tools/probe_k2.py with helper functions and main stub | Complete main() with full probe logic and file output | Create tests/test_probe_k2.py with 3 tests
+Files changed: tests/test_probe_k2.py, tools/probe_k2.py
+![history.html_1280px.png](.agent/screens/m02/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m02/history.html_390px.png)
+![home_1280px.png](.agent/screens/m02/home_1280px.png)
+![home_390px.png](.agent/screens/m02/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m02/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m02/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m02/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m02/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m02/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m02/spools.html_390px.png)
