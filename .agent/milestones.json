@@ -124,7 +124,7 @@
       "title": "Orca check script + README.md + Dockerfile",
       "details": "Create orca/spoolsync-check.py exactly as SPEC 8.2 (stdlib only: argparse, json, os, re, sys, urllib.request; functions parse_grams(text), default_post_json(url, payload, token), main(argv=None, post_json=None) -> int; `if __name__ == '__main__': sys.exit(main())`). Message format: `Slot 2 (Sunlu PETG Black) has 120 g, print needs 180 g` (grams rounded to whole numbers).\nCreate tests/test_orca_check.py: load via importlib.util.spec_from_file_location('spoolsync_check', <repo>/orca/spoolsync-check.py); write gcode to tmp_path; fake post_json returning {'ok': False, 'slots': [{'slot_no': 2, 'label': '1B', 'needed_g': 180, 'remaining_g': 120, 'enough': False, 'spool_label': 'Sunlu PETG Black'}]} -> exit 1 and stderr (capsys) contains 'Slot 2 (Sunlu PETG Black) has 120 g, print needs 180 g'; same with --warn-only -> exit 0 and 'WARNING'; ok True -> 0; post_json raising OSError -> 0 and no output; gcode without usage -> 0 and post_json never called; the payload sent is {'grams': [...]} parsed from the file.\nCreate Dockerfile (exact text SPEC 9) and README.md with the sections listed in SPEC 9 (include the SPEC 11 swap-point table).",
       "acceptance": "tests/test_orca_check.py passes; orca/spoolsync-check.py does not import spoolsync; Dockerfile and README.md exist with the SPEC 9 sections; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

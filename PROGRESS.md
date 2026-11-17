@@ -297,3 +297,18 @@ Files changed: site/js/settings.js, site/js/spools.js, site/settings.html
 ![settings.html_390px.png](.agent/screens/m18/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m18/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m18/spools.html_390px.png)
+
+## [2026-11-17 15:44:53] Milestone 15 done (Qwen): Orca check script + README.md + Dockerfile
+Created Dockerfile and README.md with the SPEC 9 sections and the SPEC 11 swap-point table. Follow-up: Added direct tests for parse_grams and default_post_json to satisfy test-gap check
+Steps: Create orca/spoolsync-check.py | Create tests/test_orca_check.py | Create Dockerfile and README.md
+Files changed: Dockerfile, README.md, orca/spoolsync-check.py, tests/test_orca_check.py
+![history.html_1280px.png](.agent/screens/m15/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m15/history.html_390px.png)
+![home_1280px.png](.agent/screens/m15/home_1280px.png)
+![home_390px.png](.agent/screens/m15/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m15/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m15/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m15/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m15/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m15/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m15/spools.html_390px.png)
