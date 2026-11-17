@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from spoolsync.app import create_app, get_conn
+from spoolsync.demo import seed_demo
+from spoolsync.events import EventBus
+
+
+def test_demo_spools_exist(demo_client):
+    db_path = demo_client.app.state.db_path
+    conn = sqlite3.connect(str(db_path))
+    try:
+        rows = conn.execute("SELECT id FROM spools ORDER BY id").fetchall()
+    finally:
+        conn.close()
+
+    assert [row[0] for row in rows] == [100, 101, 102, 103, 104]
+
+
+def test_websocket_sends_hello_first(demo_client):
+    with demo_client.websocket_connect("/ws") as ws:
+        message = ws.receive_json()
+
+    assert message == {"type": "hello"}
+
+
+def test_token_config_still_allows_health(tmp_path):
+    cfg = {
+        "demo": False,
+        "database": {"path": str(tmp_path / "app.db")},
+        "printer": {"adapter": "fake", "poll_seconds": 3600},
+        "spools": {"archive_at_g": 50},
+        "api": {"token": "secret"},
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.dump(cfg))
+
+    app = create_app(str(cfg_path))
+    with TestClient(app) as client:
+        assert client.get("/api/health").status_code == 200
+
+
+def test_get_conn_yields_valid_connection(tmp_path):
+    from spoolsync import db
+
+    db_path = tmp_path / "getconn.db"
+    db.connect(db_path)
+
+    fake_request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(db_path=str(db_path))))
+    gen = get_conn(fake_request)
+    conn = next(gen)
+    try:
+        assert isinstance(conn, sqlite3.Connection)
+        row = conn.execute("SELECT 1").fetchone()
+        assert row[0] == 1
+    finally:
+        try:
+            next(gen)
+        except StopIteration:
+            pass
+
+
+def test_seed_demo_creates_spools(conn):
+    bus = EventBus()
+    seed_demo(conn, bus)
+
+    rows = conn.execute("SELECT id FROM spools ORDER BY id").fetchall()
+    assert [row[0] for row in rows] == [100, 101, 102, 103, 104]
+
+    # Calling again should not duplicate
+    seed_demo(conn, bus)
+    rows = conn.execute("SELECT id FROM spools ORDER BY id").fetchall()
+    assert [row[0] for row in rows] == [100, 101, 102, 103, 104]

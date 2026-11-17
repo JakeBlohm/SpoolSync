@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from .box import slot_label
+from .slot_matcher import match_slot
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+class Watcher:
+    def __init__(self, adapter, conn, bus, engine, printer_id: int = 1):
+        self.adapter = adapter
+        self.conn = conn
+        self.bus = bus
+        self.engine = engine
+        self.printer_id = printer_id
+        self.last_state = None
+        self.last_snapshot = None
+        self._last_published_progress = None
+
+    def tick(self):
+        snap = self.adapter.get_snapshot()
+        self.last_snapshot = snap
+
+        if not snap.connected:
+            self.last_state = snap.state
+            return snap
+
+        changed = False
+        for reading in snap.slots:
+            row = self.conn.execute(
+                "SELECT * FROM slots WHERE printer_id = ? AND slot_no = ?",
+                (self.printer_id, reading.slot_no),
+            ).fetchone()
+
+            if row is not None and reading.tag_key() == row["tag_seen"]:
+                continue
+
+            spool_id = match_slot(self.conn, reading)
+            self.conn.execute(
+                "INSERT INTO slots ("
+                "printer_id, slot_no, spool_id, tag_seen, present, material_code, colour_hex, updated_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(printer_id, slot_no) DO UPDATE SET "
+                "spool_id = excluded.spool_id, "
+                "tag_seen = excluded.tag_seen, "
+                "present = excluded.present, "
+                "material_code = excluded.material_code, "
+                "colour_hex = excluded.colour_hex, "
+                "updated_at = excluded.updated_at",
+                (
+                    self.printer_id,
+                    reading.slot_no,
+                    spool_id,
+                    reading.tag_key(),
+                    reading.present,
+                    reading.material_code,
+                    reading.colour_hex,
+                    _now(),
+                ),
+            )
+            changed = True
+
+            label = getattr(reading, "label", None) or slot_label(reading.slot_no)
+            self.bus.publish(
+                "slot_changed",
+                {"slot_no": reading.slot_no, "label": label, "spool_id": spool_id},
+            )
+
+            if (
+                self.engine.active is not None
+                and reading.slot_no in self.engine.active["plan"]
+                and spool_id is not None
+            ):
+                self.engine.swap(reading.slot_no, spool_id, snap.progress)
+
+        if changed:
+            self.conn.commit()
+
+        if snap.state in ("printing", "paused") and self.engine.active is None:
+            rows = self.conn.execute(
+                "SELECT slot_no, spool_id FROM slots WHERE printer_id = ?",
+                (self.printer_id,),
+            ).fetchall()
+            slot_spools = {row["slot_no"]: row["spool_id"] for row in rows}
+            gcode_text = self.adapter.fetch_gcode(snap.filename)
+            self.engine.start(
+                snap.filename,
+                gcode_text,
+                slot_spools,
+                snap.progress,
+                snap.loaded_slot,
+            )
+            self._last_published_progress = snap.progress
+
+        if self.engine.active is not None and snap.state in ("printing", "paused"):
+            self.engine.update_progress(snap.progress)
+            if (
+                self._last_published_progress is None
+                or abs(snap.progress - self._last_published_progress) >= 0.01
+            ):
+                self.bus.publish(
+                    "print_progress",
+                    {
+                        "print_id": self.engine.active["print_id"],
+                        "progress": snap.progress,
+                    },
+                )
+                self._last_published_progress = snap.progress
+
+        if self.engine.active is not None and snap.state in (
+            "complete",
+            "cancelled",
+            "error",
+            "standby",
+        ):
+            state = "cancelled" if snap.state == "standby" else snap.state
+            self.engine.finish(state, snap.progress)
+            self._last_published_progress = None
+
+        self.last_state = snap.state
+        self.last_snapshot = snap
+        return snap

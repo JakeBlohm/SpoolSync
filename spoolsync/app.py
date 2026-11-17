@@ -1,21 +1,168 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from .config import load_config
+from .db import connect as db_connect, migrate as db_migrate
+from .events import EventBus
+
+
+class WsHub:
+    def __init__(self):
+        self.queues = set()
+        self.loop = None
+
+    def publish(self, name, data):
+        if self.loop is None:
+            return
+        for q in list(self.queues):
+            self.loop.call_soon_threadsafe(q.put_nowait, {"type": name, "data": data})
+
+
+def get_conn(request: Request):
+    conn = db_connect(request.app.state.db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def _resolve_db_path(cfg: dict, config_path) -> Path:
+    db_path = Path(cfg["database"]["path"])
+    if db_path.is_absolute():
+        return db_path
+
+    if config_path is not None:
+        return Path(config_path).resolve().parent / db_path
+
+    default_config = Path(os.environ.get("SPOOLSYNC_CONFIG", "config.yaml"))
+    if default_config.exists():
+        return default_config.resolve().parent / db_path
+
+    return Path.cwd() / db_path
 
 
 def create_app(config_path=None) -> FastAPI:
-    app = FastAPI()
+    if config_path is None:
+        config_path = os.environ.get("SPOOLSYNC_CONFIG") or "config.yaml"
+    cfg = load_config(config_path)
+    db_path = _resolve_db_path(cfg, config_path)
+
+    bus = EventBus()
+    hub = WsHub()
+    bus.subscribe(hub.publish)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        conn = None
+        task = None
+        try:
+            Path(app.state.db_path).parent.mkdir(parents=True, exist_ok=True)
+
+            conn = db_connect(app.state.db_path)
+            app.state.conn = conn
+            db_migrate(conn)
+
+            from .presets_seed import seed_presets
+
+            seed_presets(conn)
+
+            if app.state.cfg["demo"]:
+                from .demo import seed_demo
+
+                seed_demo(conn, app.state.bus)
+
+            from .printer.adapter import make_adapter
+            from .usage import UsageEngine
+            from .watcher import Watcher
+
+            adapter = make_adapter(app.state.cfg)
+            engine = UsageEngine(
+                conn,
+                app.state.bus,
+                archive_at_g=app.state.cfg["spools"]["archive_at_g"],
+            )
+            watcher = Watcher(adapter, conn, app.state.bus, engine)
+
+            app.state.adapter = adapter
+            app.state.engine = engine
+            app.state.watcher = watcher
+            app.state.hub.loop = asyncio.get_running_loop()
+
+            await asyncio.to_thread(watcher.tick)
+
+            async def poll() -> None:
+                while True:
+                    await asyncio.sleep(app.state.cfg["printer"]["poll_seconds"])
+                    try:
+                        await asyncio.to_thread(watcher.tick)
+                    except Exception as e:
+                        print("watcher error:", e)
+
+            task = asyncio.create_task(poll())
+            app.state.poll_task = task
+
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+            if conn is not None:
+                conn.close()
+
+    app = FastAPI(lifespan=lifespan)
+    app.state.cfg = cfg
+    app.state.config_path = config_path
+    app.state.db_path = db_path
+    app.state.bus = bus
+    app.state.hub = hub
+
+    @app.middleware("http")
+    async def token_middleware(request: Request, call_next):
+        token = cfg["api"]["token"]
+        if (
+            token
+            and request.url.path.startswith("/api/")
+            and request.url.path != "/api/health"
+        ):
+            if request.headers.get("Authorization") != f"Bearer {token}":
+                return JSONResponse(status_code=401, content={"detail": "bad token"})
+        return await call_next(request)
 
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True, "version": __version__}
 
-    app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "site", html=True))
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket):
+        await websocket.accept()
+        queue: asyncio.Queue = asyncio.Queue()
+        app.state.hub.queues.add(queue)
+        try:
+            await websocket.send_json({"type": "hello"})
+            while True:
+                await websocket.send_json(await queue.get())
+        except WebSocketDisconnect:
+            pass
+        finally:
+            app.state.hub.queues.discard(queue)
+
+    app.mount(
+        "/",
+        StaticFiles(directory=Path(__file__).resolve().parent.parent / "site", html=True),
+    )
     return app
 
 

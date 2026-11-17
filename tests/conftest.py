@@ -3,8 +3,11 @@ from __future__ import annotations
 import socket
 
 import pytest
+import yaml
+from fastapi.testclient import TestClient
 
 from spoolsync import db
+from spoolsync.app import create_app
 from spoolsync.presets_seed import seed_presets
 
 
@@ -30,3 +33,35 @@ def conn(tmp_path):
     seed_presets(connection)
     yield connection
     connection.close()
+
+
+@pytest.fixture
+def client(tmp_path):
+    cfg = {
+        "demo": False,
+        "database": {"path": str(tmp_path / "app.db")},
+        "printer": {"adapter": "fake", "poll_seconds": 3600},
+        "spools": {"archive_at_g": 50},
+        "api": {"token": None},
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.dump(cfg))
+    app = create_app(str(cfg_path))
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def demo_client(tmp_path):
+    cfg = {
+        "demo": True,
+        "database": {"path": str(tmp_path / "app.db")},
+        "printer": {"adapter": "fake", "poll_seconds": 3600},
+        "spools": {"archive_at_g": 50},
+        "api": {"token": None},
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.dump(cfg))
+    app = create_app(str(cfg_path))
+    with TestClient(app) as c:
+        yield c

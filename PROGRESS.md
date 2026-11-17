@@ -179,3 +179,18 @@ Files changed: spoolsync/demo_data/box_demo.json, spoolsync/printer/__init__.py,
 ![settings.html_390px.png](.agent/screens/m09/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m09/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m09/spools.html_390px.png)
+
+## [2026-11-17 11:01:17] Milestone 10 done (Qwen): Watcher + demo seed + app lifespan wiring + /ws
+Fixed watcher test failures by accounting for the pre-existing side slot row while still asserting CFS slots 1-4 and offline no-op behaviour. Follow-up: Fixed engine.finish('complete', 0.0) to engine.finish('complete', 1.0) in demo.py so completed prints use correct progress value Follow-up: Added tests for get_conn (verifies it yields a valid sqlite3 connection) and seed_demo (verifies spools 100-104 are created and idempotent).
+Steps: Create watcher.py and demo.py | Rewrite app.py with full wiring | Update conftest.py and test_smoke.py | Create test_watcher.py and test_app.py
+Files changed: serve.sh, spoolsync/app.py, spoolsync/demo.py, spoolsync/watcher.py, tests/conftest.py, tests/test_app.py, tests/test_smoke.py, tests/test_watcher.py
+![history.html_1280px.png](.agent/screens/m10/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m10/history.html_390px.png)
+![home_1280px.png](.agent/screens/m10/home_1280px.png)
+![home_390px.png](.agent/screens/m10/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m10/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m10/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m10/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m10/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m10/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m10/spools.html_390px.png)
