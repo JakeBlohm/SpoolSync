@@ -7,3 +7,5 @@ Curated by the manager. Read before every task.
 - Every spoolsync/*.py starts with `from __future__ import annotations`; times use `datetime.now().isoformat(timespec="seconds")`.
 - Never hard-code Moonraker ports (7125/4408), box field names or CFS keys outside the one file SPEC 11 allows - check.sh greps for them.
 - Use the `conn` fixture from tests/conftest.py for DB tests; never open data/spoolsync.db in tests.
+- When SPEC says "first match wins" over a numbered list of patterns, loop the patterns in that order and `break` on the first hit (m5 first sorted all hits by file position - wrong).
+- tools/probe_k2.py is the Phase 0 probe (SPEC 8); don't move or rename it.

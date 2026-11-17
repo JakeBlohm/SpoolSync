@@ -101,3 +101,12 @@ Files changed: spoolsync/gcode.py, tests/fixtures/gcode/crealityprint_multi.gcod
 ![settings.html_390px.png](.agent/screens/m05/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m05/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m05/spools.html_390px.png)
+
+## [2026-11-17] Manager review (after m5)
+- Going well: m16, m4 and m5 each passed on Qwen's first try with no escalations. Auto-split ran m4 cleanly in 3 steps. gcode.py matches SPEC 5.2 exactly. There are 37 tests.
+- check.sh is honest: a syntax error injected into spoolsync/inventory.py made it FAIL. It PASSES again after the revert.
+- Screenshots: pages are still the skeleton (nav + heading). That's expected because the UI milestones are 12-14. Layout is clean at both widths.
+- Upcoming risk: m6 (TagCodec) depends on exact byte/AES details. pycryptodome is already in .venv. check.sh's key grep keeps the keys inside tagcodec.py.
+- Cleanup: removed tools/godot_parse_all.gd, a Godot-only shared tool the scaffold copied into this web project.
+- System upgrade (staged): the scaffold now copies engine-specific shared tools (.gd/.tscn/.lua/.ino) only into projects of the matching engine.
+- Tuning: unchanged. The run is fast and clean, so there's no reason to touch it.
