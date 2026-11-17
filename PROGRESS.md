@@ -140,3 +140,18 @@ Files changed: spoolsync/box.py, spoolsync/slot_matcher.py, tests/fixtures/box_f
 ![settings.html_390px.png](.agent/screens/m07/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m07/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m07/spools.html_390px.png)
+
+## [2026-11-17 10:32:08] Milestone 8 done (Qwen): EventBus + UsageEngine (complete, cancel, runout swap, unknown usage)
+Created tests/test_usage.py with 7 cases and fixed the prints row comparison to use tuple() instead of comparing a sqlite3.Row directly.
+Steps: Create EventBus and its tests | Create UsageEngine and filament_to_slot | Create usage tests
+Files changed: spoolsync/events.py, spoolsync/usage.py, tests/test_events.py, tests/test_usage.py
+![history.html_1280px.png](.agent/screens/m08/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m08/history.html_390px.png)
+![home_1280px.png](.agent/screens/m08/home_1280px.png)
+![home_390px.png](.agent/screens/m08/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m08/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m08/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m08/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m08/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m08/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m08/spools.html_390px.png)

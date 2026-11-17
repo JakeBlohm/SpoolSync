@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from spoolsync import inventory
+from spoolsync.events import EventBus
+from spoolsync.gcode import parse_gcode_usage
+from spoolsync.usage import UsageEngine, filament_to_slot
+
+FIXTURES = Path(__file__).parent / "fixtures" / "gcode"
+
+
+def _read_gcode(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def make_engine(conn, bus=None):
+    if bus is None:
+        bus = EventBus()
+    return UsageEngine(conn, bus)
+
+
+def _create_spool(conn, preset_id=3, remaining_g=1000.0, low_threshold_g=100.0):
+    return inventory.create_spool(
+        conn,
+        preset_id,
+        remaining_g=remaining_g,
+        low_threshold_g=low_threshold_g,
+    )
+
+
+def test_complete_single_spool(conn):
+    spool = _create_spool(conn, preset_id=3, remaining_g=1000.0, low_threshold_g=50.0)
+    text = _read_gcode("orca_single.gcode")
+    assert parse_gcode_usage(text)["grams"] == [12.3]
+
+    engine = make_engine(conn)
+    print_id = engine.start("orca_single.gcode", text, {1: spool["id"]})
+    results = engine.finish("complete", 1.0)
+
+    assert results[0]["remaining_g"] == 987.7
+
+    usage_row = conn.execute(
+        "SELECT source FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_row is not None
+    assert usage_row[0] == "gcode"
+
+    print_row = conn.execute(
+        "SELECT estimated, state FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert tuple(print_row) == (0, "complete")
+
+
+def test_cancel_at_40_percent(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    gcode_text = "; filament used [g] = 50\n"
+
+    engine = make_engine(conn)
+    print_id = engine.start("test.gcode", gcode_text, {1: spool["id"]})
+    results = engine.finish("cancelled", 0.4)
+
+    assert results[0]["remaining_g"] == 980.0
+
+    usage_row = conn.execute(
+        "SELECT source FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_row is not None
+    assert usage_row[0] == "partial"
+
+    print_row = conn.execute(
+        "SELECT estimated FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert print_row[0] == 1
+
+
+def test_runout_swap(conn):
+    spool_a = _create_spool(conn, remaining_g=1000.0)
+    spool_b = _create_spool(conn, remaining_g=1000.0)
+    gcode_text = "; filament used [g] = 100\n"
+
+    engine = make_engine(conn)
+    print_id = engine.start("swap.gcode", gcode_text, {1: spool_a["id"]})
+    engine.swap(1, spool_b["id"], 0.5)
+    results = engine.finish("complete", 1.0)
+
+    remaining_by_id = {spool["id"]: spool["remaining_g"] for spool in results}
+    assert remaining_by_id[spool_a["id"]] == 950.0
+    assert remaining_by_id[spool_b["id"]] == 950.0
+
+    print_row = conn.execute(
+        "SELECT estimated FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert print_row[0] == 1
+
+
+def test_unknown_usage(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    text = _read_gcode("no_usage.gcode")
+
+    engine = make_engine(conn)
+    print_id = engine.start("no_usage.gcode", text, {1: spool["id"]})
+    results = engine.finish("complete", 1.0)
+
+    assert results == []
+
+    usage_count = conn.execute(
+        "SELECT COUNT(*) FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_count[0] == 0
+
+    print_row = conn.execute(
+        "SELECT usage_known FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert print_row[0] == 0
+
+    after = inventory.get_spool(conn, spool["id"])
+    assert after["remaining_g"] == 1000.0
+
+
+def test_spool_low_event_published(conn):
+    bus = EventBus()
+    spool = _create_spool(conn, remaining_g=110.0, low_threshold_g=100.0)
+    gcode_text = "; filament used [g] = 20\n"
+
+    engine = make_engine(conn, bus)
+    engine.start("low.gcode", gcode_text, {1: spool["id"]})
+    engine.finish("complete", 1.0)
+
+    low_events = [data for name, data in bus.history if name == "spool_low"]
+    assert len(low_events) == 1
+    assert low_events[0]["spool_id"] == spool["id"]
+    assert low_events[0]["remaining_g"] == 90.0
+
+
+def test_status_needed_and_idle(conn):
+    engine = make_engine(conn)
+    assert engine.status() is None
+
+    spool = _create_spool(conn, remaining_g=1000.0)
+    gcode_text = "; filament used [g] = 50\n"
+
+    engine.start("status.gcode", gcode_text, {1: spool["id"]})
+    engine.update_progress(0.5)
+
+    status = engine.status()
+    assert status is not None
+    assert status["progress"] == 0.5
+    assert status["needed"][0]["grams"] == 25.0
+
+
+def test_filament_to_slot():
+    assert filament_to_slot(0, 1, 3) == 3
+    assert filament_to_slot(2, 4) == 3
