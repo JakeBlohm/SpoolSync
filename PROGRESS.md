@@ -155,3 +155,12 @@ Files changed: spoolsync/events.py, spoolsync/usage.py, tests/test_events.py, te
 ![settings.html_390px.png](.agent/screens/m08/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m08/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m08/spools.html_390px.png)
+
+## [2026-11-17] Manager review (after m8)
+- Going well: m6, m7 and m8 each passed on Qwen's first try with no escalations, about 7-8 minutes per milestone. Auto-split ran every one (3-4 steps). usage.py matches SPEC 5.7, including the segment, source and estimated rules. There are 69 tests.
+- check.sh is honest: a syntax error injected into spoolsync/usage.py made it FAIL. It PASSES again after the revert. The 1 xpass and 1 skip are intended (an unverified tag vector and a missing real tag dump).
+- Screenshots: pages are still the skeleton, which is expected until m12. At 390px the nav scrolls horizontally, as SPEC 7.1 says.
+- Upcoming risk: m10 (watcher + demo + app lifespan + /ws) is the biggest integration step. Auto-split should handle it. I added a lesson so tests stay off the network (MockTransport/TestClient).
+- System upgrade (staged): when a review-fix or test-gap round is adopted, the milestone's own summary is now kept and the fix is appended as "Follow-up: ...". Before this, m6's PROGRESS entry read only "No changes needed" and m7's only described the tag_key tests.
+- Lessons: added two (sqlite3.Row comparisons, no network in tests) and promoted both to the shared web.md.
+- Tuning: unchanged. The run is fast and clean.

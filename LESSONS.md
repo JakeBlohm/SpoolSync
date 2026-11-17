@@ -9,3 +9,5 @@ Curated by the manager. Read before every task.
 - Use the `conn` fixture from tests/conftest.py for DB tests; never open data/spoolsync.db in tests.
 - When SPEC says "first match wins" over a numbered list of patterns, loop the patterns in that order and `break` on the first hit (m5 first sorted all hits by file position - wrong).
 - tools/probe_k2.py is the Phase 0 probe (SPEC 8); don't move or rename it.
+- A `sqlite3.Row` never equals a tuple: compare `tuple(row) == (...)` or `row["col"] == x` (m8 lost a try on `row == (0, "complete")`).
+- Tests must never open network sockets: test MoonrakerAdapter with `httpx.MockTransport` or by testing its parse helpers on dicts, and test the app with FastAPI `TestClient` and the `client` fixture.
