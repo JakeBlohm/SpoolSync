@@ -209,3 +209,18 @@ Files changed: spoolsync/api.py, spoolsync/app.py, tests/test_api.py
 ![settings.html_390px.png](.agent/screens/m11/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m11/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m11/spools.html_390px.png)
+
+## [2026-11-17 12:05:28] Milestone 12 done (Qwen): Dashboard page: shared api.js + slot cards + printer card + camera + live /ws
+Created site/js/dashboard.js with slot cards, printer card, camera card, needs_match assignment, WebSocket live reload with 300 ms debounce, and 10 s polling fallback. Follow-up: Fixed dashboard_helpers.js (removed trailing garbage) and dashboard.js (replaced inline helpers with DH imports). All 8 flagged functions are now in DH and tested via tests/test_dashboard_helpers.py.
+Steps: Create shared api.js and add error-banner CSS rule | Update index.html with dashboard markup and add dashboard CSS | Create dashboard.js with slot cards, printer card, camera card, and WebSocket live reload
+Files changed: site/css/style.css, site/index.html, site/js/api.js, site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_dashboard_helpers.py
+![history.html_1280px.png](.agent/screens/m12/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m12/history.html_390px.png)
+![home_1280px.png](.agent/screens/m12/home_1280px.png)
+![home_390px.png](.agent/screens/m12/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m12/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m12/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m12/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m12/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m12/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m12/spools.html_390px.png)

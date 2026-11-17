@@ -21,7 +21,19 @@
 <main class="container">
   <h1>Dashboard</h1>
   <div class="error-banner" id="error"></div>
-  <div id="app"></div>
+  <section class="dash">
+    <div>
+      <h2>CFS slots</h2>
+      <div id="slots" class="slot-grid"></div>
+    </div>
+    <aside>
+      <div class="card" id="printer"></div>
+      <div class="card" id="camera"></div>
+    </aside>
+  </section>
 </main>
+<script src="/js/api.js"></script>
+<script src="/js/dashboard_helpers.js"></script>
+<script src="/js/dashboard.js"></script>
 </body>
 </html>

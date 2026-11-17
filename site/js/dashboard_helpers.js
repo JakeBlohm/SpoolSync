@@ -1,0 +1,181 @@
+// Pure logic + DOM helpers for the dashboard. Exposes window.DH.
+(function () {
+  function slotNumber(slot) {
+    if (!slot) return NaN;
+    const raw = slot.n !== undefined ? slot.n : slot.slot_no;
+    return Number(raw);
+  }
+
+  function normalizeSlot(slot) {
+    const n = slotNumber(slot);
+    const spool = slot && slot.spool ? slot.spool : null;
+    const present = slot
+      ? slot.present !== false && (spool !== null || slot.needs_match === true)
+      : false;
+    return {
+      n,
+      label: slot && slot.label ? slot.label : null,
+      present,
+      spool,
+      needs_match: !!(slot && slot.needs_match),
+      colour_hex: slot && slot.colour_hex ? slot.colour_hex : "",
+    };
+  }
+
+  function collectSlotNumbers(slots) {
+    const nums = new Set();
+    if (Array.isArray(slots)) {
+      slots.forEach((slot) => {
+        const n = slotNumber(slot);
+        if (!Number.isNaN(n)) nums.add(n);
+      });
+    } else if (slots && typeof slots === "object") {
+      Object.keys(slots).forEach((key) => {
+        const n = Number(key);
+        if (!Number.isNaN(n)) nums.add(n);
+      });
+    }
+    if (nums.size === 0) nums.add(0);
+    if (!nums.has(0)) nums.add(0);
+    return [...nums].sort((a, b) => (a === 0 ? 1 : 0) - (b === 0 ? 1 : 0) || a - b);
+  }
+
+  function remainingG(slot) {
+    const spool = slot.spool || {};
+    const value = spool.remaining_grams !== undefined ? spool.remaining_grams : spool.remaining_g;
+    return value === null || value === undefined ? 0 : Number(value) || 0;
+  }
+
+  function totalG(slot) {
+    const spool = slot.spool || {};
+    const value = spool.total_grams !== undefined ? spool.total_grams : spool.initial_g;
+    return value === null || value === undefined ? 0 : Number(value) || 0;
+  }
+
+  function isLow(slot) {
+    const spool = slot.spool || {};
+    if (spool.low === true) return true;
+    const remaining = remainingG(slot);
+    const threshold = spool.low_threshold_g;
+    return threshold !== undefined && threshold !== null && remaining <= Number(threshold);
+  }
+
+  function neededItems(needed) {
+    if (!needed) return [];
+    if (Array.isArray(needed)) return needed;
+    if (typeof needed === "object") {
+      return Object.entries(needed).map(([key, value]) => {
+        if (value && typeof value === "object") {
+          const item = Object.assign({}, value);
+          if (item.slot_no === undefined) item.slot_no = key;
+          return item;
+        }
+        return { slot_no: key, needed_g: value };
+      });
+    }
+    return [];
+  }
+
+  let _debounceTimer;
+  function debounce(fn, ms) {
+    clearTimeout(_debounceTimer);
+    _debounceTimer = setTimeout(fn, ms);
+  }
+
+  function swatchColour(slot) {
+    const spool = slot.spool || {};
+    return (
+      spool.colour ||
+      spool.colour_hex ||
+      spool.reported_colour ||
+      slot.colour_hex ||
+      "#ccc"
+    );
+  }
+
+  function spoolText(spool) {
+    if (!spool) return "";
+    if (spool.label) return spool.label;
+    if (spool.name) return spool.name;
+    const parts = [spool.brand, spool.material, spool.colour_name].filter(Boolean);
+    return parts.length ? parts.join(" ") : "Spool " + spool.id;
+  }
+
+  function slotMetaText(n) {
+    return n === 0 ? "Side" : "Slot " + n;
+  }
+
+  function topRow(slot, label) {
+    const top = SS.el("div", { class: "slot-top" });
+    top.style.display = "flex";
+    top.style.alignItems = "center";
+    top.style.gap = "8px";
+    const swatch = SS.el("div", { class: "swatch" });
+    swatch.style.background = swatchColour(slot);
+    top.append(
+      swatch,
+      SS.el("div", { class: "meta" }, slotMetaText(slot.n)),
+      SS.el("div", { class: "slot-label" }, label || "")
+    );
+    return top;
+  }
+
+  function emptyCard(n, label) {
+    const card = SS.el("div", { class: "card slot empty" });
+    card.append(topRow({ n, spool: null, colour_hex: "" }, label));
+    card.append(SS.el("div", { class: "meta" }, "Empty"));
+    return card;
+  }
+
+  function assignRow(n, spools, reload) {
+    const select = SS.el("select", {});
+    select.style.flex = "1";
+    if (spools.length) {
+      spools.forEach((spool) => {
+        select.append(SS.el("option", { value: String(spool.id) }, spoolText(spool)));
+      });
+    } else {
+      select.append(SS.el("option", { value: "" }, "No spools"));
+      select.disabled = true;
+    }
+    const button = SS.el("button", {
+      class: "btn",
+      onclick: async () => {
+        const value = select.value;
+        if (!value) return;
+        try {
+          await SS.api("/api/slots/" + n, {
+            method: "PUT",
+            body: { spool_id: Number(value) },
+          });
+          if (reload) await reload();
+        } catch (e) {
+          SS.showError(e.message);
+        }
+      },
+    }, "Assign");
+    if (!spools.length) button.disabled = true;
+    const row = SS.el("div", { class: "slot-assign" });
+    row.style.display = "flex";
+    row.style.gap = "8px";
+    row.append(select, button);
+    return row;
+  }
+
+  window.DH = {
+    slotNumber,
+    normalizeSlot,
+    collectSlotNumbers,
+    remainingG,
+    totalG,
+    isLow,
+    neededItems,
+    debounce,
+    swatchColour,
+    spoolText,
+    slotMetaText,
+    topRow,
+    emptyCard,
+    assignRow,
+  };
+})();

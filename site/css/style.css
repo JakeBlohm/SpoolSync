@@ -186,3 +186,12 @@ dialog {
   border-radius: var(--radius);
   width: min(480px, 92vw);
 }
+
+.error-banner:empty { display:none }
+
+.dash { display:grid; gap:24px; }
+@media (min-width:760px) { .dash { grid-template-columns:2fr 1fr; } }
+.slot-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:16px; }
+.slot .swatch { width:40px; height:40px; border-radius:50%; border:2px solid var(--border); flex-shrink:0; }
+.slot.empty { border-style:dashed; }
+#camera iframe { width:100%; aspect-ratio:16/9; border:0; }
