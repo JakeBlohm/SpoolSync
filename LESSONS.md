@@ -15,3 +15,8 @@ Curated by the manager. Read before every task.
 - The DB schema lives only in spoolsync/db.py. Never CREATE TABLE, read sqlite_master/PRAGMA table_info, or guess column names elsewhere - query the SPEC 4 columns directly (m11 api.py did all three).
 - JS must read the exact field names the API returns - open spoolsync/inventory.py `_spool_dict` / the presets SQL first. Spools have `initial_g`, `percent`, `low`; presets have `net_weight_g`. Never invent fallbacks like `total_g`/`net_g` (m13 showed "?" in every % cell).
 - Form inputs go inside a `<form>` with each `<label>` above its input, or the `form input {width:100%}` CSS never applies (m14 settings labels sat next to the wrong inputs).
+- Never write "fallback key list" helpers (`firstKey(obj, ["net_g","net_weight_g",...])`, `valueFor`). They hide wrong names: m13 presets.js guessed `empty_spool_g` and the Empty spool g column shipped blank. Use the one exact key from SPEC / the API (`spool_weight_g`).
+- Show the number the API computed (`spool.percent`); never recompute it in JS from other fields (the dashboard divided by `initial_g` and drifted from the server).
+- style.css must start with `*, *::before, *::after { box-sizing: border-box; }` - without it `width:100%` + padding makes inputs stick out of their cards at 390px.
+- Add a text to `.agent/screenshot_plan.json` `expect` only in the milestone that makes it appear; the browser check enforces every expect on every milestone.
+- Android (`/android`): copy the Gradle files from SPEC 14.4 verbatim, never change versions and never touch `android/gradlew` or `android/gradle/wrapper/`. Classes with unit tests must not import `android.*` or `org.json` (both are stubs on the JVM) - keep NFC/UI code thin and the logic in pure Kotlin.

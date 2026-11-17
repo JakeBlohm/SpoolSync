@@ -67,6 +67,29 @@ if [[ ${#src_dirs[@]} -gt 0 ]]; then
   [[ -z $bad ]] || { echo "FAIL: CFS AES keys outside spoolsync/tagcodec.py:"; echo "$bad"; fail=1; }
 fi
 
+echo "== Orca proxy streams, never buffers (SPEC 14.2) =="
+if [[ -f spoolsync/orca_proxy.py ]]; then
+  bad=$(grep -nE '\.body\(|\.json\(|\.form\(|\.read\(|aread|\b7125\b' spoolsync/orca_proxy.py)
+  [[ -z $bad ]] || { echo "FAIL: spoolsync/orca_proxy.py buffers the body or hard-codes a port:"; echo "$bad"; fail=1; }
+fi
+
+if [[ -f android/app/build.gradle.kts ]]; then
+  echo "== Android: assembleDebug + unit tests (SPEC 14.4) =="
+  if [[ -f tools/android_env.sh ]]; then
+    # shellcheck disable=SC1091
+    . tools/android_env.sh
+    (cd android && timeout 1200 ./gradlew -q assembleDebug testDebugUnitTest </dev/null) >${TMPDIR:-/tmp}/gradle.log 2>&1
+    rc=$?
+    if [[ $rc -ne 0 ]]; then
+      grep -E "^e: |error:|FAILED|What went wrong|Could not|expected|but was" ${TMPDIR:-/tmp}/gradle.log | head -n 40
+      tail -n 20 ${TMPDIR:-/tmp}/gradle.log; echo "FAIL: gradle assembleDebug testDebugUnitTest (exit $rc)"; fail=1
+    fi
+    [[ -f android/app/build/outputs/apk/debug/app-debug.apk ]] || { echo "FAIL: no app-debug.apk"; fail=1; }
+  else
+    echo "FAIL: tools/android_env.sh missing - run tools/setup_android_sdk.sh"; fail=1
+  fi
+fi
+
 echo "== Browser check: every page loads with no HTTP or JavaScript errors =="
 timeout 150 python3 ocd/web_check.py check || fail=1
 

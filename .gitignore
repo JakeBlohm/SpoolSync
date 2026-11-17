@@ -16,3 +16,9 @@ sourcemap.json
 graphify-out/
 data/
 probe_output/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+tools/android_env.sh

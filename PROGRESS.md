@@ -315,3 +315,14 @@ Files changed: Dockerfile, README.md, orca/spoolsync-check.py, tests/test_orca_c
 
 ---
 **[2026-11-17 15:44:55] Run ended:** Stopped: all milestones done. 2 milestones this run, 18/18 total. Claude calls used: 0.
+
+## [2026-11-17 18:31:05] Playtest feedback processed (feedback/2026-11-17_1831.md)
+...[truncated]...
+em commits to local `main`. `origin/overnight-main` is currently the same commit, and I didn't switch branches or push. Getting tonight's commits onto `overnight-main` needs a push you approve or the orchestrator's normal flow.
+- **Missing source spec:** `spoolsync-spec.md` isn't in this repo, so I planned from the summary in SPEC.md.
+- **No in-app QR scanner:** the app registers `spoolsync://connect` links, so scanning the Settings QR with the Pixel's normal camera opens the app and saves the server URL and token.
+- **Proxy limit:** Moonraker's live `/websocket` connection is not proxied tonight; ordinary requests and file uploads are.
+- **Untested on hardware:** NFC can only be tested on a real phone, and the proxy only against your real printer.
+
+[2026-11-17 18:31:05] finished (exit 0)
+

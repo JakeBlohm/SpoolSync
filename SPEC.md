@@ -36,8 +36,11 @@ slot, and shows it in a LAN web UI. Section numbers ("SPEC 5.3") are referenced 
 encryption, server side only); REST API + WebSocket; web UI (Dashboard, Spools, Presets, History,
 Settings, camera iframe); Orca post-processing check script; README + Dockerfile.
 
-**Not tonight (see SPEC 12):** Android app, Orca Device-tab reverse proxy (`orca_proxy.enabled`
-stays `false`, no code), Orca preset export, MQTT/Home Assistant, Spoolman import.
+**v2 (second night, from the user's FEEDBACK.md - SPEC 14):** % = remaining / preset net weight;
+preset `cfs_verified` flag + editable CFS codes; sector-1 trailer (block 7) in the tag payload;
+Orca Device-tab passthrough proxy; Settings QR code; Android app in `/android`.
+
+**Still not built:** Moonraker WebSocket subscribe, Orca preset export, MQTT/Home Assistant, Spoolman import.
 
 ## 2. Stack and file layout
 
@@ -142,6 +145,13 @@ INSERT INTO slots (printer_id, slot_no) VALUES (1, 0);
 INSERT INTO sqlite_sequence (name, seq) VALUES ('spools', 99);
 ```
 
+### 4.1b Migration 2 (v2, APPEND to MIGRATIONS - never edit migration 1)
+
+```sql
+ALTER TABLE presets ADD COLUMN cfs_verified INTEGER NOT NULL DEFAULT 0;
+UPDATE presets SET cfs_verified = 1 WHERE cfs_material_code IN ('101001', '106002');
+```
+
 Spool ids start at 100 so the tag serial (`000100`) never collides with stock Creality tags
 (serial `000001`). Slot numbers: 1-16 = CFS (unit 1 slots A-D = 1-4, unit 2 = 5-8 ...), 0 = side holder.
 Times are ISO strings: `datetime.now().isoformat(timespec="seconds")`.
@@ -150,8 +160,11 @@ Times are ISO strings: `datetime.now().isoformat(timespec="seconds")`.
 
 `PRESETS` = these 16 rows in this order (ids are insertion order). `seed_presets(conn)` inserts
 them only when `presets` is empty. `tests/test_presets.py` parses the `- preset |` lines below
-from SPEC.md and asserts PRESETS matches them exactly. CFS material codes other than 101001,
-106002 and 100001 are GUESSES (verify on the real printer); vendor 0276 = Creality, 0000 = generic.
+from SPEC.md and asserts PRESETS matches them exactly. Only CFS material codes 101001 (Creality Hyper PLA)
+and 106002 (Creality Hyper PETG) are verified; every other code (100001 included) is a GUESS.
+`presets_seed.VERIFIED_CFS_CODES = ("101001", "106002")`; `seed_presets` sets `cfs_verified = 1` for
+rows whose code is in it, else 0 (the `- preset |` lines below stay unchanged - verified is NOT a column
+in them). vendor 0276 = Creality, 0000 = generic.
 
 Columns: id | brand | material | name | colour_hex | density_g_cm3 | net_weight_g | spool_weight_g | nozzle_temp | bed_temp | cfs_material_code | cfs_vendor_code (diameter_mm is 1.75 for all)
 
@@ -178,13 +191,20 @@ Columns: id | brand | material | name | colour_hex | density_g_cm3 | net_weight_
 
 Spool dict shape (used everywhere, API included):
 `{id, preset_id, preset_name, brand, material, colour_hex, colour_name, label, remaining_g, initial_g,
-percent, low, low_threshold_g, tag_uid, serial, location, notes, archived, opened_at, created_at}`
-where `label = f"{preset_name} {colour_name}".strip()`, `percent = round(100*remaining_g/initial_g)`
-(0 if initial_g is 0), `low = remaining_g <= low_threshold_g`, `serial = f"{id:06d}"`,
+full_g, percent, low, low_threshold_g, tag_uid, serial, location, notes, archived, opened_at, created_at}`
+where `label = f"{preset_name} {colour_name}".strip()`, `full_g` = the preset's `net_weight_g` (a full spool; add `p.net_weight_g AS full_g`
+to `_SPOOL_SELECT`), `percent = min(100, round(100*remaining_g/full_g))` (0 if full_g is 0)
+- **v2: NOT / initial_g**, `low = remaining_g <= low_threshold_g`, `serial = f"{id:06d}"`,
 `archived` is a bool, grams rounded to 1 decimal.
 
 - `list_presets(conn) -> list[dict]`, `get_preset(conn, preset_id) -> dict | None`
-- `create_preset(conn, data: dict) -> dict` (keys = presets columns except id; diameter_mm default 1.75)
+- `create_preset(conn, data: dict) -> dict` (keys = presets columns except id; diameter_mm default 1.75,
+  cfs_verified default 0). Preset dicts include `cfs_verified` as a bool.
+- `update_preset_codes(conn, preset_id, fields: dict) -> dict` (v2) allowed keys: `cfs_material_code`
+  (exactly 6 chars, digits/uppercase letters, else `ValueError("cfs_material_code")`), `cfs_vendor_code`
+  (exactly 4 such chars, else `ValueError("cfs_vendor_code")`), `cfs_verified` (bool -> 0/1). Other keys ->
+  `ValueError`. Unknown preset -> `ValueError("unknown preset")`. Returns the preset dict.
+- `get_spool_by_uid(conn, uid) -> dict | None` (v2): non-archived spool whose `upper(tag_uid)` == uid.upper().
 - `create_spool(conn, preset_id, colour_hex=None, colour_name="", remaining_g=None, location="", notes="", low_threshold_g=100, tag_uid=None) -> dict`
   colour_hex defaults to the preset's, remaining_g to preset net_weight_g; initial_g = remaining_g.
   Unknown preset -> `ValueError("unknown preset")`.
@@ -232,7 +252,12 @@ U_KEY = bytes([113, 51, 98, 117, 94, 116, 49, 110, 113, 102, 90, 40, 112, 102, 3
 D_KEY = bytes([72, 64, 67, 70, 107, 82, 110, 122, 64, 75, 65, 116, 66, 74, 112, 50])     # payload
 PAYLOAD_KEY = D_KEY   # GUESS: cfs-programmer docs say d_key; its firmware writes with u_key. Swap here only.
 DATA_BLOCKS = (4, 5, 6)   # sector 1
+TRAILER_BLOCK = 7         # v2
+ACCESS_BITS = bytes.fromhex("FF078069")   # v2: access bytes FF 07 80 + GPB 69 (user-specified)
+DEFAULT_KEY = bytes.fromhex("FFFFFFFFFFFF")   # blank-tag key
 ```
+- `sector_trailer(uid: bytes) -> bytes` (v2): `k = derive_key_a(uid)`; return `k + ACCESS_BITS + k`
+  (16 bytes: Key A, access bits, Key B = the same derived key).
 - `date_code(d: date) -> str`: `f"{d.month:X}{d.day:02d}{d.year % 100:02d}"` (5 chars; GUESS).
 - `length_code(grams, density_g_cm3, diameter_mm=1.75) -> str`: metres =
   `grams / (density * pi * (diameter_mm/20)**2) / 100`, int, clamp 0..0xFFFF, `f"{m:04X}"`.
@@ -448,7 +473,10 @@ JSON in/out. Errors: `HTTPException(404, "spool not found")`, `ValueError` -> 40
 | DELETE | /api/spools/{id} | | archived spool dict |
 | POST | /api/spools/{id}/weigh | `{"gross_g": float}` | spool dict |
 | GET | /api/spools/{id}/usage | | spool_usage list |
-| POST | /api/spools/{id}/tag-payload | `{"uid": "60EA1221"}` (optional) | `{spool_id, plain, encrypted_hex, blocks: {"4": hex32, "5": .., "6": ..}, key_a_hex (or null)}`; stores tag_uid when uid given |
+| GET | /api/spools/by-uid/{uid} | | spool dict or 404 (v2; declare before /{spool_id}) |
+| POST | /api/spools/{id}/tag-payload | `{"uid": "60EA1221"}` (optional) | `{spool_id, plain, encrypted_hex, blocks: {"4": hex32, "5": .., "6": ..}, key_a_hex (or null), key_b_hex (or null), trailer_hex (or null)}`; when uid given: `blocks["7"] = trailer_hex = sector_trailer(uid).hex()`, `key_b_hex = key_a_hex`, and tag_uid is stored. Without uid: no "7" key, the three key fields null. Hex is lowercase. Bad uid hex -> 400 |
+| PATCH | /api/presets/{id} | `{cfs_material_code?, cfs_vendor_code?, cfs_verified?}` | preset dict (v2; `update_preset_codes`) |
+| GET | /api/qr | `url` (required) | `{"text": str, "matrix": [[0/1, ...], ...]}` (v2, SPEC 14.3) |
 | GET | /api/presets | | list |
 | POST | /api/presets | preset fields | preset, 201 |
 | GET | /api/presets/export | | list of presets without id (download JSON) |
@@ -567,6 +595,8 @@ window.SS = {
 ### 7.4 Dashboard (`index.html`, `js/dashboard.js`)
 
 Layout: `<section class="dash">` = grid; mobile 1 column; >= 760px `grid-template-columns: 2fr 1fr`.
+**v2:** the slot text is `"620 g · " + spool.percent + "%"` and the bar width is `spool.percent + "%"`
+(the API value). Delete `totalG` from dashboard_helpers.js and its test; never compute % in JS.
 Left: h2 "CFS slots" + `#slots` (`.slot-grid`: `repeat(auto-fill, minmax(200px, 1fr))`, gap 16px).
 Right `aside`: `.card#printer` (h2 "Printer") and `.card#camera` (h2 "Camera").
 Slot card (`.card.slot`): top row = 40px round swatch (`background` = spool colour or reported
@@ -584,7 +614,9 @@ Do not add an `onerror` that logs.
 
 Toolbar (flex, wrap, gap 8px): search input (`q`), material select, brand select (options from presets),
 checkbox "Low only", checkbox "Archived", button `.btn.primary` "Add spool". Table columns: swatch, label, material,
-remaining (g + small bar), %, location, actions (Weigh, Edit, Archive). Reload on any filter change.
+remaining (g + small bar), %, location, actions (Weigh, Edit, Archive). **v2:** % cell and bar width both use
+`spool.percent` (remaining / preset net weight). The table sits in `<div class="table-wrap">` so at 390px it
+scrolls sideways instead of cutting off the actions column. Reload on any filter change.
 Dialogs (`<dialog>` + `<form>`, `showModal()`, Cancel button closes): **Add** (preset select, colour
 `<input type=color>` defaulting to the preset colour, colour name, remaining g defaulting to net weight,
 location, notes) -> POST; **Weigh** ("Gross weight on the scale (g)") -> POST weigh; **Edit** (colour,
@@ -592,7 +624,12 @@ colour name, location, notes, low threshold) -> PATCH. Archive: `confirm()` then
 
 ### 7.6 Presets (`presets.html`, `js/presets.js`)
 
-Table: name, brand, material, density, net g, empty spool g, nozzle/bed temp, CFS material/vendor code, colour swatch.
+Table: name, brand, material, density, net g, empty spool g (`spool_weight_g`), nozzle/bed temp, CFS material/vendor code, colour swatch.
+**v2:** read the exact API keys (`net_weight_g`, `spool_weight_g`, `cfs_material_code`, ...) - no fallback key lists.
+The CFS code cell shows `"101001 / 0276"` plus, when `cfs_verified` is false, `<span class="badge warn" title="Code is a guess - check it on the printer">Unverified</span>`
+(verified rows get `<span class="badge muted">Verified</span>`). Each row gets an "Edit code" `.btn` that opens a
+`<dialog>` with a `<form>`: material code input (maxlength 6), vendor code input (maxlength 4), checkbox
+"Verified on my printer", Save -> `PATCH /api/presets/{id}`, then reload; a 400 shows in `.error-banner`.
 Buttons: "Add preset" (dialog with every preset field) -> POST; `<a class="btn" href="/api/presets/export" download="presets.json">Export JSON</a>`;
 "Import JSON" = `<input type=file accept=".json">` -> read text, `JSON.parse`, POST /api/presets/import, reload.
 
@@ -609,7 +646,12 @@ largest |grams|, bars `--accent`, manual rows `--muted`, grams as text above eac
 Card "Printer": adapter select (fake/moonraker/creality_ws), host, port (0 = auto), poll seconds.
 Card "Camera": go2rtc URL. Card "Spools": default low threshold. Card "API": token (also saved to
 `localStorage.spoolsync_token`). "Save" -> PUT /api/settings -> message "Saved. Restart SpoolSync to apply
-printer changes." Card "Status" from /api/printer: adapter, host:port, connected, state.
+printer changes." Card "Status" from /api/printer: adapter, host:port, connected, state. **v2:** host:port shows
+`printer.host + ":" + printer.port` from /api/printer (currently shows "Host: 0" - wrong).
+**v2 card "Connect the app"** (SPEC 14.3): input "Server URL for the app" (default `location.origin`),
+an `<svg id="qr">` QR code, and meta text "Scan with the phone camera to connect the SpoolSync app."
+**v2 CSS:** add `*, *::before, *::after { box-sizing: border-box; }` at the top of style.css (at 390px
+inputs currently overflow their cards).
 
 ## 8. Tools
 
@@ -671,7 +713,9 @@ presets seeded), `client` (TestClient on `create_app(tmp config)` with `demo: fa
 `poll_seconds: 3600`, DB in tmp_path, used as `with TestClient(app) as c:`), and an autouse fixture that
 blocks non-local sockets. check.sh: venv + `pip install -r requirements.txt`, pytest, fixture-marker check,
 seam greps (rule 2), then the browser check loads every page at 1280px and 390px and fails on any console
-error or failed request.
+error or failed request. v2: grep that `spoolsync/orca_proxy.py` never buffers (SPEC 14.2), and when
+`android/app/build.gradle.kts` exists: source `tools/android_env.sh`, `cd android && ./gradlew assembleDebug
+testDebugUnitTest` must pass.
 
 ## 11. Swap points (unconfirmed guesses - keep each in ONE place)
 
@@ -687,7 +731,7 @@ error or failed request.
 | filament i -> CFS slot | slot i+1 (or loaded slot if 1 filament) | usage.filament_to_slot |
 | Camera URL | config camera.go2rtc_url | config |
 
-## 12. Stretch goals (only after milestones 1-15 are done)
+## 12. Stretch goals (only after milestones 1-15 are done; 1, 2 and 4 are now SPEC 14)
 
 1. Android app (Kotlin + Compose in `/android`): Scan, New spool, Spool detail, Inventory, Presets;
    gets bytes from `POST /api/spools/{id}/tag-payload`, writes blocks 4-6 with MifareClassic, reads back.
@@ -709,3 +753,210 @@ error or failed request.
   list with "#RRGGBB" colours. `state` reads "disconnect" ~30 s after boot.
 - OrcaSlicer G-code usage lines could not be verified from source tonight; the parser accepts both known
   variants and the Phase 0 probe saves head and tail of a real file to settle it.
+
+## 14. v2 features (second night - from the user's FEEDBACK.md; user feedback beats older sections)
+
+Rules that still apply: never connect to the printer, a phone or the internet in tests (fixtures, fakes,
+127.0.0.1 only); swap-point seams (SPEC 11); one milestone = one commit (the orchestrator commits).
+
+### 14.1 Percent = remaining / full spool
+See SPEC 5.1 (`full_g`, `percent`), 7.4 and 7.5. Demo spool 100 (Sunlu PETG, 620 g left) shows **62%**;
+demo spool 102 (Sunlu PLA Red, 85 g) shows 9%.
+
+### 14.2 Orca Device-tab passthrough proxy (`spoolsync/orca_proxy.py`)
+
+Orca's Device tab (printer host type Moonraker/Klipper, host = `<lxc-ip>:8000`) loads `/` in its web view
+and talks to the host with Moonraker + OctoPrint-compatible calls. SpoolSync answers `/` with its own
+dashboard (the static site, as now) and forwards everything Orca needs to the real printer unchanged.
+
+```python
+PROXY_PREFIXES = ("/server/", "/printer/", "/machine/", "/access/")
+PROXY_EXACT = ("/api/version", "/api/files/local", "/websocket")   # /websocket: see below
+HOP_HEADERS = {"host", "connection", "keep-alive", "transfer-encoding", "te", "trailer",
+               "upgrade", "proxy-authorization", "proxy-authenticate"}
+
+def printer_base_url(cfg) -> str          # f"http://{host}:{port}"; port = printer.port or config.MOONRAKER_PORTS[0]
+def make_router(base_url: str, transport: httpx.AsyncBaseTransport | None = None) -> APIRouter
+```
+- Routes (all methods GET/POST/PUT/DELETE): `/server/{path:path}`, `/printer/{path:path}`,
+  `/machine/{path:path}`, `/access/{path:path}`, `/api/version`, `/api/files/local`. Each calls one
+  `async def _forward(request, base_url, client) -> StreamingResponse`.
+- `_forward`: build the upstream URL `base_url + request.url.path` (+ `"?" + request.url.query` if any);
+  copy request headers except HOP_HEADERS (keep `content-length` and `content-type`); send
+  `client.build_request(method, url, headers=..., content=request.stream())` with
+  `await client.send(req, stream=True)`; return `StreamingResponse(upstream.aiter_raw(),
+  status_code=upstream.status_code, headers=<upstream headers minus HOP_HEADERS and content-encoding>,
+  background=BackgroundTask(upstream.aclose))`. Upstream connect error -> `JSONResponse({"error": "printer unreachable"}, 502)`.
+- **Never buffer:** orca_proxy.py must not contain `.body()`, `.json()`, `.form()`, `.read()` or `aread`
+  (check.sh greps). The 50 MB upload must flow through as a stream.
+- One shared `httpx.AsyncClient(timeout=httpx.Timeout(30, read=None), transport=transport)` created in
+  `make_router` and closed in the app lifespan shutdown.
+- `/websocket` (Moonraker JSON-RPC) is NOT proxied tonight (would need a WS bridge); note it in README.
+- Wiring in `create_app`: only when `cfg["orca_proxy"]["enabled"]` is true, `app.include_router(
+  orca_proxy.make_router(orca_proxy.printer_base_url(cfg)))` BEFORE `app.include_router(api.router)` (so
+  `/api/version` and `/api/files/local` win) and before the static mount. Disabled (default) -> those paths 404.
+- Ports come only from `config.MOONRAKER_PORTS` (no `7125` literal in orca_proxy.py - check.sh greps).
+- Tests `tests/test_orca_proxy.py`: a fake Moonraker = stdlib `http.server.ThreadingHTTPServer` on
+  `("127.0.0.1", 0)` in a daemon thread (fixture `fake_moonraker` yields its port, shuts down after).
+  Handlers: `GET /server/info` -> `{"result": {"klippy_state": "ready"}}`; `GET /api/version` ->
+  `{"server": "1.1.0", "api": "0.1", "text": "OctoPrint 1.1.0"}`; `GET /printer/objects/query` echoes the query
+  string; `POST /server/files/upload` and `POST /api/files/local` read exactly Content-Length bytes in 1 MiB
+  pieces, sha256 them and reply `{"bytes": n, "sha256": hex}` with status 201. The client = `TestClient` on
+  `create_app(tmp config)` with `orca_proxy.enabled: true`, `printer.host: 127.0.0.1`, `printer.port: <fake port>`,
+  adapter fake, demo false. Tests: GET /server/info passthrough (status + JSON); query string kept;
+  /api/version passthrough; **50 MB upload**: body = `bytes(range(256)) * (50 * 1024 * 1024 // 256)` POSTed
+  to `/server/files/upload` -> 201 and the sha256/bytes match; `/` still returns the dashboard HTML;
+  `/api/health` still works; with `orca_proxy.enabled: false` GET /server/info -> 404; printer down
+  (port of a closed socket) -> 502.
+
+### 14.3 Settings QR code
+
+- `requirements.txt` adds `qrcode>=7.4` (pure Python; we only use `get_matrix()`, no PIL).
+- `spoolsync/qr.py`: `app_link(url: str, token: str) -> str` =
+  `"spoolsync://connect?" + urllib.parse.urlencode({"url": url, "token": token})`;
+  `qr_matrix(text: str) -> list[list[int]]` = `qrcode.QRCode(border=4, error_correction=ERROR_CORRECT_M)`,
+  `add_data(text)`, `make(fit=True)`, `get_matrix()` mapped to 0/1.
+- `GET /api/qr?url=...` -> `{"text": app_link(url, cfg api.token), "matrix": qr_matrix(text)}`; missing/empty
+  url -> 400 "url required". Behind the same token auth as the rest of /api.
+- settings.js: card "Connect the app" (SPEC 7.8). On load and on input change (debounce 300 ms) fetch
+  `/api/qr?url=` + encodeURIComponent(value) via the shared api.js helper, then draw into `<svg id="qr">`
+  with `document.createElementNS("http://www.w3.org/2000/svg", "rect")`: viewBox `0 0 n n`, width 220,
+  white background rect, one black 1x1 rect per 1 cell, `shape-rendering="crispEdges"`. Below it a meta
+  line with the text (token shown as `****` if non-empty). No innerHTML.
+- Tests `tests/test_qr.py`: app_link encodes url + token; matrix is square, side = 21 + 4k + 8 for some k >= 0,
+  only 0/1; GET /api/qr without url -> 400; with url -> text contains `url=http%3A%2F%2F`.
+
+### 14.4 Android app (`/android`, Kotlin + Jetpack Compose)
+
+Toolchain is ALREADY installed by `tools/setup_android_sdk.sh` (JDK 17, SDK android-34, build-tools 34.0.0,
+Gradle 8.7 wrapper `android/gradlew` + `android/gradle/wrapper/*` - do not edit or regenerate those).
+check.sh sources `tools/android_env.sh` and runs `cd android && ./gradlew assembleDebug testDebugUnitTest`.
+The versions below were test-built on this machine - copy them EXACTLY; do not upgrade anything.
+
+`android/settings.gradle.kts`:
+```kotlin
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "SpoolSync"
+include(":app")
+```
+`android/build.gradle.kts`:
+```kotlin
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+    id("org.jetbrains.kotlin.plugin.serialization") version "1.9.24" apply false
+}
+```
+`android/gradle.properties`:
+```
+org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+android.useAndroidX=true
+kotlin.code.style=official
+android.nonTransitiveRClass=true
+```
+`android/app/build.gradle.kts`:
+```kotlin
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+android {
+    namespace = "com.spoolsync.app"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "com.spoolsync.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("junit:junit:4.13.2")
+}
+```
+`android/app/src/main/AndroidManifest.xml`: permissions `INTERNET`, `NFC`; `<uses-feature
+android:name="android.hardware.nfc" android:required="false"/>`; application `android:label="SpoolSync"`,
+`android:usesCleartextTraffic="true"` (LAN http), theme `@android:style/Theme.Material.NoActionBar`;
+one exported `.MainActivity` with the MAIN/LAUNCHER intent filter AND a second intent filter
+(action VIEW, categories DEFAULT + BROWSABLE, `<data android:scheme="spoolsync" android:host="connect"/>`)
+so scanning the Settings QR with the phone camera opens the app; MainActivity passes `intent.data` to
+`parseConnectLink` and saves url + token to Prefs (also in `onNewIntent`).
+
+Package `com.spoolsync.app`, sources in `android/app/src/main/java/com/spoolsync/app/`, unit tests in
+`android/app/src/test/java/com/spoolsync/app/` (plain JVM JUnit 4 - NO android.* imports in tested
+classes; `org.json` is a stub on the JVM, so use kotlinx.serialization).
+
+Files (pure Kotlin = unit-tested; NFC/UI = thin):
+- `Hex.kt` (pure): `fun hexToBytes(s: String): ByteArray` (ignores spaces, case-insensitive, odd length ->
+  IllegalArgumentException), `fun ByteArray.toHex(): String` (uppercase).
+- `Models.kt` (pure): `@Serializable` data classes with the EXACT server JSON names (use `@SerialName`
+  for snake_case): `Spool(id, preset_id, label, colour_hex, colour_name, remaining_g, full_g, percent, low,
+  tag_uid?, serial, location, archived)`, `Preset(id, name, brand, material, colour_hex, net_weight_g,
+  spool_weight_g, cfs_material_code, cfs_vendor_code, cfs_verified)`, `TagPayload(spool_id, plain,
+  blocks: Map<String,String>, key_a_hex?, key_b_hex?, trailer_hex?)`, `NewSpool(preset_id, colour_hex,
+  colour_name, remaining_g, location)`. One shared `val Json = Json { ignoreUnknownKeys = true }`.
+- `MifareIo.kt` (pure interface): `fun authA(sector: Int, key: ByteArray): Boolean`,
+  `fun read(block: Int): ByteArray`, `fun write(block: Int, data: ByteArray)`.
+- `TagWriter.kt` (pure): `class TagWriter(private val io: MifareIo)`;
+  `fun write(payload: TagPayload, uid: ByteArray): WriteResult` where
+  `sealed class WriteResult { object Ok; data class Failed(val step: String, val message: String) }`.
+  Steps, in order:
+  1. `blocks` must have "4","5","6","7" (16 bytes each after hexToBytes) else Failed("payload", ...).
+     derived = `hexToBytes(payload.key_a_hex!!)` (6 bytes); also check `trailer[0..6] == derived`.
+  2. auth sector 1: try `DEFAULT_KEY = FFFFFFFFFFFF` (blank tag) first, then `derived` (already written).
+     Neither -> Failed("auth", "Tag uses an unknown key").
+  3. write blocks 4, 5, 6, then block 7 (trailer LAST - after it the key is `derived`).
+  4. re-auth sector 1 with `derived` (failure -> Failed("verify-auth", ...)), read 4, 5, 6 and compare with
+     what was written; mismatch -> Failed("verify", "Block N differs").
+  5. Ok. Any exception from io -> Failed(<current step>, e.message ?: "I/O error").
+- `FakeMifare` in the test dir: 64 blocks of 16 zero bytes, `keyA` starting at DEFAULT_KEY; authA true iff key
+  matches; read/write throw IllegalStateException if not authenticated; writing block 7 sets keyA =
+  data[0..6] and drops the auth. Tests: blank tag -> Ok and blocks 4-7 hold the payload; already-written tag
+  (keyA = derived) -> Ok; unknown key -> Failed("auth"); a fake that corrupts block 5 on read -> Failed("verify");
+  missing block "7" -> Failed("payload").
+- `ApiClient.kt` (pure; `HttpURLConnection` behind `fun interface Http { fun call(method: String, url: String,
+  token: String, body: String?): Pair<Int, String> }`): `class ApiClient(baseUrl, token, http)` with
+  `spools()`, `spool(id)`, `spoolByUid(uid)` (404 -> null), `presets()`, `createSpool(NewSpool)`,
+  `tagPayload(id, uidHex)`. Header `Authorization: Bearer <token>` only when token non-empty. Non-2xx ->
+  `ApiException(code, body)`. `fun parseConnectLink(link: String): Pair<String, String>?` reads the
+  `spoolsync://connect?url=..&token=..` QR text (SPEC 14.3). Tests use a fake Http and JSON strings copied
+  from real `/api/spools` output (spool 100 of the demo).
+- `NfcSession.kt` (thin, android): wraps `android.nfc.tech.MifareClassic` as a `MifareIo`
+  (`authenticateSectorWithKeyA`, `readBlock`, `writeBlock`); `MainActivity` enables
+  `NfcAdapter.enableReaderMode(this, cb, FLAG_READER_NFC_A or FLAG_READER_SKIP_NDEF_CHECK, null)` in onResume,
+  disables in onPause, and passes the `Tag` to the current screen via a `MutableStateFlow<Tag?>`.
+- `Prefs.kt` (thin): server URL + token in SharedPreferences.
+- Screens (`ui/*.kt`, Material3, bottom NavigationBar with Inventory / Presets / Scan / Settings):
+  **Inventory** (list from `spools()`: colour dot, label, "620 g · 62%", LinearProgressIndicator; tap ->
+  Spool detail; FAB "New spool"); **Spool detail** (fields + button "Write tag" -> Scan in write mode for
+  that spool); **New spool** (preset dropdown, colour hex, colour name, grams defaulting to net weight,
+  location -> createSpool -> Spool detail); **Presets** (list with an "Unverified" chip when
+  `!cfs_verified`); **Scan** (read mode: tap tag -> UID -> `spoolByUid` -> open detail or "Unknown tag";
+  write mode: tap tag -> `tagPayload(id, uid)` -> TagWriter.write -> "Tag written" or the Failed
+  message); **Settings** (server URL + token text fields, a "Paste connect link" field using
+  `parseConnectLink`, Save). Network calls run on `Dispatchers.IO`.
+- No in-app QR scanner library: the phone's camera app reads the QR and opens the `spoolsync://connect` link.
