@@ -103,7 +103,7 @@
       "title": "Spools page and Presets page",
       "details": "Create site/js/spools.js (SPEC 7.5) and site/js/presets.js (SPEC 7.6), each one IIFE using window.SS from api.js. Edit site/spools.html and site/presets.html: replace `<div id=\"app\"></div>` with the toolbar + `<div class=\"table-wrap\"><table>...</table></div>` + the <dialog> forms each page needs (give every input a <label>), and add the script tags `/js/api.js` then the page script before </body>. Add a `.toolbar` rule (display flex, flex-wrap wrap, gap 8px, align-items center, margin-bottom 12px) and `.swatch.sm` (20px) to the END of site/css/style.css if missing.\nThe tables must render from the API on page load (demo data: 5 spools, 16 presets). Dialogs open only on button click. Use `confirm()` only inside the Archive click handler.",
       "acceptance": "Browser check passes on /spools.html and /presets.html at both widths with no console errors; tables are filled from /api/spools and /api/presets (visible in screenshots); the automatic check passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 14,
