@@ -47,7 +47,7 @@
       "title": "TagCodec: CFS payload build/split + AES encrypt/decrypt + Key A",
       "details": "Create spoolsync/tagcodec.py exactly as SPEC 5.3: FIELDS, U_KEY, D_KEY, PAYLOAD_KEY = D_KEY, DATA_BLOCKS, date_code, length_code, build_payload, split_fields, encrypt_payload, decrypt_payload, derive_key_a, payload_for_spool. Use `from Crypto.Cipher import AES` (pycryptodome) and math.pi. These key bytes must appear in NO other file.\nCreate tests/test_tagcodec.py with: date_code(date(2026, 11, 17)) == 'B1726'; length_code(1000, 1.24, 1.75) == '014F'; build_payload of a valid dict -> 48 chars; wrong-length vendor -> ValueError mentioning 'vendor'; round trip decrypt_payload(encrypt_payload(p)) == p and len(encrypt_payload(p)) == 48 and ciphertext != plaintext bytes; split_fields of the 40-char record 'BB5250276A21010010FFFFFF0165000001000000' -> vendor '0276', material '101001', colour '0FFFFFF', length '0165', serial '000001'; derive_key_a returns 6 bytes; the 1F1E83A97182 vector test marked xfail(strict=False) as SPEC 5.3 says; payload_for_spool for spool {id: 100, colour_hex '#E53935', remaining_g 1000} and preset 3-like dict -> serial '000100', colour '0E53935', material '100003'; the real_tag.bin test that calls pytest.skip with the SPEC 5.3 message when tests/fixtures/real_tag.bin is missing.",
       "acceptance": "tests/test_tagcodec.py passes (xfail/skip allowed only for the two tests SPEC 5.3 names); AES keys appear only in spoolsync/tagcodec.py (the automatic check greps for this); the automatic check passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 7,
