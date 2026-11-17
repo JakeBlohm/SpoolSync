@@ -261,3 +261,18 @@ Files changed: site/css/style.css, site/js/presets.js, site/js/spools.js, site/p
 ![settings.html_390px.png](.agent/screens/m13/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m13/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m13/spools.html_390px.png)
+
+## [2026-11-17 15:28:35] Milestone 14 done (Qwen): History page (with SVG usage chart) and Settings page
+Added Settings page markup and script tags; completed History and Settings milestone.
+Steps: Create site/js/history.js | Edit site/history.html with page markup and script tags | Create site/js/settings.js | Edit site/settings.html with page markup and script tags
+Files changed: site/history.html, site/js/history.js, site/js/settings.js, site/settings.html
+![history.html_1280px.png](.agent/screens/m14/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m14/history.html_390px.png)
+![home_1280px.png](.agent/screens/m14/home_1280px.png)
+![home_390px.png](.agent/screens/m14/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m14/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m14/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m14/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m14/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m14/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m14/spools.html_390px.png)

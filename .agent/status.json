@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 13, "summary": "Added the missing /js/api.js and /js/spools.js script tags to site/spools.html so the spools page loads its JavaScript and renders the table.", "problem": "", "tried": ["Added the two required script tags before </body> in site/spools.html"]}
+{"status": "done", "milestone": 14, "summary": "Added Settings page markup and script tags; completed History and Settings milestone.", "problem": "", "tried": []}

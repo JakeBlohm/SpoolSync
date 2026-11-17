@@ -110,7 +110,7 @@
       "title": "History page (with SVG usage chart) and Settings page",
       "details": "Create site/js/history.js (SPEC 7.7: prints table + spool select + inline SVG bar chart built with document.createElementNS('http://www.w3.org/2000/svg', ...)) and site/js/settings.js (SPEC 7.8: form filled from GET /api/settings, Save -> PUT /api/settings, token also stored in localStorage 'spoolsync_token', status card from /api/printer). Edit site/history.html and site/settings.html: replace `<div id=\"app\"></div>` with the page markup (cards, labelled inputs, table-wrap) and add the script tags `/js/api.js` then the page script. On load History pre-selects the first spool that has usage (demo: spool 100) so the chart is visible.\nNo console.error; no innerHTML with API data.",
       "acceptance": "Browser check passes on /history.html and /settings.html at both widths; History shows the 2 demo prints (benchy_petg.gcode complete, logo_multi.gcode cancelled with 'estimated' badge) and a bar chart; Settings shows adapter 'fake'; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 15,

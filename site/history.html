@@ -21,7 +21,18 @@
 <main class="container">
   <h1>History</h1>
   <div class="error-banner" id="error"></div>
-  <div id="app"></div>
+  <div class="card">
+    <h2>Prints</h2>
+    <div class="table-wrap" id="prints-table"></div>
+  </div>
+  <div class="card" id="spool-usage-card">
+    <h2>Spool usage</h2>
+    <label for="spool-select">Spool</label>
+    <select id="spool-select"></select>
+    <div id="chart-container"></div>
+  </div>
 </main>
+<script src="/js/api.js"></script>
+<script src="/js/history.js"></script>
 </body>
 </html>
