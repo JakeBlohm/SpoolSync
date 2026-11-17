@@ -13,3 +13,5 @@ Curated by the manager. Read before every task.
 - Tests must never open network sockets: test MoonrakerAdapter with `httpx.MockTransport` or by testing its parse helpers on dicts, and test the app with FastAPI `TestClient` and the `client` fixture.
 - The browser check reads `expect` in .agent/screenshot_plan.json: each page must SHOW those exact texts after its JS runs. Render SPEC 7 wording literally (slot card: meta "Slot 1A" + bold spool label, not "Slot 1" + "1A").
 - The DB schema lives only in spoolsync/db.py. Never CREATE TABLE, read sqlite_master/PRAGMA table_info, or guess column names elsewhere - query the SPEC 4 columns directly (m11 api.py did all three).
+- JS must read the exact field names the API returns - open spoolsync/inventory.py `_spool_dict` / the presets SQL first. Spools have `initial_g`, `percent`, `low`; presets have `net_weight_g`. Never invent fallbacks like `total_g`/`net_g` (m13 showed "?" in every % cell).
+- Form inputs go inside a `<form>` with each `<label>` above its input, or the `form input {width:100%}` CSS never applies (m14 settings labels sat next to the wrong inputs).

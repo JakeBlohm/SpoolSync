@@ -11,6 +11,37 @@
     390
   ],
   "expect": {
-    "/": ["CFS slots", "Slot 1A", "Sunlu PETG Black", "620 g", "LOW", "Camera not configured - set it in Settings."]
+    "/": [
+      "CFS slots",
+      "Slot 1A",
+      "Sunlu PETG Black",
+      "620 g",
+      "LOW",
+      "Camera not configured - set it in Settings."
+    ],
+    "/spools.html": [
+      "Sunlu PETG Black",
+      "620 g",
+      "97%",
+      "Shelf"
+    ],
+    "/presets.html": [
+      "Add preset",
+      "Export JSON",
+      "Sunlu PLA+",
+      "1.27"
+    ],
+    "/history.html": [
+      "benchy_petg.gcode",
+      "Sunlu PETG Black: 12.5 g",
+      "estimated",
+      "Spool usage"
+    ],
+    "/settings.html": [
+      "Printer",
+      "go2rtc URL",
+      "Default low threshold (g)",
+      "Status"
+    ]
   }
 }

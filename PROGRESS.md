@@ -276,3 +276,10 @@ Files changed: site/history.html, site/js/history.js, site/js/settings.js, site/
 ![settings.html_390px.png](.agent/screens/m14/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m14/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m14/spools.html_390px.png)
+
+## [2026-11-17] Manager review (after m14)
+- Going well: m17, m13, m14 all done; 130 tests; check.sh honest (syntax error in site/js/history.js -> CHECK FAILED, restored -> passes). History chart and Spools/Presets pages render demo data.
+- Found in screenshots: Spools "%" column shows "?" and every remaining-bar is empty (spools.js reads non-existent `total_g`/`net_g` instead of the API's `percent`); Settings labels sit inline next to the wrong inputs and Save is an unstyled button (no `<form>`). The m14 drift alerts were just the new chart/cards (intended).
+- Changes: new pending m18 (fix both) runs before m15. screenshot_plan.json `expect` now covers all 5 pages; /spools.html expects "97%", so check.sh FAILS until m18 lands (intended - it is the m18 acceptance).
+- System: since the 12:10 kit update, the final step of every milestone (m17, m13 x2, m14) sat ~45 min until Aider's timeout (exit 124) though the work and check had passed in ~2 min - ~3 h lost. Cause: the check's uvicorn server inherited Aider's pexpect pty as stdin and outlived SIGTERM (open /ws), so Aider never saw EOF; 10 orphan servers were running. Kit fix: aider/claude run with stdin=/dev/null; web_check.py starts its server with stdin=/dev/null, frees port 8000 first, and SIGKILLs after 5 s. Verified under pexpect: check.sh returns in 25 s and leaves no servers. No tuning changed.
+- LESSONS: +2 (exact API field names; inputs inside a form). Shared: web.md +2, general.md +1.

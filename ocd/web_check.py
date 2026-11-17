@@ -15,6 +15,7 @@ import json
 import os
 import signal
 import socket
+import shutil
 import subprocess
 import sys
 import time
@@ -42,8 +43,12 @@ def start_server() -> subprocess.Popen:
         root = "site" if Path("site").is_dir() else "."
         cmd = [sys.executable, "-m", "http.server", str(PORT), "--bind", "127.0.0.1",
                "--directory", root]
+    free_port()
+    # stdin=DEVNULL: an inherited tty/pty stdin kept Aider's pexpect test run waiting for EOF
+    # until its 45-min timeout whenever the server outlived check.sh (SpoolSync m13/m14/m17).
     proc = subprocess.Popen(cmd, stdout=open("/tmp/ocd_server.log", "w"),
-                            stderr=subprocess.STDOUT, start_new_session=True)
+                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                            start_new_session=True)
     for _ in range(60):
         try:
             socket.create_connection(("127.0.0.1", PORT), timeout=1).close()
@@ -58,9 +63,26 @@ def start_server() -> subprocess.Popen:
     sys.exit(1)
 
 
+def free_port() -> None:
+    """Kill a server left on PORT by an earlier run, so the check never tests stale code."""
+    if shutil.which("fuser"):
+        subprocess.run(["fuser", "-k", "-KILL", f"{PORT}/tcp"], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(0.3)
+
+
 def stop_server(proc: subprocess.Popen) -> None:
+    """SIGTERM, then SIGKILL: an app whose shutdown hangs (uvicorn lifespan) must not linger."""
     try:
         os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
 
