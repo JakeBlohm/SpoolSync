@@ -242,67 +242,6 @@ def import_presets(items: list[dict], conn=Depends(get_conn)) -> dict:
     return {"imported": imported}
 
 
-def _slots_table(conn, create: bool = False) -> str | None:
-    rows = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%slot%' ORDER BY name"
-    ).fetchall()
-    names = [row[0] for row in rows]
-    if "slots" in names:
-        return "slots"
-    for name in names:
-        if "slot" in name:
-            return name
-
-    if create:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS slots (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                printer_id INTEGER NOT NULL DEFAULT 1,
-                slot_no INTEGER NOT NULL,
-                spool_id INTEGER,
-                tag_seen TEXT,
-                present INTEGER NOT NULL DEFAULT 0,
-                material_code TEXT,
-                colour_hex TEXT,
-                updated_at TEXT,
-                UNIQUE(printer_id, slot_no)
-            )
-            """
-        )
-        conn.commit()
-        return "slots"
-
-    return None
-
-
-def _slots_columns(conn, table: str) -> list[str]:
-    rows = conn.execute(f'PRAGMA table_info("{table}")').fetchall()
-    return [row[1] for row in rows]
-
-
-def _first_col(cols: list[str], *names: str) -> str | None:
-    for name in names:
-        if name in cols:
-            return name
-    return None
-
-
-def _slot_meta(conn, table: str) -> dict:
-    cols = _slots_columns(conn, table)
-    return {
-        "cols": cols,
-        "slot": _first_col(cols, "slot_no", "slot", "slot_number", "no"),
-        "spool": _first_col(cols, "spool_id", "spool"),
-        "present": _first_col(cols, "present", "is_present"),
-        "material": _first_col(cols, "material_code", "material"),
-        "colour": _first_col(cols, "colour_hex", "color_hex", "colour", "color"),
-        "tag": _first_col(cols, "tag_seen", "tag_key", "tag"),
-        "updated": _first_col(cols, "updated_at", "updated", "ts"),
-        "printer": _first_col(cols, "printer_id", "printer"),
-    }
-
-
 def _empty_slot(slot_no: int) -> dict:
     return {
         "slot_no": slot_no,
@@ -315,32 +254,17 @@ def _empty_slot(slot_no: int) -> dict:
     }
 
 
-def _slot_dict(conn, row, meta: dict) -> dict:
-    slot_no = 0
-    if meta["slot"] is not None:
-        value = row[meta["slot"]]
-        if value is not None:
-            slot_no = int(value)
-
-    spool_id = None
-    if meta["spool"] is not None:
-        spool_id = row[meta["spool"]]
-
+def _slot_dict(conn, row) -> dict:
+    slot_no = int(row["slot_no"] or 0)
+    spool_id = row["spool_id"]
     spool = inventory.get_spool(conn, spool_id) if spool_id is not None else None
 
     present = spool is not None
-    if meta["present"] is not None:
-        value = row[meta["present"]]
-        if value is not None:
-            present = bool(value)
+    if row["present"] is not None:
+        present = bool(row["present"])
 
-    material_code = ""
-    if meta["material"] is not None:
-        material_code = row[meta["material"]] or ""
-
-    colour_hex = ""
-    if meta["colour"] is not None:
-        colour_hex = row[meta["colour"]] or ""
+    material_code = row["material_code"] or ""
+    colour_hex = row["colour_hex"] or ""
     if not colour_hex and spool is not None:
         colour_hex = spool.get("colour_hex", "")
 
@@ -355,38 +279,15 @@ def _slot_dict(conn, row, meta: dict) -> dict:
     }
 
 
-def _slot_where(meta: dict, slot_no: int, params: list) -> str:
-    clauses = []
-    if meta["printer"] is not None:
-        clauses.append(f'"{meta["printer"]}" = ?')
-        params.append(1)
-    if meta["slot"] is not None:
-        clauses.append(f'"{meta["slot"]}" = ?')
-        params.append(slot_no)
-    return " AND ".join(clauses)
-
-
 def _list_slots(conn) -> list[dict]:
-    table = _slots_table(conn)
+    rows = conn.execute(
+        "SELECT * FROM slots WHERE printer_id = 1 ORDER BY slot_no"
+    ).fetchall()
     found: dict[int, dict] = {}
 
-    if table is not None:
-        meta = _slot_meta(conn, table)
-        if meta["slot"] is not None:
-            params: list = []
-            where = ""
-            if meta["printer"] is not None:
-                where = f' WHERE "{meta["printer"]}" = ?'
-                params.append(1)
-
-            rows = conn.execute(
-                f'SELECT * FROM "{table}"{where} ORDER BY "{meta["slot"]}"',
-                params,
-            ).fetchall()
-
-            for row in rows:
-                slot = _slot_dict(conn, row, meta)
-                found.setdefault(slot["slot_no"], slot)
+    for row in rows:
+        slot = _slot_dict(conn, row)
+        found.setdefault(slot["slot_no"], slot)
 
     ordered = [found[number] for number in sorted(found) if number != 0]
     ordered.append(found.get(0, _empty_slot(0)))
@@ -397,134 +298,85 @@ def _get_slot(conn, slot_no: int) -> dict:
     if slot_no == 0:
         return _empty_slot(0)
 
-    table = _slots_table(conn)
-    if table is None:
-        return _empty_slot(slot_no)
-
-    meta = _slot_meta(conn, table)
-    if meta["slot"] is None:
-        return _empty_slot(slot_no)
-
-    params: list = []
-    where = _slot_where(meta, slot_no, params)
-    if not where:
-        return _empty_slot(slot_no)
-
-    row = conn.execute(f'SELECT * FROM "{table}" WHERE {where}', params).fetchone()
+    row = conn.execute(
+        "SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?",
+        (slot_no,),
+    ).fetchone()
     if row is None:
         return _empty_slot(slot_no)
 
-    return _slot_dict(conn, row, meta)
+    return _slot_dict(conn, row)
 
 
 def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
     if spool_id is not None and inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
 
-    table = _slots_table(conn, create=True)
-    meta = _slot_meta(conn, table)
-    if meta["slot"] is None:
-        raise ValueError("slot table has no slot column")
-
     now = datetime.now().isoformat(timespec="seconds")
-
-    update_cols = []
-    update_params: list = []
-    if meta["spool"] is not None:
-        update_cols.append(f'"{meta["spool"]}" = ?')
-        update_params.append(spool_id)
-    if meta["present"] is not None:
-        update_cols.append(f'"{meta["present"]}" = ?')
-        update_params.append(1 if spool_id is not None else 0)
-    if meta["material"] is not None:
-        update_cols.append(f'"{meta["material"]}" = ?')
-        update_params.append("")
-    if meta["colour"] is not None:
-        update_cols.append(f'"{meta["colour"]}" = ?')
-        update_params.append("")
-    if meta["tag"] is not None:
-        update_cols.append(f'"{meta["tag"]}" = ?')
-        update_params.append("")
-    if meta["updated"] is not None:
-        update_cols.append(f'"{meta["updated"]}" = ?')
-        update_params.append(now)
-
-    where_params: list = []
-    where = _slot_where(meta, slot_no, where_params)
+    row = conn.execute(
+        "SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?",
+        (slot_no,),
+    ).fetchone()
 
     with conn:
-        if update_cols and where:
-            cursor = conn.execute(
-                f'UPDATE "{table}" SET {", ".join(update_cols)} WHERE {where}',
-                [*update_params, *where_params],
+        if row is None:
+            conn.execute(
+                """
+                INSERT INTO slots (
+                    printer_id,
+                    slot_no,
+                    spool_id,
+                    present,
+                    material_code,
+                    colour_hex,
+                    tag_seen,
+                    updated_at
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    slot_no,
+                    spool_id,
+                    1 if spool_id is not None else 0,
+                    "",
+                    "",
+                    "",
+                    now,
+                ),
             )
-            if cursor.rowcount == 0:
-                insert_cols = [meta["slot"]]
-                insert_params = [slot_no]
+        else:
+            conn.execute(
+                """
+                UPDATE slots
+                SET spool_id = ?,
+                    present = ?,
+                    material_code = ?,
+                    colour_hex = ?,
+                    tag_seen = ?,
+                    updated_at = ?
+                WHERE printer_id = 1 AND slot_no = ?
+                """,
+                (
+                    spool_id,
+                    1 if spool_id is not None else 0,
+                    "",
+                    "",
+                    "",
+                    now,
+                    slot_no,
+                ),
+            )
 
-                if meta["printer"] is not None:
-                    insert_cols.append(meta["printer"])
-                    insert_params.append(1)
-                if meta["spool"] is not None:
-                    insert_cols.append(meta["spool"])
-                    insert_params.append(spool_id)
-                if meta["present"] is not None:
-                    insert_cols.append(meta["present"])
-                    insert_params.append(1 if spool_id is not None else 0)
-                if meta["material"] is not None:
-                    insert_cols.append(meta["material"])
-                    insert_params.append("")
-                if meta["colour"] is not None:
-                    insert_cols.append(meta["colour"])
-                    insert_params.append("")
-                if meta["tag"] is not None:
-                    insert_cols.append(meta["tag"])
-                    insert_params.append("")
-                if meta["updated"] is not None:
-                    insert_cols.append(meta["updated"])
-                    insert_params.append(now)
-
-                placeholders = ", ".join("?" for _ in insert_cols)
-                quoted_cols = ", ".join(f'"{col}"' for col in insert_cols)
-                try:
-                    conn.execute(
-                        f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({placeholders})',
-                        insert_params,
-                    )
-                except sqlite3.IntegrityError:
-                    if update_cols:
-                        conn.execute(
-                            f'UPDATE "{table}" SET {", ".join(update_cols)} WHERE {where}',
-                            [*update_params, *where_params],
-                        )
-
-        if spool_id is not None and meta["spool"] is not None:
-            clear_params: list = [spool_id]
-            clear_where = f'"{meta["spool"]}" = ?'
-            if meta["printer"] is not None:
-                clear_where += f' AND "{meta["printer"]}" = ?'
-                clear_params.append(1)
-            if meta["slot"] is not None:
-                clear_where += f' AND "{meta["slot"]}" != ?'
-                clear_params.append(slot_no)
-
-            clear_cols = []
-            clear_values: list = []
-            if meta["spool"] is not None:
-                clear_cols.append(f'"{meta["spool"]}" = ?')
-                clear_values.append(None)
-            if meta["present"] is not None:
-                clear_cols.append(f'"{meta["present"]}" = ?')
-                clear_values.append(0)
-            if meta["updated"] is not None:
-                clear_cols.append(f'"{meta["updated"]}" = ?')
-                clear_values.append(now)
-
-            if clear_cols:
-                conn.execute(
-                    f'UPDATE "{table}" SET {", ".join(clear_cols)} WHERE {clear_where}',
-                    [*clear_values, *clear_params],
-                )
+        if spool_id is not None:
+            conn.execute(
+                """
+                UPDATE slots
+                SET spool_id = NULL,
+                    present = 0,
+                    updated_at = ?
+                WHERE printer_id = 1 AND spool_id = ? AND slot_no != ?
+                """,
+                (now, spool_id, slot_no),
+            )
 
     return _get_slot(conn, slot_no)
 

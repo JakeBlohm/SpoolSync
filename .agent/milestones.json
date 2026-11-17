@@ -96,7 +96,7 @@
       "title": "Cleanup: dashboard slot-card text per SPEC 7.4 + plain slots SQL in api.py",
       "details": "(1) site/js/dashboard.js + site/js/dashboard_helpers.js: a slot card's top row must show meta text \"Slot \" + slot.label (e.g. \"Slot 1A\"; side slot: \"Slot Side\") and, in bold, slot.spool.label (e.g. \"Sunlu PETG Black\"); when slot.needs_match the bold text is \"Unknown spool\"; when not slot.present the card is dashed with text \"Empty\". Today it shows \"Slot 1\" + \"1A\" and never the spool label - fix the helper that builds the top row (topRow / the label code at dashboard.js ~line 21) and the printer card's needed list (\"Slot 1A: 12 g still needed\" uses item.label). Update tests/test_dashboard_helpers.py to match.\n(2) spoolsync/api.py: the slots table is defined once in spoolsync/db.py (columns printer_id, slot_no, spool_id, tag_seen, present, material_code, colour_hex, updated_at). Delete _slots_table, _slots_columns, _first_col, _slot_meta and _slot_where (no table guessing, no CREATE TABLE in api.py) and query `slots` directly with `WHERE printer_id = 1 AND slot_no = ?` in _list_slots, _get_slot, _assign_slot. Keep every /api/slots response field unchanged.",
       "acceptance": "The browser check's expect list for / passes (body shows 'Slot 1A', 'Sunlu PETG Black', '620 g', 'LOW'); `grep -nE 'CREATE TABLE|sqlite_master|PRAGMA table_info' spoolsync/api.py` prints nothing; tests/test_api.py still passes; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 13,

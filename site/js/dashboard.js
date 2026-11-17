@@ -17,15 +17,11 @@
   } = DH;
 
   function spoolCard(slot, spools) {
-    const card = SS.el("div", { class: "card slot" });
-    const label =
-      slot.label ||
-      (slot.spool ? spoolText(slot.spool) : "") ||
-      "";
-    card.append(topRow(slot, label));
+    const card = SS.el("div", { class: slot.present ? "card slot" : "card slot empty" });
+    if (!slot.present) card.style.border = "1px dashed var(--border)";
+    card.append(topRow(slot));
 
     if (slot.needs_match) {
-      card.append(SS.el("div", { class: "meta" }, "Unknown spool"));
       card.append(assignRow(slot.n, spools, load));
       return card;
     }
@@ -133,10 +129,24 @@
       if (items.length) {
         const list = SS.el("div", { class: "printer-needed" });
         items.forEach((item) => {
-          const label = item.label || (item.slot_no !== undefined ? "Slot " + item.slot_no : "Slot");
-          const grams = item.needed_g !== undefined ? item.needed_g : item.grams;
+          const label =
+            item.label !== undefined && item.label !== null && item.label !== ""
+              ? item.label
+              : item.slot_no !== undefined
+                ? String(item.slot_no)
+                : "";
+          const grams =
+            item.amount !== undefined
+              ? item.amount
+              : item.needed_g !== undefined
+                ? item.needed_g
+                : item.grams;
           list.append(
-            SS.el("div", { class: "meta" }, label + ": " + SS.grams(grams) + " still needed")
+            SS.el(
+              "div",
+              { class: "meta" },
+              "Slot " + label + ": " + SS.grams(grams) + " still needed"
+            )
           );
         });
         card.append(list);

@@ -83,14 +83,8 @@
   }
 
   function swatchColour(slot) {
-    const spool = slot.spool || {};
-    return (
-      spool.colour ||
-      spool.colour_hex ||
-      spool.reported_colour ||
-      slot.colour_hex ||
-      "#ccc"
-    );
+    const spool = (slot && slot.spool) || {};
+    return spool.colour_hex || (slot && slot.colour_hex) || "#ccc";
   }
 
   function spoolText(spool) {
@@ -101,28 +95,51 @@
     return parts.length ? parts.join(" ") : "Spool " + spool.id;
   }
 
-  function slotMetaText(n) {
-    return n === 0 ? "Side" : "Slot " + n;
+  function slotMetaText(label, n) {
+    if (label !== undefined && label !== null && label !== "") return "Slot " + label;
+    if (n === 0) return "Slot Side";
+    if (n !== undefined && n !== null && n !== "") return "Slot " + n;
+    return "Slot";
   }
 
-  function topRow(slot, label) {
+  function topRow(slot, fallbackLabel) {
+    const s = slot || {};
     const top = SS.el("div", { class: "slot-top" });
     top.style.display = "flex";
     top.style.alignItems = "center";
     top.style.gap = "8px";
-    const swatch = SS.el("div", { class: "swatch" });
-    swatch.style.background = swatchColour(slot);
+    const label = s.label || fallbackLabel || (s.n === 0 ? "Side" : "");
+
+    if (!s.present) {
+      top.append(SS.el("span", { class: "meta" }, slotMetaText(label, s.n)));
+      return top;
+    }
+
+    const swatch = SS.el("span", { class: "swatch" });
+    swatch.style.display = "inline-block";
+    swatch.style.width = "40px";
+    swatch.style.height = "40px";
+    swatch.style.borderRadius = "50%";
+    swatch.style.border = "2px solid var(--border)";
+    swatch.style.background = swatchColour(s);
+
+    const boldText = s.needs_match
+      ? "Unknown spool"
+      : (s.spool && s.spool.label ? s.spool.label : "");
+    const bold = SS.el("span", { class: "slot-label" }, boldText);
+    bold.style.fontWeight = "bold";
+
     top.append(
       swatch,
-      SS.el("div", { class: "meta" }, slotMetaText(slot.n)),
-      SS.el("div", { class: "slot-label" }, label || "")
+      SS.el("span", { class: "meta" }, slotMetaText(label, s.n)),
+      bold
     );
     return top;
   }
 
   function emptyCard(n, label) {
     const card = SS.el("div", { class: "card slot empty" });
-    card.append(topRow({ n, spool: null, colour_hex: "" }, label));
+    card.style.border = "1px dashed var(--border)";
     card.append(SS.el("div", { class: "meta" }, "Empty"));
     return card;
   }

@@ -139,12 +139,72 @@ setTimeout(() => {
     assert out == "OK"
 
 
+def test_topRow():
+    out = _run("""
+const DH = window.DH;
+function textOf(node) {
+  if (node === null || node === undefined) return "";
+  if (typeof node === "string") return node;
+  return (node.children || []).map(textOf).join("");
+}
+
+const slot = {
+  n: 1,
+  label: "1A",
+  present: true,
+  spool: { id: 100, label: "Sunlu PETG Black", colour_hex: "#000000" },
+  needs_match: false,
+  colour_hex: "#000000",
+};
+const row = DH.topRow(slot);
+if (row.className !== "slot-top") throw new Error("row class: " + row.className);
+if (row.children.length !== 3) throw new Error("row children: " + row.children.length);
+
+const swatch = row.children[0];
+if (swatch.tagName !== "span" || swatch.className !== "swatch") throw new Error("swatch node");
+if (swatch.style.width !== "40px" || swatch.style.height !== "40px") throw new Error("swatch size");
+if (swatch.style.borderRadius !== "50%") throw new Error("swatch radius");
+if (swatch.style.border !== "2px solid var(--border)") throw new Error("swatch border");
+if (swatch.style.background !== "#000000") throw new Error("swatch background");
+
+if (textOf(row.children[1]) !== "Slot 1A") throw new Error("meta: " + textOf(row.children[1]));
+if (row.children[2].style.fontWeight !== "bold") throw new Error("bold style");
+if (textOf(row.children[2]) !== "Sunlu PETG Black") throw new Error("bold: " + textOf(row.children[2]));
+
+const unknown = DH.topRow({ n: 2, label: "2B", present: true, spool: null, needs_match: true });
+if (textOf(unknown.children[1]) !== "Slot 2B") throw new Error("unknown meta");
+if (textOf(unknown.children[2]) !== "Unknown spool") throw new Error("unknown bold");
+
+const empty = DH.topRow({ n: 3, label: "3C", present: true, spool: null, needs_match: false });
+if (textOf(empty.children[2]) !== "") throw new Error("empty bold: " + textOf(empty.children[2]));
+
+const side = DH.topRow({ n: 0, label: "Side", present: true, spool: { label: "White" }, needs_match: false });
+if (textOf(side.children[1]) !== "Slot Side") throw new Error("side meta: " + textOf(side.children[1]));
+
+const absent = DH.topRow({ n: 4, label: "4D", present: false, spool: null, needs_match: false });
+if (absent.children.length !== 1) throw new Error("absent children: " + absent.children.length);
+if (textOf(absent.children[0]) !== "Slot 4D") throw new Error("absent meta: " + textOf(absent.children[0]));
+
+console.log("OK");
+""")
+    assert out == "OK"
+
+
 def test_emptyCard():
     out = _run("""
 const DH = window.DH;
+function textOf(node) {
+  if (node === null || node === undefined) return "";
+  if (typeof node === "string") return node;
+  return (node.children || []).map(textOf).join("");
+}
+
 const card = DH.emptyCard(3, "1C");
 if (card.className !== "card slot empty") throw new Error("class: " + card.className);
-if (card.children.length !== 2) throw new Error("children: " + card.children.length);
+if (card.style.border !== "1px dashed var(--border)") throw new Error("border: " + card.style.border);
+if (card.children.length !== 1) throw new Error("children: " + card.children.length);
+if (textOf(card.children[0]) !== "Empty") throw new Error("text: " + textOf(card.children[0]));
+if (card.children.some((child) => child && child.className === "swatch")) throw new Error("swatch present");
 console.log("OK");
 """)
     assert out == "OK"

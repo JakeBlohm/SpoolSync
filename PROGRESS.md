@@ -231,3 +231,18 @@ Files changed: site/css/style.css, site/index.html, site/js/api.js, site/js/dash
 - Changes: new pending m17 (fix both) runs before m13. Browser check now supports per-page `expect` texts; screenshot_plan.json expects the dashboard texts, so check.sh FAILS until m17 lands (intended - it is the m17 acceptance). Add expects for spools/presets/history/settings once m13/m14 are done.
 - System: m12 spent 46 of its 51 min in the test-gap round writing node+fake-DOM tests for browser JS. Kit change: test-gap skips browser .js in web projects without a JS test runner, its prompt is no longer Godot-only, and ocd/web_check.py (with `expect`) is refreshed from the kit each milestone. No tuning changed.
 - LESSONS: +2 (render SPEC wording literally / expect list; schema only in db.py). Shared web.md: +2.
+
+## [2026-11-17 13:01:09] Milestone 17 done (Qwen): Cleanup: dashboard slot-card text per SPEC 7.4 + plain slots SQL in api.py
+Replaced dynamic slots table/column guessing in spoolsync/api.py with direct slots SQL, removed table-guessing helpers, and preserved /api/slots response shapes.
+Steps: Fix dashboard_helpers.js top-row builder + update its tests | Fix dashboard.js to use corrected helper and fix printer needed list | Remove table-guessing helpers from api.py and query slots directly
+Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, spoolsync/api.py, tests/test_dashboard_helpers.py
+![history.html_1280px.png](.agent/screens/m17/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m17/history.html_390px.png)
+![home_1280px.png](.agent/screens/m17/home_1280px.png)
+![home_390px.png](.agent/screens/m17/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m17/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m17/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m17/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m17/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m17/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m17/spools.html_390px.png)
