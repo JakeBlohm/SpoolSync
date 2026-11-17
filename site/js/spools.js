@@ -1,0 +1,305 @@
+(function () {
+  const SS = window.SS;
+  let spools = [];
+  let presets = [];
+  let currentEditId = null;
+  let currentWeighId = null;
+  let searchTimer = null;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function presetById(id) {
+    return presets.find((preset) => String(preset.id) === String(id)) || null;
+  }
+
+  function safeColour(value, fallback) {
+    return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
+  }
+
+  function spoolLabel(spool) {
+    if (spool.label) return spool.label;
+    if (spool.name) return spool.name;
+    const preset = presetById(spool.preset_id);
+    const parts = [
+      spool.brand || (preset && preset.brand),
+      spool.material || (preset && preset.material),
+      spool.colour_name,
+    ].filter(Boolean);
+    return parts.length ? parts.join(" ") : "Spool " + spool.id;
+  }
+
+  function spoolMaterial(spool) {
+    if (spool.material) return spool.material;
+    const preset = presetById(spool.preset_id);
+    return preset && preset.material ? preset.material : "";
+  }
+
+  function spoolColour(spool) {
+    const preset = presetById(spool.preset_id);
+    return safeColour(spool.colour_hex, safeColour(preset && preset.colour_hex, "#ccc"));
+  }
+
+  function remainingG(spool) {
+    const value = spool.remaining_g;
+    return value === null || value === undefined ? 0 : Number(value) || 0;
+  }
+
+  function totalG(spool) {
+    let value = spool.total_g;
+    if (value === null || value === undefined || Number(value) === 0) {
+      const preset = presetById(spool.preset_id);
+      if (preset) value = preset.net_g;
+    }
+    return value === null || value === undefined ? 0 : Number(value) || 0;
+  }
+
+  function isLow(spool) {
+    if (spool.low !== null && spool.low !== undefined) return Boolean(spool.low);
+    const threshold = Number(spool.low_threshold_g);
+    return Number.isFinite(threshold) && remainingG(spool) <= threshold;
+  }
+
+  function percent(spool) {
+    const total = totalG(spool);
+    if (!total) return null;
+    return Math.max(0, Math.min(100, (remainingG(spool) / total) * 100));
+  }
+
+  async function loadPresets() {
+    presets = await SS.api("/api/presets");
+    const matSel = $("filter-material");
+    const brandSel = $("filter-brand");
+    const addPresetSel = $("add-preset");
+
+    const mats = [...new Set(presets.map((p) => p.material).filter(Boolean))].sort();
+    const brands = [...new Set(presets.map((p) => p.brand).filter(Boolean))].sort();
+
+    mats.forEach((m) => matSel.append(SS.el("option", { value: m }, m)));
+    brands.forEach((b) => brandSel.append(SS.el("option", { value: b }, b)));
+
+    addPresetSel.textContent = "";
+    if (!presets.length) {
+      const option = SS.el("option", { value: "" }, "No presets");
+      option.disabled = true;
+      addPresetSel.append(option);
+    } else {
+      presets.forEach((p) =>
+        addPresetSel.append(SS.el("option", { value: String(p.id) }, p.name || "Preset " + p.id))
+      );
+    }
+  }
+
+  async function loadSpools() {
+    SS.clearError();
+    const params = new URLSearchParams();
+    const q = $("filter-q").value.trim();
+    const mat = $("filter-material").value;
+    const brand = $("filter-brand").value;
+    const low = $("filter-low").checked;
+    const archived = $("filter-archived").checked;
+
+    if (q) params.set("q", q);
+    if (mat) params.set("material", mat);
+    if (brand) params.set("brand", brand);
+    if (low) params.set("low", "1");
+    if (archived) params.set("archived", "1");
+
+    const query = params.toString();
+    spools = await SS.api("/api/spools" + (query ? "?" + query : ""));
+    renderTable();
+  }
+
+  function renderTable() {
+    const tbody = $("spools-tbody");
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+
+    if (!spools.length) {
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "7" }, "No spools found")));
+      return;
+    }
+
+    spools.forEach((spool) => {
+      const pct = percent(spool);
+      const low = isLow(spool);
+
+      const bar = SS.el("div", { class: low ? "bar low" : "bar" });
+      const fill = SS.el("span", {});
+      fill.style.width = (pct === null ? 0 : Math.round(pct)) + "%";
+      bar.append(fill);
+
+      const swatch = SS.el("div", { class: "swatch sm" });
+      swatch.style.background = spoolColour(spool);
+
+      const actions = SS.el("div", {});
+      actions.style.display = "flex";
+      actions.style.flexWrap = "wrap";
+      actions.style.gap = "6px";
+      actions.append(
+        SS.el("button", { class: "btn", type: "button", onclick: () => openWeigh(spool) }, "Weigh"),
+        SS.el("button", { class: "btn", type: "button", onclick: () => openEdit(spool) }, "Edit"),
+        SS.el("button", { class: "btn", type: "button", onclick: () => archiveSpool(spool) }, "Archive")
+      );
+
+      const label = spoolLabel(spool) + (spool.archived ? " (archived)" : "");
+
+      tbody.append(
+        SS.el(
+          "tr",
+          {},
+          SS.el("td", {}, swatch),
+          SS.el("td", {}, label),
+          SS.el("td", {}, spoolMaterial(spool)),
+          SS.el("td", {}, SS.el("div", {}, SS.grams(remainingG(spool)), bar)),
+          SS.el("td", {}, pct === null ? "?" : Math.round(pct) + "%"),
+          SS.el("td", {}, spool.location || ""),
+          SS.el("td", {}, actions)
+        )
+      );
+    });
+  }
+
+  function applyAddPresetDefaults() {
+    const preset = presetById($("add-preset").value);
+    if (!preset) return;
+    $("add-colour").value = safeColour(preset.colour_hex, "#000000");
+    const net = Number(preset.net_g);
+    if (Number.isFinite(net) && net > 0) $("add-remaining").value = String(net);
+  }
+
+  function openAdd() {
+    $("form-add").reset();
+    const addPresetSel = $("add-preset");
+    if (!addPresetSel.value && presets.length) addPresetSel.value = String(presets[0].id);
+    applyAddPresetDefaults();
+    $("dlg-add").showModal();
+  }
+
+  async function submitAdd(event) {
+    event.preventDefault();
+    try {
+      const remaining = $("add-remaining").value;
+      await SS.api("/api/spools", {
+        method: "POST",
+        body: {
+          preset_id: Number($("add-preset").value),
+          colour_hex: $("add-colour").value,
+          colour_name: $("add-colour-name").value.trim(),
+          remaining_g: remaining === "" ? null : Number(remaining),
+          location: $("add-location").value.trim(),
+          notes: $("add-notes").value.trim(),
+        },
+      });
+      $("dlg-add").close();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  function openWeigh(spool) {
+    currentWeighId = spool.id;
+    $("dlg-weigh").setAttribute("data-spool-id", String(spool.id));
+    $("weigh-gross").value = "";
+    $("dlg-weigh").showModal();
+  }
+
+  async function submitWeigh(event) {
+    event.preventDefault();
+    try {
+      const gross = Number($("weigh-gross").value);
+      if (!Number.isFinite(gross) || gross < 0) throw new Error("Enter a gross weight in grams");
+      await SS.api("/api/spools/" + currentWeighId + "/weigh", {
+        method: "POST",
+        body: { gross_g: gross },
+      });
+      $("dlg-weigh").close();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  function openEdit(spool) {
+    currentEditId = spool.id;
+    $("dlg-edit").setAttribute("data-spool-id", String(spool.id));
+    $("edit-colour").value = safeColour(spool.colour_hex, "#000000");
+    $("edit-colour-name").value = spool.colour_name || "";
+    $("edit-location").value = spool.location || "";
+    $("edit-notes").value = spool.notes || "";
+    $("edit-low").value = spool.low_threshold_g === null || spool.low_threshold_g === undefined ? "" : String(spool.low_threshold_g);
+    $("dlg-edit").showModal();
+  }
+
+  async function submitEdit(event) {
+    event.preventDefault();
+    try {
+      const body = {
+        colour_hex: $("edit-colour").value,
+        colour_name: $("edit-colour-name").value.trim(),
+        location: $("edit-location").value.trim(),
+        notes: $("edit-notes").value.trim(),
+      };
+      const low = $("edit-low").value;
+      if (low !== "") body.low_threshold_g = Number(low);
+
+      await SS.api("/api/spools/" + currentEditId, { method: "PATCH", body });
+      $("dlg-edit").close();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function archiveSpool(spool) {
+    if (!window.confirm("Archive " + spoolLabel(spool) + "?")) return;
+    try {
+      await SS.api("/api/spools/" + spool.id, { method: "DELETE" });
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  function bindEvents() {
+    $("filter-q").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        loadSpools().catch((err) => SS.showError(err.message));
+      }, 200);
+    });
+
+    ["filter-material", "filter-brand", "filter-low", "filter-archived"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        loadSpools().catch((err) => SS.showError(err.message));
+      });
+    });
+
+    $("btn-add-spool").addEventListener("click", openAdd);
+    $("add-cancel").addEventListener("click", () => $("dlg-add").close());
+    $("weigh-cancel").addEventListener("click", () => $("dlg-weigh").close());
+    $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
+
+    $("form-add").addEventListener("submit", submitAdd);
+    $("form-weigh").addEventListener("submit", submitWeigh);
+    $("form-edit").addEventListener("submit", submitEdit);
+    $("add-preset").addEventListener("change", applyAddPresetDefaults);
+  }
+
+  async function init() {
+    try {
+      bindEvents();
+      await loadPresets();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

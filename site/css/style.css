@@ -195,3 +195,6 @@ dialog {
 .slot .swatch { width:40px; height:40px; border-radius:50%; border:2px solid var(--border); flex-shrink:0; }
 .slot.empty { border-style:dashed; }
 #camera iframe { width:100%; aspect-ratio:16/9; border:0; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.swatch.sm { width: 20px; height: 20px; }

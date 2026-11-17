@@ -246,3 +246,18 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, spoolsync/api
 ![settings.html_390px.png](.agent/screens/m17/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m17/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m17/spools.html_390px.png)
+
+## [2026-11-17 14:37:04] Milestone 13 done (Qwen): Spools page and Presets page
+Added the missing /js/api.js and /js/spools.js script tags to site/spools.html so the spools page loads its JavaScript and renders the table.
+Steps: Add CSS rules and build spools.html structure | Create spools.js IIFE | Build presets.html and create presets.js
+Files changed: site/css/style.css, site/js/presets.js, site/js/spools.js, site/presets.html, site/spools.html
+![history.html_1280px.png](.agent/screens/m13/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m13/history.html_390px.png)
+![home_1280px.png](.agent/screens/m13/home_1280px.png)
+![home_390px.png](.agent/screens/m13/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m13/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m13/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m13/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m13/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m13/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m13/spools.html_390px.png)

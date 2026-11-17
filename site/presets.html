@@ -21,7 +21,38 @@
 <main class="container">
   <h1>Presets</h1>
   <div class="error-banner" id="error"></div>
-  <div id="app"></div>
+
+  <div class="toolbar">
+    <button class="btn primary" id="btn-add-preset">Add preset</button>
+    <a class="btn" href="/api/presets/export" download="presets.json">Export JSON</a>
+    <label>Import JSON <input type="file" id="import-file" accept=".json"></label>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Brand</th><th>Material</th><th>Density</th><th>Net g</th><th>Empty spool g</th><th>Nozzle/Bed</th><th>CFS code</th><th>Colour</th></tr></thead>
+      <tbody id="presets-tbody"></tbody>
+    </table>
+  </div>
+
+  <dialog id="dlg-add-preset">
+    <form id="form-add-preset">
+      <h2>Add preset</h2>
+      <label>Name <input type="text" id="p-name" required></label>
+      <label>Brand <input type="text" id="p-brand"></label>
+      <label>Material <input type="text" id="p-material"></label>
+      <label>Density (g/cm³) <input type="number" id="p-density" step="0.001" min="0"></label>
+      <label>Net weight (g) <input type="number" id="p-net-weight" step="1" min="0"></label>
+      <label>Empty spool (g) <input type="number" id="p-empty-spool" step="1" min="0"></label>
+      <label>Nozzle temp (°C) <input type="number" id="p-nozzle-temp" step="1" min="0"></label>
+      <label>Bed temp (°C) <input type="number" id="p-bed-temp" step="1" min="0"></label>
+      <label>CFS material code <input type="text" id="p-cfs-material"></label>
+      <label>CFS vendor code <input type="text" id="p-cfs-vendor"></label>
+      <label>Colour <input type="color" id="p-colour" value="#000000"></label>
+      <div class="dialog-actions"><button type="button" class="btn" id="preset-cancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
+    </form>
+  </dialog>
 </main>
+<script src="/js/api.js"></script>
+<script src="/js/presets.js"></script>
 </body>
 </html>

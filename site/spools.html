@@ -21,7 +21,57 @@
 <main class="container">
   <h1>Spools</h1>
   <div class="error-banner" id="error"></div>
-  <div id="app"></div>
+
+  <div class="toolbar">
+    <input type="search" id="filter-q" placeholder="Search…">
+    <select id="filter-material"><option value="">All materials</option></select>
+    <select id="filter-brand"><option value="">All brands</option></select>
+    <label><input type="checkbox" id="filter-low"> Low only</label>
+    <label><input type="checkbox" id="filter-archived"> Archived</label>
+    <button class="btn primary" id="btn-add-spool">Add spool</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Label</th><th>Material</th><th>Remaining</th><th>%</th><th>Location</th><th>Actions</th></tr></thead>
+      <tbody id="spools-tbody"></tbody>
+    </table>
+  </div>
+
+  <dialog id="dlg-add">
+    <form id="form-add">
+      <h2>Add spool</h2>
+      <label>Preset <select id="add-preset" required></select></label>
+      <label>Colour <input type="color" id="add-colour" value="#000000"></label>
+      <label>Colour name <input type="text" id="add-colour-name"></label>
+      <label>Remaining (g) <input type="number" id="add-remaining" step="0.1" min="0"></label>
+      <label>Location <input type="text" id="add-location"></label>
+      <label>Notes <textarea id="add-notes"></textarea></label>
+      <div class="dialog-actions"><button type="button" class="btn" id="add-cancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-weigh" data-spool-id="">
+    <form id="form-weigh">
+      <h2>Weigh spool</h2>
+      <label>Gross weight on the scale (g) <input type="number" id="weigh-gross" step="0.1" min="0" required></label>
+      <div class="dialog-actions"><button type="button" class="btn" id="weigh-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-edit" data-spool-id="">
+    <form id="form-edit">
+      <h2>Edit spool</h2>
+      <label>Colour <input type="color" id="edit-colour" value="#000000"></label>
+      <label>Colour name <input type="text" id="edit-colour-name"></label>
+      <label>Location <input type="text" id="edit-location"></label>
+      <label>Notes <textarea id="edit-notes"></textarea></label>
+      <label>Low threshold (g) <input type="number" id="edit-low" step="0.1" min="0"></label>
+      <div class="dialog-actions"><button type="button" class="btn" id="edit-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
 </main>
+<script src="/js/api.js"></script>
+<script src="/js/spools.js"></script>
 </body>
 </html>
