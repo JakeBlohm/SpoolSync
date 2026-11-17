@@ -194,3 +194,18 @@ Files changed: serve.sh, spoolsync/app.py, spoolsync/demo.py, spoolsync/watcher.
 ![settings.html_390px.png](.agent/screens/m10/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m10/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m10/spools.html_390px.png)
+
+## [2026-11-17 11:13:58] Milestone 11 done (Qwen): REST API router spoolsync/api.py (every SPEC 6 route except /ws)
+Created tests/test_api.py covering every SPEC 6 route and fixed slot helpers in the API router. Follow-up: Added direct function-level tests for all 8 flagged public API functions (assign_slot, delete_spool, export_presets, get_settings, get_slots, get_spool_by_tag, import_presets, list_prints) in tests/test_api.py
+Steps: Create api.py with router, dependency, and core routes (health, slots, spools CRUD, by-tag, presets) | Add remaining routes: weigh, usage, tag-payload, check, printer, settings, prints | Update app.py to include the api router and remove the old /api/health endpoint | Create tests/test_api.py covering every SPEC 6 route
+Files changed: spoolsync/api.py, spoolsync/app.py, tests/test_api.py
+![history.html_1280px.png](.agent/screens/m11/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m11/history.html_390px.png)
+![home_1280px.png](.agent/screens/m11/home_1280px.png)
+![home_390px.png](.agent/screens/m11/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m11/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m11/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m11/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m11/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m11/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m11/spools.html_390px.png)

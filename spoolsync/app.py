@@ -15,6 +15,8 @@ from .config import load_config
 from .db import connect as db_connect, migrate as db_migrate
 from .events import EventBus
 
+from spoolsync import api
+
 
 class WsHub:
     def __init__(self):
@@ -141,10 +143,6 @@ def create_app(config_path=None) -> FastAPI:
                 return JSONResponse(status_code=401, content={"detail": "bad token"})
         return await call_next(request)
 
-    @app.get("/api/health")
-    def health() -> dict:
-        return {"ok": True, "version": __version__}
-
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         await websocket.accept()
@@ -158,6 +156,8 @@ def create_app(config_path=None) -> FastAPI:
             pass
         finally:
             app.state.hub.queues.discard(queue)
+
+    app.include_router(api.router)
 
     app.mount(
         "/",
