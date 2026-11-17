@@ -58,3 +58,17 @@ Files changed: check.sh, config.yaml, spoolsync/config.py, spoolsync/db.py, spoo
 - Shared general.md: extended the planner/SPEC rule.
 - Tuning: no change. There were no retries or timeouts, so nothing to tune.
 **Risks:** M6 (tagcodec AES) and M8 (UsageEngine) are the hardest logic. Screenshots show empty page shells, which is expected until M12.
+
+## [2026-11-17 09:54:54] Milestone 16 done (Qwen): Fix config DEFAULTS and config.yaml to match SPEC 3 exactly
+Replaced config DEFAULTS and config.yaml with SPEC 3 values, set save_config to use sort_keys=False, and added tests/test_config.py.
+Files changed: config.yaml, spoolsync/config.py, tests/test_config.py
+![history.html_1280px.png](.agent/screens/m16/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m16/history.html_390px.png)
+![home_1280px.png](.agent/screens/m16/home_1280px.png)
+![home_390px.png](.agent/screens/m16/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m16/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m16/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m16/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m16/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m16/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m16/spools.html_390px.png)

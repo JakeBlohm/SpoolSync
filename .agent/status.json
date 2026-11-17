@@ -1,1 +1,11 @@
-{"status": "done", "milestone": 3, "summary": "Added deep_merge tests to tests/test_db.py covering nested merge, original immutability, and empty override.", "problem": "", "tried": ["added test_deep_merge_nested and test_deep_merge_empty_override"]}
+{
+  "status": "done",
+  "milestone": 16,
+  "summary": "Replaced config DEFAULTS and config.yaml with SPEC 3 values, set save_config to use sort_keys=False, and added tests/test_config.py.",
+  "problem": "",
+  "tried": [
+    "updated spoolsync/config.py DEFAULTS and save_config",
+    "replaced config.yaml with SPEC 3 YAML",
+    "created tests/test_config.py"
+  ]
+}

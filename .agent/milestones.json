@@ -26,7 +26,7 @@
       "title": "Fix config DEFAULTS and config.yaml to match SPEC 3 exactly",
       "details": "spoolsync/config.py DEFAULTS currently has only a 'printer' key with host '127.0.0.1' and port 7125 - this is WRONG. Replace DEFAULTS in spoolsync/config.py with exactly this dict (SPEC 3):\n{\"demo\": True, \"database\": {\"path\": \"data/spoolsync.db\"}, \"printer\": {\"adapter\": \"fake\", \"host\": \"\", \"port\": 0, \"poll_seconds\": 5}, \"camera\": {\"go2rtc_url\": \"\"}, \"spools\": {\"low_threshold_g\": 100, \"archive_at_g\": 5}, \"api\": {\"token\": \"\"}, \"orca_proxy\": {\"enabled\": False}}\nKeep MOONRAKER_PORTS, deep_merge and load_config as they are. In save_config call yaml.safe_dump(cfg, f, sort_keys=False).\nReplace config.yaml with the YAML block of SPEC 3 (same keys and values, comments allowed).\nCreate tests/test_config.py: (1) yaml.safe_load(open('config.yaml')) == config.DEFAULTS; (2) DEFAULTS['demo'] is True, DEFAULTS['database']['path'] == 'data/spoolsync.db', DEFAULTS['printer'] == {'adapter': 'fake', 'host': '', 'port': 0, 'poll_seconds': 5}, DEFAULTS['spools'] == {'low_threshold_g': 100, 'archive_at_g': 5}, DEFAULTS['api']['token'] == '', DEFAULTS['camera']['go2rtc_url'] == '', DEFAULTS['orca_proxy']['enabled'] is False; (3) load_config of a missing path returns a dict equal to DEFAULTS that is NOT the same object (mutating it leaves DEFAULTS unchanged). Do not edit tests/test_db.py unless a test there breaks.",
       "acceptance": "tests/test_config.py passes; config.yaml loads equal to DEFAULTS; grep shows no '127.0.0.1' in spoolsync/config.py or config.yaml; the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 4,

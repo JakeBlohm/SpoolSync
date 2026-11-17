@@ -1,4 +1,17 @@
+demo: true                 # seed demo spools + prints when the database has no spools
+database:
+  path: data/spoolsync.db
 printer:
-  adapter: fake
-  host: 127.0.0.1
-  port: 7125
+  adapter: fake            # fake | moonraker | creality_ws
+  host: ""
+  port: 0                  # 0 = auto-probe MOONRAKER_PORTS on first connect
+  poll_seconds: 5
+camera:
+  go2rtc_url: ""           # e.g. http://192.168.1.20:1984/stream.html?src=k2 ; "" = not configured
+spools:
+  low_threshold_g: 100
+  archive_at_g: 5
+api:
+  token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
+orca_proxy:
+  enabled: false

@@ -8,11 +8,29 @@ import yaml
 MOONRAKER_PORTS = [7125, 4408]
 
 DEFAULTS = {
+    "demo": True,
+    "database": {
+        "path": "data/spoolsync.db",
+    },
     "printer": {
         "adapter": "fake",
-        "host": "127.0.0.1",
-        "port": 7125,
-    }
+        "host": "",
+        "port": 0,
+        "poll_seconds": 5,
+    },
+    "camera": {
+        "go2rtc_url": "",
+    },
+    "spools": {
+        "low_threshold_g": 100,
+        "archive_at_g": 5,
+    },
+    "api": {
+        "token": "",
+    },
+    "orca_proxy": {
+        "enabled": False,
+    },
 }
 
 
@@ -45,4 +63,4 @@ def save_config(path: str | Path, cfg: dict) -> None:
     config_path.parent.mkdir(parents=True, exist_ok=True)
 
     with config_path.open("w", encoding="utf-8") as f:
-        yaml.safe_dump(cfg, f, default_flow_style=False)
+        yaml.safe_dump(cfg, f, sort_keys=False)
