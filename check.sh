@@ -15,16 +15,16 @@ PY=python3
 if [[ -f requirements.txt ]]; then
   echo "== Python venv (.venv) =="
   if [[ ! -x .venv/bin/python ]]; then
-    python3 -m venv .venv >/tmp/venv.log 2>&1 || { cat /tmp/venv.log; echo "FAIL: could not create .venv (is python3-venv installed?)"; fail=1; }
+    python3 -m venv .venv >${TMPDIR:-/tmp}/venv.log 2>&1 || { cat ${TMPDIR:-/tmp}/venv.log; echo "FAIL: could not create .venv (is python3-venv installed?)"; fail=1; }
   fi
   if [[ -x .venv/bin/python ]]; then
     PY=.venv/bin/python
     want=$(sha1sum requirements.txt | cut -d' ' -f1)
     if [[ "$(cat .venv/.req_sha 2>/dev/null)" != "$want" ]]; then
-      if $PY -m pip install -q -r requirements.txt >/tmp/pip.log 2>&1; then
+      if $PY -m pip install -q -r requirements.txt >${TMPDIR:-/tmp}/pip.log 2>&1; then
         echo "$want" > .venv/.req_sha
       else
-        tail -n 30 /tmp/pip.log; echo "FAIL: pip install -r requirements.txt"; fail=1
+        tail -n 30 ${TMPDIR:-/tmp}/pip.log; echo "FAIL: pip install -r requirements.txt"; fail=1
       fi
     fi
   fi
@@ -32,7 +32,7 @@ fi
 
 if [[ -f package.json ]]; then
   echo "== npm install / build / test =="
-  [[ -d node_modules ]] || npm install --silent >/tmp/npm.log 2>&1 || { tail -n 30 /tmp/npm.log; fail=1; }
+  [[ -d node_modules ]] || npm install --silent >${TMPDIR:-/tmp}/npm.log 2>&1 || { tail -n 30 ${TMPDIR:-/tmp}/npm.log; fail=1; }
   if grep -q '"build"' package.json; then npm run -s build 2>&1 | tail -n 30; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail=1; fi
   if grep -q '"test"' package.json; then npm test -s 2>&1 | tail -n 30; [[ ${PIPESTATUS[0]} -eq 0 ]] || fail=1; fi
 fi

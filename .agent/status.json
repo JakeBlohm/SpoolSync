@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 2, "summary": "Created tests/test_probe_k2.py with three offline tests for tools/probe_k2.py.", "problem": "", "tried": ["Created tests/test_probe_k2.py using importlib and a fake fetch dict.", "Covered port fallback, no Moonraker exit code, and main file output."]}
+{"status": "done", "milestone": 3, "summary": "Added deep_merge tests to tests/test_db.py covering nested merge, original immutability, and empty override.", "problem": "", "tried": ["added test_deep_merge_nested and test_deep_merge_empty_override"]}

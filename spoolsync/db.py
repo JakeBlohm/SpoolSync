@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS = [
+    """
+    CREATE TABLE presets (id INTEGER PRIMARY KEY AUTOINCREMENT, brand TEXT NOT NULL, material TEXT NOT NULL,
+      name TEXT NOT NULL, colour_hex TEXT NOT NULL DEFAULT '#FFFFFF', density_g_cm3 REAL NOT NULL,
+      diameter_mm REAL NOT NULL DEFAULT 1.75, net_weight_g REAL NOT NULL DEFAULT 1000, spool_weight_g REAL NOT NULL,
+      nozzle_temp INTEGER, bed_temp INTEGER, cfs_material_code TEXT NOT NULL, cfs_vendor_code TEXT NOT NULL);
+    CREATE TABLE spools (id INTEGER PRIMARY KEY AUTOINCREMENT, preset_id INTEGER NOT NULL REFERENCES presets(id),
+      colour_hex TEXT NOT NULL, colour_name TEXT NOT NULL DEFAULT '', tag_uid TEXT, remaining_g REAL NOT NULL,
+      initial_g REAL NOT NULL, low_threshold_g REAL NOT NULL DEFAULT 100, opened_at TEXT, location TEXT NOT NULL DEFAULT '',
+      archived INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+    CREATE TABLE printers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, host TEXT NOT NULL DEFAULT '',
+      moonraker_port INTEGER NOT NULL DEFAULT 0, go2rtc_stream TEXT NOT NULL DEFAULT '');
+    CREATE TABLE slots (printer_id INTEGER NOT NULL, slot_no INTEGER NOT NULL, spool_id INTEGER REFERENCES spools(id),
+      tag_seen TEXT NOT NULL DEFAULT '', present INTEGER NOT NULL DEFAULT 0, material_code TEXT NOT NULL DEFAULT '',
+      colour_hex TEXT NOT NULL DEFAULT '', updated_at TEXT, PRIMARY KEY (printer_id, slot_no));
+    CREATE TABLE prints (id INTEGER PRIMARY KEY AUTOINCREMENT, printer_id INTEGER NOT NULL DEFAULT 1, filename TEXT NOT NULL,
+      started_at TEXT NOT NULL, ended_at TEXT, state TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
+      estimated INTEGER NOT NULL DEFAULT 0, usage_known INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, print_id INTEGER REFERENCES prints(id),
+      spool_id INTEGER NOT NULL REFERENCES spools(id), slot_no INTEGER, grams REAL NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('gcode','partial','manual')), created_at TEXT NOT NULL);
+    INSERT INTO printers (id, name) VALUES (1, 'K2');
+    INSERT INTO slots (printer_id, slot_no) VALUES (1, 0);
+    INSERT INTO sqlite_sequence (name, seq) VALUES ('spools', 99);
+    """
+]
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER)")
+    current = conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_version").fetchone()[0]
+
+    for index, script in enumerate(MIGRATIONS, start=1):
+        if index > current:
+            conn.executescript(script)
+            conn.execute("INSERT INTO schema_version (version) VALUES (?)", (index,))
+
+    conn.commit()
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    db_path = Path(path)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    migrate(conn)
+    return conn

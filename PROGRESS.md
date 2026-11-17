@@ -31,3 +31,18 @@ Files changed: tests/test_probe_k2.py, tools/probe_k2.py
 ![settings.html_390px.png](.agent/screens/m02/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m02/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m02/spools.html_390px.png)
+
+## [2026-11-17 09:48:28] Milestone 3 done (Qwen): Config, database schema + migrations, presets seed, conftest
+Added deep_merge tests to tests/test_db.py covering nested merge, original immutability, and empty override.
+Steps: Create config module and default config.yaml | Create database module and presets seed | Create test fixtures and test files
+Files changed: check.sh, config.yaml, spoolsync/config.py, spoolsync/db.py, spoolsync/presets_seed.py, tests/conftest.py, tests/test_db.py, tests/test_presets.py
+![history.html_1280px.png](.agent/screens/m03/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m03/history.html_390px.png)
+![home_1280px.png](.agent/screens/m03/home_1280px.png)
+![home_390px.png](.agent/screens/m03/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m03/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m03/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m03/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m03/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m03/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m03/spools.html_390px.png)

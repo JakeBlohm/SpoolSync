@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import yaml
+
+MOONRAKER_PORTS = [7125, 4408]
+
+DEFAULTS = {
+    "printer": {
+        "adapter": "fake",
+        "host": "127.0.0.1",
+        "port": 7125,
+    }
+}
+
+
+def deep_merge(a: dict, b: dict) -> dict:
+    result = copy.deepcopy(a)
+    for key, value in b.items():
+        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def load_config(path: str | Path) -> dict:
+    config_path = Path(path)
+    if not config_path.exists():
+        return deep_merge(DEFAULTS, {})
+
+    with config_path.open("r", encoding="utf-8") as f:
+        parsed = yaml.safe_load(f)
+
+    if not isinstance(parsed, dict):
+        parsed = {}
+
+    return deep_merge(DEFAULTS, parsed)
+
+
+def save_config(path: str | Path, cfg: dict) -> None:
+    config_path = Path(path)
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with config_path.open("w", encoding="utf-8") as f:
+        yaml.safe_dump(cfg, f, default_flow_style=False)
