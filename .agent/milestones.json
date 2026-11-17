@@ -40,7 +40,7 @@
       "title": "G-code usage parser + fixtures",
       "details": "Create spoolsync/gcode.py with parse_gcode_usage(text) exactly as SPEC 5.2 (re.MULTILINE | re.IGNORECASE, first match wins, 'filament used [g]' before 'total filament weight [g]').\nCreate the 4 fixture files listed in SPEC 5.2 under tests/fixtures/gcode/ (each starts with the line '; INVENTED FIXTURE - replace with real data').\nCreate tests/test_gcode.py: orca_single -> grams [12.3], types ['PETG'], colours ['#000000']; orca_multi -> grams [12.34, 0.0, 5.1, 0.0], 4 types, colours uppercased; crealityprint_multi -> [20.0, 8.0]; no_usage -> grams None, types [], colours []; a line '; filament used [g] = abc' -> None; empty string -> None.",
       "acceptance": "tests/test_gcode.py passes; all 4 fixtures contain 'INVENTED FIXTURE - replace with real data' (the automatic check enforces this); the automatic check passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 6,

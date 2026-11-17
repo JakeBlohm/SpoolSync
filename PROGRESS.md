@@ -87,3 +87,17 @@ Files changed: spoolsync/inventory.py, tests/test_inventory.py
 ![settings.html_390px.png](.agent/screens/m04/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m04/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m04/spools.html_390px.png)
+
+## [2026-11-17 10:05:36] Milestone 5 done (Qwen): G-code usage parser + fixtures
+Fixed parse_gcode_usage to use priority-based pattern matching (first pattern that matches wins) instead of position-based candidate sorting
+Files changed: spoolsync/gcode.py, tests/fixtures/gcode/crealityprint_multi.gcode, tests/fixtures/gcode/no_usage.gcode, tests/fixtures/gcode/orca_multi.gcode, tests/fixtures/gcode/orca_single.gcode, tests/test_gcode.py
+![history.html_1280px.png](.agent/screens/m05/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m05/history.html_390px.png)
+![home_1280px.png](.agent/screens/m05/home_1280px.png)
+![home_390px.png](.agent/screens/m05/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m05/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m05/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m05/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m05/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m05/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m05/spools.html_390px.png)
