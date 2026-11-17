@@ -1,6 +1,10 @@
 {
   "pages": [
-    "/"
+    "/",
+    "/spools.html",
+    "/presets.html",
+    "/history.html",
+    "/settings.html"
   ],
   "widths": [
     1280,

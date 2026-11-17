@@ -4,6 +4,32 @@ set -uo pipefail
 cd "$(dirname "$0")"
 fail=0
 
+echo "== Required files =="
+for f in serve.sh requirements.txt spoolsync/app.py site/index.html; do
+  [[ -f $f ]] || { echo "FAIL: missing $f"; fail=1; }
+done
+ls tests/test_*.py >/dev/null 2>&1 || { echo "FAIL: no tests/test_*.py files"; fail=1; }
+
+# Python deps live in .venv (system pip may be externally managed). Reinstall when requirements.txt changes.
+PY=python3
+if [[ -f requirements.txt ]]; then
+  echo "== Python venv (.venv) =="
+  if [[ ! -x .venv/bin/python ]]; then
+    python3 -m venv .venv >/tmp/venv.log 2>&1 || { cat /tmp/venv.log; echo "FAIL: could not create .venv (is python3-venv installed?)"; fail=1; }
+  fi
+  if [[ -x .venv/bin/python ]]; then
+    PY=.venv/bin/python
+    want=$(sha1sum requirements.txt | cut -d' ' -f1)
+    if [[ "$(cat .venv/.req_sha 2>/dev/null)" != "$want" ]]; then
+      if $PY -m pip install -q -r requirements.txt >/tmp/pip.log 2>&1; then
+        echo "$want" > .venv/.req_sha
+      else
+        tail -n 30 /tmp/pip.log; echo "FAIL: pip install -r requirements.txt"; fail=1
+      fi
+    fi
+  fi
+fi
+
 if [[ -f package.json ]]; then
   echo "== npm install / build / test =="
   [[ -d node_modules ]] || npm install --silent >/tmp/npm.log 2>&1 || { tail -n 30 /tmp/npm.log; fail=1; }
@@ -13,8 +39,32 @@ fi
 
 if [[ -d tests ]] && ls tests/*.py >/dev/null 2>&1; then
   echo "== Python tests =="
-  python3 -m pytest -q tests 2>&1 | tail -n 30
-  [[ ${PIPESTATUS[0]} -eq 0 ]] || fail=1
+  $PY -m pytest -q tests 2>&1 | tail -n 40
+  [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "FAIL: pytest"; fail=1; }
+fi
+
+echo "== Fixture markers (SPEC rule 5) =="
+if [[ -d tests/fixtures ]]; then
+  while IFS= read -r f; do
+    grep -q "INVENTED FIXTURE - replace with real data" "$f" || { echo "FAIL: $f lacks the 'INVENTED FIXTURE - replace with real data' marker"; fail=1; }
+  done < <(find tests/fixtures -type f ! -name '*.bin' ! -path 'tests/fixtures/real/*')
+fi
+if [[ -f spoolsync/demo_data/box_demo.json ]]; then
+  grep -q "INVENTED FIXTURE" spoolsync/demo_data/box_demo.json || { echo "FAIL: spoolsync/demo_data/box_demo.json lacks the INVENTED FIXTURE marker"; fail=1; }
+fi
+
+echo "== Swap-point seams (SPEC rule 2) =="
+src_dirs=(); for d in spoolsync site orca; do [[ -d $d ]] && src_dirs+=("$d"); done
+if [[ ${#src_dirs[@]} -gt 0 ]]; then
+  bad=$(grep -rnE '\b(7125|4408)\b' "${src_dirs[@]}" --include='*.py' --include='*.js' --include='*.html' 2>/dev/null \
+        | grep -vE '^spoolsync/(config\.py|printer/moonraker\.py):')
+  [[ -z $bad ]] || { echo "FAIL: Moonraker ports hard-coded outside config.py / printer/moonraker.py:"; echo "$bad"; fail=1; }
+  bad=$(grep -rnE 'vender|remain_len|material_type|color_value' "${src_dirs[@]}" --include='*.py' --include='*.js' --include='*.html' 2>/dev/null \
+        | grep -vE '^spoolsync/box\.py:')
+  [[ -z $bad ]] || { echo "FAIL: Moonraker box field names used outside spoolsync/box.py:"; echo "$bad"; fail=1; }
+  bad=$(grep -rnE '113, ?51, ?98, ?117|72, ?64, ?67, ?70|q3bu\^t1n|H@CFkRnz' "${src_dirs[@]}" tools --include='*.py' --include='*.js' 2>/dev/null \
+        | grep -vE '^spoolsync/tagcodec\.py:')
+  [[ -z $bad ]] || { echo "FAIL: CFS AES keys outside spoolsync/tagcodec.py:"; echo "$bad"; fail=1; }
 fi
 
 echo "== Browser check: every page loads with no HTTP or JavaScript errors =="

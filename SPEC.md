@@ -1,0 +1,711 @@
+# SpoolSync - build spec (v1 overnight build)
+
+Source: the user's spec `spoolsync-spec.md` in github.com/Overnight-AI/SpoolSync (summarised here;
+this file is what you build from). SpoolSync tracks grams left on every spool used by a stock
+Creality K2 + CFS. It reads the printer read-only over the LAN, deducts each print's usage per
+slot, and shows it in a LAN web UI. Section numbers ("SPEC 5.3") are referenced by milestones.
+
+## 0. Golden rules (read these every task)
+
+1. **Never touch the network.** No code path in tests or in the default config may connect to a
+   printer, phone or the internet. The default printer adapter is `fake`. Tests use fixtures,
+   `httpx.MockTransport`, or injected fake functions. `tests/conftest.py` blocks sockets.
+2. **Swap points (SPEC 11) stay behind their seam.** Ports `7125`/`4408` appear only in
+   `spoolsync/config.py`, `spoolsync/printer/moonraker.py` and `tools/probe_k2.py`. Moonraker
+   `box` field names (`vender`, `remain_len`, `material_type`, `color_value`) appear only in
+   `spoolsync/box.py`. AES keys appear only in `spoolsync/tagcodec.py`. check.sh greps for this.
+3. Every `.py` file in `spoolsync/` starts with `from __future__ import annotations`.
+   Python 3.10+ compatible. Plain functions and small classes, no metaclasses, no ORMs.
+4. `spools.remaining_g` changes ONLY inside `inventory.apply_usage()` (one transaction that also
+   inserts the `usage` row). Nothing else writes `remaining_g` after creation.
+5. Every fixture file under `tests/fixtures/` (except `*.bin` and `tests/fixtures/real/`) contains
+   the text `INVENTED FIXTURE - replace with real data` (JSON: a top-level `"_comment"` key).
+6. Web pages: every page has `<link rel="icon" href="data:,">` (else /favicon.ico 404s and the
+   browser check fails). Only add a `<script src>` for a JS file that exists. No CDNs. Never call
+   `console.error` - show errors in the page's `.error-banner` instead. Build DOM with
+   `textContent`, never `innerHTML` with data from the API.
+7. FastAPI: declare `/api/spools/by-tag/{serial}` BEFORE `/api/spools/{spool_id}`. Mount the static
+   site LAST (`app.mount("/", StaticFiles(..., html=True))`) so it doesn't shadow `/api` or `/ws`.
+8. Tests run automatically after your edits. A new file = SEARCH/REPLACE with an empty SEARCH.
+9. Do NOT write PLAN.md or REPORT.md, and never `git push` - the manager handles those.
+
+## 1. Scope
+
+**Tonight (v1):** Phase 0 probe script; server core (schema, presets, spools, G-code parser,
+`box` parser, slot matcher, usage engine, printer adapters, watcher); tag codec (payload +
+encryption, server side only); REST API + WebSocket; web UI (Dashboard, Spools, Presets, History,
+Settings, camera iframe); Orca post-processing check script; README + Dockerfile.
+
+**Not tonight (see SPEC 12):** Android app, Orca Device-tab reverse proxy (`orca_proxy.enabled`
+stays `false`, no code), Orca preset export, MQTT/Home Assistant, Spoolman import.
+
+## 2. Stack and file layout
+
+Python 3 + FastAPI + uvicorn + SQLite (stdlib `sqlite3`) + PyYAML + pycryptodome + httpx; pytest.
+Front end: plain HTML + CSS + vanilla JS in `site/`, served by FastAPI. No build step, no framework.
+
+```
+requirements.txt          fastapi>=0.110 / uvicorn[standard]>=0.29 / pyyaml>=6 / pycryptodome>=3.20 / httpx>=0.27 / pytest>=8
+serve.sh                  starts the app on 127.0.0.1:8000 (SPEC 9)
+config.yaml               default config (SPEC 3)
+Dockerfile, README.md     SPEC 9
+spoolsync/__init__.py     __version__ = "0.1.0"
+spoolsync/app.py          create_app(config_path=None) -> FastAPI ; app = create_app()
+spoolsync/config.py       DEFAULTS, load_config(path), save_config(path, cfg), deep_merge(a, b)
+spoolsync/db.py           connect(path), migrate(conn), MIGRATIONS
+spoolsync/presets_seed.py PRESETS (list of dicts), seed_presets(conn)
+spoolsync/inventory.py    spool + preset functions (SPEC 5.1)
+spoolsync/gcode.py        parse_gcode_usage(text) (SPEC 5.2)
+spoolsync/tagcodec.py     CFS tag payload + AES (SPEC 5.3)
+spoolsync/box.py          SlotReading, parse_box(box), slot_label(n) (SPEC 5.4)
+spoolsync/slot_matcher.py match_slot(conn, reading) (SPEC 5.5)
+spoolsync/events.py       EventBus (SPEC 5.6)
+spoolsync/usage.py        filament_to_slot(), UsageEngine (SPEC 5.7)
+spoolsync/printer/__init__.py   empty
+spoolsync/printer/adapter.py    PrinterSnapshot, PrinterAdapter, make_adapter(cfg) (SPEC 5.8)
+spoolsync/printer/fake.py       FakeAdapter
+spoolsync/printer/moonraker.py  MoonrakerAdapter
+spoolsync/printer/creality_ws.py CrealityWsAdapter (stub)
+spoolsync/watcher.py      Watcher (SPEC 5.9)
+spoolsync/demo.py         seed_demo(conn, bus) (SPEC 5.10)
+spoolsync/demo_data/box_demo.json   demo box data (SPEC 5.10; folder name must NOT be "demo" - it would clash with demo.py)
+spoolsync/api.py          APIRouter with every /api route (SPEC 6)
+site/index.html spools.html presets.html history.html settings.html
+site/css/style.css  site/js/api.js  site/js/dashboard.js  spools.js  presets.js  history.js  settings.js
+tools/probe_k2.py         Phase 0 probe (SPEC 8.1)
+orca/spoolsync-check.py   Orca post-processing script (SPEC 8.2)
+tests/conftest.py  tests/test_*.py  tests/fixtures/...
+```
+
+## 3. Config (`config.yaml`, `spoolsync/config.py`)
+
+`DEFAULTS` in config.py (and the same content in config.yaml):
+
+```yaml
+demo: true                 # seed demo spools + prints when the database has no spools
+database:
+  path: data/spoolsync.db
+printer:
+  adapter: fake            # fake | moonraker | creality_ws
+  host: ""
+  port: 0                  # 0 = auto-probe MOONRAKER_PORTS on first connect
+  poll_seconds: 5
+camera:
+  go2rtc_url: ""           # e.g. http://192.168.1.20:1984/stream.html?src=k2 ; "" = not configured
+spools:
+  low_threshold_g: 100
+  archive_at_g: 5
+api:
+  token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
+orca_proxy:
+  enabled: false
+```
+
+Also in config.py: `MOONRAKER_PORTS = [7125, 4408]`.
+`load_config(path)`: missing file -> deep copy of DEFAULTS; else `deep_merge(DEFAULTS, yaml)`.
+`deep_merge(a, b)` returns a new dict: nested dicts merged, other values from b win.
+`save_config(path, cfg)` writes YAML (`yaml.safe_dump(cfg, sort_keys=False)`).
+Config path: `create_app(config_path)` arg, else env `SPOOLSYNC_CONFIG`, else `config.yaml`.
+
+## 4. Database (`spoolsync/db.py`)
+
+`connect(path)`: create parent dir, `sqlite3.connect(path, check_same_thread=False, timeout=10)`,
+`row_factory = sqlite3.Row`, `PRAGMA foreign_keys=ON`, then `migrate(conn)`; return conn.
+`migrate(conn)`: table `schema_version(version INTEGER)`; run every `MIGRATIONS[i]` script with
+index >= current version via `executescript`, then store `len(MIGRATIONS)`. To add columns later,
+APPEND a new script to MIGRATIONS - never edit an old one.
+
+### 4.1 Migration 1 (exact)
+
+```sql
+CREATE TABLE presets (id INTEGER PRIMARY KEY AUTOINCREMENT, brand TEXT NOT NULL, material TEXT NOT NULL,
+  name TEXT NOT NULL, colour_hex TEXT NOT NULL DEFAULT '#FFFFFF', density_g_cm3 REAL NOT NULL,
+  diameter_mm REAL NOT NULL DEFAULT 1.75, net_weight_g REAL NOT NULL DEFAULT 1000, spool_weight_g REAL NOT NULL,
+  nozzle_temp INTEGER, bed_temp INTEGER, cfs_material_code TEXT NOT NULL, cfs_vendor_code TEXT NOT NULL);
+CREATE TABLE spools (id INTEGER PRIMARY KEY AUTOINCREMENT, preset_id INTEGER NOT NULL REFERENCES presets(id),
+  colour_hex TEXT NOT NULL, colour_name TEXT NOT NULL DEFAULT '', tag_uid TEXT, remaining_g REAL NOT NULL,
+  initial_g REAL NOT NULL, low_threshold_g REAL NOT NULL DEFAULT 100, opened_at TEXT, location TEXT NOT NULL DEFAULT '',
+  archived INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE TABLE printers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, host TEXT NOT NULL DEFAULT '',
+  moonraker_port INTEGER NOT NULL DEFAULT 0, go2rtc_stream TEXT NOT NULL DEFAULT '');
+CREATE TABLE slots (printer_id INTEGER NOT NULL, slot_no INTEGER NOT NULL, spool_id INTEGER REFERENCES spools(id),
+  tag_seen TEXT NOT NULL DEFAULT '', present INTEGER NOT NULL DEFAULT 0, material_code TEXT NOT NULL DEFAULT '',
+  colour_hex TEXT NOT NULL DEFAULT '', updated_at TEXT, PRIMARY KEY (printer_id, slot_no));
+CREATE TABLE prints (id INTEGER PRIMARY KEY AUTOINCREMENT, printer_id INTEGER NOT NULL DEFAULT 1, filename TEXT NOT NULL,
+  started_at TEXT NOT NULL, ended_at TEXT, state TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
+  estimated INTEGER NOT NULL DEFAULT 0, usage_known INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, print_id INTEGER REFERENCES prints(id),
+  spool_id INTEGER NOT NULL REFERENCES spools(id), slot_no INTEGER, grams REAL NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('gcode','partial','manual')), created_at TEXT NOT NULL);
+INSERT INTO printers (id, name) VALUES (1, 'K2');
+INSERT INTO slots (printer_id, slot_no) VALUES (1, 0);
+INSERT INTO sqlite_sequence (name, seq) VALUES ('spools', 99);
+```
+
+Spool ids start at 100 so the tag serial (`000100`) never collides with stock Creality tags
+(serial `000001`). Slot numbers: 1-16 = CFS (unit 1 slots A-D = 1-4, unit 2 = 5-8 ...), 0 = side holder.
+Times are ISO strings: `datetime.now().isoformat(timespec="seconds")`.
+
+### 4.2 Presets seed (`spoolsync/presets_seed.py`)
+
+`PRESETS` = these 16 rows in this order (ids are insertion order). `seed_presets(conn)` inserts
+them only when `presets` is empty. `tests/test_presets.py` parses the `- preset |` lines below
+from SPEC.md and asserts PRESETS matches them exactly. CFS material codes other than 101001,
+106002 and 100001 are GUESSES (verify on the real printer); vendor 0276 = Creality, 0000 = generic.
+
+Columns: id | brand | material | name | colour_hex | density_g_cm3 | net_weight_g | spool_weight_g | nozzle_temp | bed_temp | cfs_material_code | cfs_vendor_code (diameter_mm is 1.75 for all)
+
+- preset | 1 | Sunlu | PLA | Sunlu PLA | #FFFFFF | 1.24 | 1000 | 155 | 210 | 60 | 100001 | 0000
+- preset | 2 | Sunlu | PLA+ | Sunlu PLA+ | #FFFFFF | 1.24 | 1000 | 155 | 215 | 60 | 100001 | 0000
+- preset | 3 | Sunlu | PETG | Sunlu PETG | #000000 | 1.27 | 1000 | 155 | 240 | 75 | 100003 | 0000
+- preset | 4 | Sunlu | Silk PLA | Sunlu Silk PLA | #C0C0C0 | 1.24 | 1000 | 155 | 215 | 60 | 100001 | 0000
+- preset | 5 | Sunlu | TPU | Sunlu TPU 95A | #FFFFFF | 1.21 | 1000 | 155 | 225 | 50 | 100008 | 0000
+- preset | 6 | Creality | PLA | Creality Hyper PLA | #FFFFFF | 1.24 | 1000 | 140 | 220 | 60 | 101001 | 0276
+- preset | 7 | Creality | PETG | Creality Hyper PETG | #000000 | 1.27 | 1000 | 140 | 250 | 75 | 106002 | 0276
+- preset | 8 | Creality | PLA | Creality CR-PLA | #FFFFFF | 1.24 | 1000 | 140 | 210 | 60 | 100001 | 0276
+- preset | 9 | Creality | PLA+ | Creality EN-PLA+ | #FFFFFF | 1.24 | 1000 | 140 | 215 | 60 | 100001 | 0276
+- preset | 10 | eSUN | PLA+ | eSUN PLA+ | #FFFFFF | 1.24 | 1000 | 224 | 215 | 60 | 100001 | 0000
+- preset | 11 | eSUN | PETG | eSUN PETG | #000000 | 1.27 | 1000 | 224 | 240 | 75 | 100003 | 0000
+- preset | 12 | Generic | PLA | Generic PLA | #FFFFFF | 1.24 | 1000 | 200 | 210 | 60 | 100001 | 0000
+- preset | 13 | Generic | PETG | Generic PETG | #FFFFFF | 1.27 | 1000 | 200 | 240 | 75 | 100003 | 0000
+- preset | 14 | Generic | ABS | Generic ABS | #FFFFFF | 1.04 | 1000 | 200 | 250 | 100 | 100004 | 0000
+- preset | 15 | Generic | ASA | Generic ASA | #FFFFFF | 1.07 | 1000 | 200 | 255 | 100 | 100005 | 0000
+- preset | 16 | Generic | TPU | Generic TPU | #FFFFFF | 1.21 | 1000 | 200 | 225 | 50 | 100008 | 0000
+
+## 5. Core modules
+
+### 5.1 `spoolsync/inventory.py` (all functions take `conn` first; return plain dicts)
+
+Spool dict shape (used everywhere, API included):
+`{id, preset_id, preset_name, brand, material, colour_hex, colour_name, label, remaining_g, initial_g,
+percent, low, low_threshold_g, tag_uid, serial, location, notes, archived, opened_at, created_at}`
+where `label = f"{preset_name} {colour_name}".strip()`, `percent = round(100*remaining_g/initial_g)`
+(0 if initial_g is 0), `low = remaining_g <= low_threshold_g`, `serial = f"{id:06d}"`,
+`archived` is a bool, grams rounded to 1 decimal.
+
+- `list_presets(conn) -> list[dict]`, `get_preset(conn, preset_id) -> dict | None`
+- `create_preset(conn, data: dict) -> dict` (keys = presets columns except id; diameter_mm default 1.75)
+- `create_spool(conn, preset_id, colour_hex=None, colour_name="", remaining_g=None, location="", notes="", low_threshold_g=100, tag_uid=None) -> dict`
+  colour_hex defaults to the preset's, remaining_g to preset net_weight_g; initial_g = remaining_g.
+  Unknown preset -> `ValueError("unknown preset")`.
+- `get_spool(conn, spool_id) -> dict | None`
+- `list_spools(conn, material=None, brand=None, low=False, archived=False, q=None) -> list[dict]`
+  archived=False hides archived spools, archived=True shows ONLY archived. `q` = case-insensitive
+  substring of label. Order by id.
+- `update_spool(conn, spool_id, fields: dict) -> dict` allowed keys: preset_id, colour_hex,
+  colour_name, location, notes, low_threshold_g, tag_uid. Other keys -> `ValueError`.
+- `archive_spool(conn, spool_id) -> dict` sets archived=1 and clears it from `slots`.
+- `apply_usage(conn, spool_id, grams, source, print_id=None, slot_no=None, archive_at_g=5.0) -> dict`
+  ONE transaction (`with conn:`): insert usage row, `remaining_g = max(0, remaining_g - grams)`,
+  archive when the new remaining_g <= archive_at_g. Returns the updated spool dict.
+- `weigh_in(conn, spool_id, gross_g) -> dict`: `net = max(0, gross_g - preset.spool_weight_g)`;
+  `apply_usage(conn, id, remaining_g - net, "manual")` (negative grams = weight added). Returns spool.
+- `spool_usage(conn, spool_id, limit=50) -> list[dict]` rows `{id, print_id, filename, slot_no, grams, source, created_at}` newest first.
+
+### 5.2 `spoolsync/gcode.py`
+
+`parse_gcode_usage(text: str) -> dict` returns `{"grams": list[float] | None, "types": list[str], "colours": list[str]}`.
+Regexes, multiline + case-insensitive, first match wins:
+1. `^;\s*filament used \[g\]\s*=\s*(.+)$` -> split on `,`, strip, float.
+2. else `^;\s*total filament weight \[g\]\s*:\s*(.+)$` -> same.
+3. none, or any value not a number -> grams None.
+`types`: `^;\s*filament_type\s*=\s*(.+)$` split on `;`. `colours`: `^;\s*filament_colou?r\s*=\s*(.+)$`
+split on `;`, uppercased. Missing -> `[]`.
+
+Fixtures in `tests/fixtures/gcode/` (create exactly):
+- `orca_single.gcode`: lines `; INVENTED FIXTURE - replace with real data`, `; generated by OrcaSlicer 2.2.0`,
+  `G28`, `G1 X10 Y10 E1.0`, `; filament used [mm] = 4123.45`, `; filament used [g] = 12.30`,
+  `; filament_type = PETG`, `; filament_colour = #000000` -> grams [12.3]
+- `orca_multi.gcode`: same style with `; filament used [g] = 12.34, 0.00, 5.10, 0.00`,
+  `; filament_type = PLA;PLA;PETG;PLA`, `; filament_colour = #FFFFFF;#000000;#E53935;#1E88E5`
+- `crealityprint_multi.gcode`: marker line, `; HEADER_BLOCK_START`, `; generated by Creality_Print V6.0`,
+  `; total filament weight [g] : 20.00,8.00`, `; HEADER_BLOCK_END`, `G28` -> grams [20.0, 8.0]
+- `no_usage.gcode`: marker line, `G28`, `G1 X1` -> grams None
+
+### 5.3 `spoolsync/tagcodec.py` (TagCodec - port of MakaiView/cfs-programmer, MIT)
+
+Payload = 48 ASCII chars, fields in order (`FIELDS` list of (name, length)):
+`date 5, vendor 4, batch 2, material 6, colour 7, length 4, serial 6, reserved 14`.
+
+```python
+U_KEY = bytes([113, 51, 98, 117, 94, 116, 49, 110, 113, 102, 90, 40, 112, 102, 36, 49])  # UID -> sector Key A
+D_KEY = bytes([72, 64, 67, 70, 107, 82, 110, 122, 64, 75, 65, 116, 66, 74, 112, 50])     # payload
+PAYLOAD_KEY = D_KEY   # GUESS: cfs-programmer docs say d_key; its firmware writes with u_key. Swap here only.
+DATA_BLOCKS = (4, 5, 6)   # sector 1
+```
+- `date_code(d: date) -> str`: `f"{d.month:X}{d.day:02d}{d.year % 100:02d}"` (5 chars; GUESS).
+- `length_code(grams, density_g_cm3, diameter_mm=1.75) -> str`: metres =
+  `grams / (density * pi * (diameter_mm/20)**2) / 100`, int, clamp 0..0xFFFF, `f"{m:04X}"`.
+  (1000 g, 1.24, 1.75 -> "014F").
+- `build_payload(fields: dict) -> str`: every field required except reserved (default 14 zeros);
+  each value must be exactly its length and uppercase alphanumeric, else `ValueError(field name)`.
+- `split_fields(text: str) -> dict`: cut by FIELDS as far as the text goes (40-char box records stop
+  inside `reserved`).
+- `encrypt_payload(plain: str) -> bytes`: `AES.new(PAYLOAD_KEY, AES.MODE_ECB).encrypt(plain.encode("ascii"))`
+  (48 bytes = 3 blocks; ECB == CBC-with-zero-IV per block, which is what the firmware does).
+- `decrypt_payload(data: bytes) -> str`: inverse.
+- `derive_key_a(uid: bytes) -> bytes`: repeat uid to 16 bytes (`(uid * 16)[:16]`), AES-ECB encrypt
+  with U_KEY, first 6 bytes.
+- `payload_for_spool(spool: dict, preset: dict, today: date) -> str`: date_code(today),
+  vendor=preset cfs_vendor_code, batch "A2", material=preset cfs_material_code,
+  colour = "0" + spool colour_hex without "#" uppercased, length = length_code(remaining_g, density, diameter),
+  serial = f"{spool['id']:06d}".
+
+Tests: round-trip; field validation; length_code value above; split_fields on the 40-char record
+`BB5250276A21010010FFFFFF0165000001000000` -> vendor 0276, material 101001, colour 0FFFFFF, serial 000001;
+`derive_key_a(bytes.fromhex("60EA1221")).hex().upper() == "1F1E83A97182"` marked
+`@pytest.mark.xfail(strict=False, reason="vector from cfs-programmer docs, unverified")`;
+`tests/fixtures/real_tag.bin` test: if missing -> `pytest.skip("place a MIFARE 1K dump (1024 bytes) at tests/fixtures/real_tag.bin")`;
+else decrypt bytes 64..112 (blocks 4-6) -> 48 chars all `isalnum()`, re-encrypt equals original.
+
+### 5.4 `spoolsync/box.py`
+
+```python
+@dataclass
+class SlotReading:
+    slot_no: int
+    present: bool
+    material_code: str = ""   # "101001" (stock) or "" (flat schema)
+    material_name: str = ""   # "PLA" (flat schema) or ""
+    colour_hex: str = ""      # "#RRGGBB" uppercase
+    vendor_code: str = ""
+    serial: str = ""
+    remaining_m: float | None = None
+    raw_tag: str = ""         # the 40-char record, "" if none
+    def tag_key(self) -> str:  # what slots.tag_seen stores
+        return self.raw_tag or f"{self.material_code}|{self.material_name}|{self.colour_hex}|{int(self.present)}"
+```
+- `slot_label(slot_no) -> str`: 0 -> "Side", else `f"{(n-1)//4+1}{'ABCD'[(n-1)%4]}"` (1 -> "1A", 6 -> "2B").
+- `parse_box(box: dict | None) -> dict` returns `{"slots": list[SlotReading], "loaded_slot": int | None}`.
+  None/empty -> no slots.
+  - **Flat schema** (has key `slots`, a list): per entry: slot_no = 0 if `external` else `index + 1`;
+    present = bool(present); material_name = material unless "None"; colour_hex = color upper;
+    vendor/serial empty. loaded_slot = `box["loaded_slot"] + 1` if it is an int else None.
+  - **Stock schema** (keys `T1`..`T4`): skip a unit that is not a dict, has no `vender` list, or whose
+    `state` is "None"/"-1". For i in 0..3: slot_no = (u-1)*4 + i + 1. `vender[i]` lower in ("none","")
+    -> present False. "unknown" -> present True, no tag. A 40-char string -> raw_tag, and
+    `tagcodec.split_fields` gives vendor_code and serial. material_code = `material_type[i]`,
+    colour_hex = "#" + `color_value[i][1:]` upper (value is "0RRGGBB"), remaining_m = float(`remain_len[i]`)
+    or None if not a number. loaded_slot None.
+Fixtures `tests/fixtures/box_stock.json` and `tests/fixtures/box_flat.json` hold a Moonraker
+response `{"_comment": "# INVENTED FIXTURE - replace with real data", "result": {"status": {"box": {...}}}}`.
+Stock box: T1 = `state "connect"`, `vender ["BB5250276A21010010FFFFFF0165000001000000","unknown","none","none"]`,
+`remain_len ["35","57","52","52"]`, `color_value ["0FFFFFF","0000000","00A2989","0C12E1F"]`,
+`material_type ["101001","101001","101001","101001"]`, plus `version "1.1.3"`, `sn "10000882925"`;
+T2 = `{"state": "None", "sn": "-1"}`; top level also `state "connect"`, `filament 1`, `auto_refill 0`.
+-> 4 readings (slots 1-4; slot 1 serial "000001", slot 3 present False).
+Flat box: `api_version 1`, `loaded_slot 1`, slots index 0 PETG #000000 present, 1 PLA #FFFFFF present loaded,
+2 material "None" present false, 3 PLA #1E88E5 present, and an `external: true` TPU #FF0000 entry
+-> 5 readings, slot_nos [1,2,3,4,0], loaded_slot 2.
+
+### 5.5 `spoolsync/slot_matcher.py`
+
+`match_slot(conn, reading: SlotReading) -> int | None` (spool id):
+1. Not present -> None.
+2. `serial` all digits and `int(serial) >= 100`: return that spool's id if it exists and is not
+   archived; otherwise continue with step 3.
+3. Fallback: non-archived spools whose `colour_hex` equals reading.colour_hex (case-insensitive) AND
+   (material_code given ? preset `cfs_material_code` == it : preset `material` equals material_name,
+   case-insensitive) AND (vendor_code given and not "0000" ? preset `cfs_vendor_code` == it : True).
+   Exactly one candidate -> its id; zero or several -> None (the UI asks the user).
+
+### 5.6 `spoolsync/events.py`
+
+`EventBus`: `subscribe(fn)` where `fn(name: str, data: dict)`; `publish(name, data)` calls every
+subscriber, catching and printing exceptions (never raises); keeps `self.history` = last 50
+`(name, data)` tuples. Event names: `slot_changed`, `print_started`, `print_progress`,
+`print_finished`, `spool_low`. (MQTT later = one more subscriber.)
+
+### 5.7 `spoolsync/usage.py`
+
+`filament_to_slot(index: int, count: int, loaded_slot: int | None = None) -> int`: if count == 1 and
+loaded_slot -> loaded_slot; else index + 1. (GUESS: filament i prints from CFS slot i+1. Swap here only.)
+
+`class UsageEngine(conn, bus, printer_id=1, archive_at_g=5.0)`; attribute `active: dict | None`.
+- `start(filename, gcode_text, slot_spools: dict[int, int | None], progress=0.0, loaded_slot=None) -> int`:
+  insert prints row (state "printing", progress). `usage = parse_gcode_usage(gcode_text or "")`.
+  grams None -> set `usage_known=0`, plan = {}. Else for each index i with grams > 0:
+  `slot = filament_to_slot(i, len(grams), loaded_slot)`;
+  `plan[slot] = {"grams": g, "segments": [[slot_spools.get(slot), progress]]}`.
+  `active = {"print_id", "filename", "plan", "start_progress": progress, "progress": progress}`.
+  Publish `print_started`. Return print id.
+- `update_progress(p)`: store in active and in prints.progress.
+- `swap(slot_no, new_spool_id, p)`: if slot_no in plan and new id differs from the last segment's,
+  append `[new_spool_id, p]`.
+- `finish(state, p) -> list[dict]`: end_p = 1.0 if state == "complete" else min(max(p, 0), 1).
+  For each slot plan, each segment k: seg_end = next segment start or end_p;
+  grams = round(plan_grams * max(0, seg_end - seg_start), 2); skip if grams == 0 or spool id None.
+  source = "gcode" if state == "complete" and one segment and start_progress == 0 else "partial".
+  `inventory.apply_usage(...)`; if remaining went from > low_threshold_g to <= it publish `spool_low`.
+  Update prints row: state, ended_at, progress=end_p, estimated = 1 if (state != "complete" or any slot
+  has >1 segment or start_progress > 0) else 0. Publish `print_finished`. Set active None.
+  Return the updated spool dicts.
+- `status() -> dict | None`: None when idle, else `{"print_id", "filename", "progress", "needed": [{"slot_no",
+  "label", "grams"}]}` where grams = round(plan_grams * (1 - progress), 1).
+
+Tests (`tests/test_usage.py`, spool of 1000 g): complete with orca_single (slot 1) -> 987.7 g, source gcode,
+estimated 0; cancel at 0.4 with 50 g -> 20 g partial, estimated 1; swap at 0.5 on a 100 g print, complete ->
+old spool -50, new spool -50; no_usage -> usage_known 0, no usage rows, grams unchanged.
+
+### 5.8 Printer adapters (`spoolsync/printer/`)
+
+```python
+@dataclass
+class PrinterSnapshot:
+    connected: bool
+    state: str              # standby|printing|paused|complete|cancelled|error|offline
+    filename: str = ""
+    progress: float = 0.0   # virtual_sdcard.progress (file-position ratio, 0..1)
+    slots: list = field(default_factory=list)   # list[SlotReading]
+    loaded_slot: int | None = None
+
+class PrinterAdapter:
+    name = "base"
+    def get_snapshot(self) -> PrinterSnapshot: raise NotImplementedError
+    def fetch_gcode(self, filename: str) -> str | None: raise NotImplementedError
+    def info(self) -> dict: return {"adapter": self.name, "host": "", "port": 0}
+```
+`make_adapter(cfg) -> PrinterAdapter` by `cfg["printer"]["adapter"]`: fake -> `FakeAdapter.demo()`,
+moonraker -> `MoonrakerAdapter(host, port)`, creality_ws -> `CrealityWsAdapter(host)`; unknown -> ValueError.
+Import the adapter classes inside the function (avoids circular imports).
+
+- `FakeAdapter(snapshots: list[PrinterSnapshot], gcode: dict | None = None)`: `get_snapshot` returns
+  snapshots in order, then repeats the last. `fetch_gcode` -> `gcode.get(filename)`. `name = "fake"`.
+  `FakeAdapter.demo()` loads `spoolsync/demo_data/box_demo.json` (`Path(__file__).resolve().parent.parent / "demo_data" / "box_demo.json"`),
+  `parse_box(data["result"]["status"]["box"])`, one snapshot `connected=True, state="standby"`.
+- `MoonrakerAdapter(host, port=0, client: httpx.Client | None = None, timeout=5.0)`, `name = "moonraker"`.
+  Port 0 -> try each `MOONRAKER_PORTS` with `GET /server/info`, keep the first that answers 200.
+  `get_snapshot`: `GET /printer/objects/query?box&print_stats&virtual_sdcard`; status = `json["result"]["status"]`;
+  state = `print_stats.state`, filename = `print_stats.filename`, progress = `virtual_sdcard.progress`,
+  slots/loaded_slot from `parse_box(status.get("box"))`. Any httpx error or bad JSON ->
+  `PrinterSnapshot(connected=False, state="offline")`. `fetch_gcode`: `GET /server/files/gcodes/{quote(filename)}`
+  twice with headers `Range: bytes=0-65535` and `Range: bytes=-131072`, return head + "\n" + tail
+  (a 200 full response is fine too); error -> None. Tests use `httpx.Client(transport=httpx.MockTransport(handler), base_url=...)`.
+- `CrealityWsAdapter(host)`: stub; `get_snapshot` returns offline snapshot, `fetch_gcode` None,
+  docstring + `# TODO` lines describing the Creality WebSocket fallback (port 9999, used by ha_creality_ws).
+
+### 5.9 `spoolsync/watcher.py`
+
+`class Watcher(adapter, conn, bus, engine, printer_id=1)`; `last_state = None`. `tick() -> PrinterSnapshot`:
+1. `snap = adapter.get_snapshot()`. If not connected: return it (change nothing).
+2. For each reading: load the slots row; if `reading.tag_key() != row.tag_seen` (or no row):
+   `spool_id = match_slot(conn, reading)`; upsert slots row (spool_id, tag_seen, present, material_code,
+   colour_hex, updated_at); publish `slot_changed` `{slot_no, label, spool_id}`; if engine.active and the
+   slot is in its plan and spool_id is not None -> `engine.swap(slot_no, spool_id, snap.progress)`.
+   (Unchanged tag_key -> keep the stored spool_id, so manual assignments survive.)
+3. If `snap.state in ("printing", "paused")` and engine.active is None: `text = adapter.fetch_gcode(snap.filename)`;
+   `engine.start(snap.filename, text, {slot_no: spool_id for every slots row}, snap.progress, snap.loaded_slot)`.
+   (Starting mid-print, e.g. after a server restart, is handled by start_progress.)
+4. If engine.active and state in ("printing","paused"): `engine.update_progress(snap.progress)`; publish
+   `print_progress` when progress moved >= 0.01 since the last publish.
+5. If engine.active and state in ("complete","cancelled","error","standby"): `engine.finish(state if state != "standby" else "cancelled", snap.progress)`.
+6. `last_state = snap.state`; `last_snapshot = snap` (also set in step 1 for offline snapshots;
+   initialised to None in `__init__`); return snap.
+
+### 5.10 Demo data (`spoolsync/demo.py`, `spoolsync/demo_data/box_demo.json`)
+
+`box_demo.json` (stock schema, with the `_comment` marker): one unit `T1` state "connect",
+`vender ["B17260000A2100003000000000F0000100000000", "B17260276A21010010FFFFFF0110000101000000", "B17260000A21000010E53935001C000102000000", "unknown"]`,
+`material_type ["100003","101001","100001","100001"]`, `color_value ["0000000","0FFFFFF","0E53935","01E88E5"]`,
+`remain_len ["210","275","28","330"]`, wrapped as `{"result": {"status": {"box": {"state": "connect", "T1": {...}}}}}`.
+
+`seed_demo(conn, bus)`: only if there are no spools. Create spools (ids become 100..104):
+100 preset 3 "#000000" "Black" 640 g; 101 preset 6 "#FFFFFF" "White" 820 g; 102 preset 1 "#E53935" "Red" 85 g;
+103 preset 10 "#1E88E5" "Blue" 1000 g; 104 preset 13 "#FFFFFF" "White" 300 g location "Shelf".
+Then run two prints through a `UsageEngine`: "benchy_petg.gcode" (gcode text
+`; filament used [g] = 12.50`, slot 1 -> spool 100, finish "complete") and "logo_multi.gcode"
+(`; filament used [g] = 20.00, 8.00`, slots {1: 100, 2: 101}, finish "cancelled" at 0.4).
+Spool 103 has no tag in the demo box, so the matcher's fallback links it (shows the fallback works).
+
+### 5.11 App wiring (`spoolsync/app.py`)
+
+`create_app(config_path=None)`: load config; `app.state.cfg`, `app.state.config_path`,
+`app.state.db_path`, `app.state.bus = EventBus()`, `app.state.hub = WsHub()` (SPEC 6.2, subscribed to the bus).
+Lifespan (`@asynccontextmanager`): open `conn = db.connect(db_path)`, `seed_presets`, `seed_demo` if
+`cfg["demo"]`; `adapter = make_adapter(cfg)`; `engine = UsageEngine(conn, bus, archive_at_g=cfg["spools"]["archive_at_g"])`;
+`watcher = Watcher(adapter, conn, bus, engine)`; store all on app.state; `hub.loop = asyncio.get_running_loop()`;
+`await asyncio.to_thread(watcher.tick)` once (so the dashboard has slots at first load); start a task:
+`while True: await asyncio.sleep(poll_seconds); try: await asyncio.to_thread(watcher.tick) except Exception as e: print("watcher error:", e)`.
+On shutdown cancel the task and close conn. Include `api.router`, the `/ws` route, then mount `site/` last.
+Token middleware: if `cfg["api"]["token"]` and path starts with `/api/` and path != `/api/health`, require
+`Authorization: Bearer <token>` else 401 JSON `{"detail": "bad token"}`.
+Request DB access: dependency `get_conn(request)` yields `db.connect(request.app.state.db_path)` and closes it.
+
+## 6. API (`spoolsync/api.py`, `APIRouter(prefix="/api")`)
+
+JSON in/out. Errors: `HTTPException(404, "spool not found")`, `ValueError` -> 400 with its message.
+
+| Method | Path | Body / query | Returns |
+| --- | --- | --- | --- |
+| GET | /api/health | | `{"ok": true, "version": "0.1.0"}` |
+| GET | /api/slots | | list of `{slot_no, label, present, material_code, colour_hex, spool (dict or null), needs_match}`; slots 1..n then 0; needs_match = present and spool null |
+| PUT | /api/slots/{slot_no} | `{"spool_id": int or null}` | that slot (manual assignment) |
+| GET | /api/spools | `material, brand, low=0/1, archived=0/1, q` | list of spool dicts |
+| POST | /api/spools | create_spool kwargs | spool dict, status 201 |
+| GET | /api/spools/by-tag/{serial} | | spool dict or 404 (declare before /{spool_id}) |
+| GET | /api/spools/{id} | | spool dict |
+| PATCH | /api/spools/{id} | update_spool fields | spool dict |
+| DELETE | /api/spools/{id} | | archived spool dict |
+| POST | /api/spools/{id}/weigh | `{"gross_g": float}` | spool dict |
+| GET | /api/spools/{id}/usage | | spool_usage list |
+| POST | /api/spools/{id}/tag-payload | `{"uid": "60EA1221"}` (optional) | `{spool_id, plain, encrypted_hex, blocks: {"4": hex32, "5": .., "6": ..}, key_a_hex (or null)}`; stores tag_uid when uid given |
+| GET | /api/presets | | list |
+| POST | /api/presets | preset fields | preset, 201 |
+| GET | /api/presets/export | | list of presets without id (download JSON) |
+| POST | /api/presets/import | list of preset dicts | `{"imported": n}` |
+| GET | /api/prints | `limit=50` | `[{id, filename, started_at, ended_at, state, progress, estimated, usage_known, usage: [{spool_id, label, slot_no, grams, source}]}]` newest first |
+| POST | /api/check | `{"grams": [12.3, 0, 5.1]}` (per filament, slicer order) | `{"ok": bool, "slots": [{slot_no, label, needed_g, remaining_g, enough, spool_label}]}` only for grams > 0; slot mapping via `filament_to_slot`; empty slot -> remaining_g 0, spool_label "Empty slot", enough false |
+| GET | /api/printer | | `{adapter, host, port, connected, state, filename, progress, camera_url, current: engine.status()}` from the watcher's last snapshot |
+| GET | /api/settings | | `{printer, camera, spools, api}` from cfg |
+| PUT | /api/settings | partial dict of those 4 sections | merge allowed keys (printer.adapter/host/port/poll_seconds, camera.go2rtc_url, spools.low_threshold_g, api.token), `save_config`, return `{"saved": true, "restart_required": true}` |
+
+### 6.2 WebSocket `/ws` (in app.py)
+
+```python
+class WsHub:
+    def __init__(self): self.queues = set(); self.loop = None
+    def publish(self, name, data):          # subscribed to the EventBus; may run in a worker thread
+        if self.loop is None: return
+        for q in list(self.queues):
+            self.loop.call_soon_threadsafe(q.put_nowait, {"type": name, "data": data})
+```
+Endpoint: accept, add a new `asyncio.Queue` to hub.queues, send `{"type": "hello"}`, then loop
+`await websocket.send_json(await q.get())`; on `WebSocketDisconnect` (or any exception) remove the queue.
+
+## 7. Web UI (`site/`)
+
+### 7.1 Design (put in `site/css/style.css`)
+
+```css
+:root { --bg:#14161a; --surface:#1d2026; --surface-2:#262a32; --border:#323743; --text:#e6e8ec;
+  --muted:#9aa1ad; --accent:#22b8cf; --ok:#3fb950; --warn:#d29922; --danger:#f85149;
+  --radius:10px; --gap:16px; --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+```
+Body: bg `--bg`, text `--text`, font 15px/1.5 `--font`, margin 0. h1 22px, h2 18px, small/meta 13px `--muted`.
+Top bar `.topbar`: height 56px, bg `--surface`, bottom border, flex, padding 0 16px; `.brand` bold 18px
+`--accent`; `.nav a` 14px `--muted`, padding 8px 10px; active link = `body[data-page=X] [data-nav=X]` colour `--text`
+with 2px bottom border `--accent`. Below 760px the nav scrolls horizontally (`overflow-x:auto; white-space:nowrap`)
+and the top bar wraps (height auto). `.container`: max-width 1200px, margin auto, padding 16px.
+`.card`: bg `--surface`, 1px border `--border`, radius `--radius`, padding 16px. Buttons `.btn`: bg `--surface-2`,
+border, radius 8px, padding 8px 14px, colour `--text`; `.btn.primary` bg `--accent` colour #0b1215.
+Inputs/selects: bg `--surface-2`, border, radius 6px, padding 8px, colour `--text`, width 100% in forms.
+`.bar` (8px high, bg `--surface-2`, radius 4px) with `.bar > span` (height 100%, bg `--ok`; `.low` -> `--warn`).
+`.badge` (12px, padding 2px 8px, radius 999px; `.warn` `--warn` bg, `.muted` `--surface-2`).
+`.error-banner` (hidden when empty; bg `--danger`, colour #fff, padding 10px, radius 8px, margin-bottom 12px).
+Tables: `.table-wrap {overflow-x:auto}`, table width 100%, border-collapse, td/th padding 8px, bottom border.
+`<dialog>`: bg `--surface`, colour `--text`, border, radius `--radius`, width min(480px, 92vw).
+
+### 7.2 Page template (every page; change title, `data-page`, h1 and scripts)
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpoolSync - Dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-page="dashboard">
+<header class="topbar">
+  <a class="brand" href="/">SpoolSync</a>
+  <nav class="nav">
+    <a href="/" data-nav="dashboard">Dashboard</a>
+    <a href="/spools.html" data-nav="spools">Spools</a>
+    <a href="/presets.html" data-nav="presets">Presets</a>
+    <a href="/history.html" data-nav="history">History</a>
+    <a href="/settings.html" data-nav="settings">Settings</a>
+  </nav>
+</header>
+<main class="container">
+  <h1>Dashboard</h1>
+  <div class="error-banner" id="error"></div>
+  <div id="app"></div>
+</main>
+<script src="/js/api.js"></script>
+<script src="/js/dashboard.js"></script>
+</body>
+</html>
+```
+
+### 7.3 `site/js/api.js` (shared, loaded first on every page that has JS)
+
+```js
+// Shared helpers for every page. Exposes window.SS.
+window.SS = {
+  async api(path, options = {}) {
+    const headers = { "Content-Type": "application/json" };
+    const token = localStorage.getItem("spoolsync_token");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const opts = { method: options.method || "GET", headers };
+    if (options.body !== undefined) opts.body = JSON.stringify(options.body);
+    const res = await fetch(path, opts);
+    const data = res.status === 204 ? null : await res.json();
+    if (!res.ok) throw new Error((data && data.detail) || ("HTTP " + res.status));
+    return data;
+  },
+  el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return node;
+  },
+  grams(g) { return g === null || g === undefined ? "?" : Math.round(g) + " g"; },
+  date(iso) { return iso ? iso.replace("T", " ").slice(0, 16) : ""; },
+  showError(msg) { const b = document.getElementById("error"); b.textContent = msg; },
+  clearError() { document.getElementById("error").textContent = ""; },
+};
+```
+`.error-banner:empty { display:none }`. Each page script wraps its async work in try/catch and calls
+`SS.showError(e.message)`. Each page script is one IIFE: `(function () { ... load(); })();`.
+
+### 7.4 Dashboard (`index.html`, `js/dashboard.js`)
+
+Layout: `<section class="dash">` = grid; mobile 1 column; >= 760px `grid-template-columns: 2fr 1fr`.
+Left: h2 "CFS slots" + `#slots` (`.slot-grid`: `repeat(auto-fill, minmax(200px, 1fr))`, gap 16px).
+Right `aside`: `.card#printer` (h2 "Printer") and `.card#camera` (h2 "Camera").
+Slot card (`.card.slot`): top row = 40px round swatch (`background` = spool colour or reported
+colour, 2px border `--border`) + "Slot 1A" (meta) + label (bold); then "640 g · 64%" and a `.bar`
+(`.low` + badge "LOW" when spool.low). Empty slot (not present): dashed border, text "Empty".
+`needs_match`: text "Unknown spool" + a `<select>` of non-archived spools + "Assign" button -> `PUT /api/slots/{n}`.
+Printer card: state badge, filename, progress bar with %, and for `current.needed` a list
+"Slot 1A: 12 g still needed"; adapter + connected as meta text. Camera card: if `camera_url` -> `<iframe src=...>`
+(width 100%, aspect-ratio 16/9, border 0); else meta text "Camera not configured - set it in Settings."
+Data: load `/api/slots` + `/api/printer`. Live: open `new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws")`;
+on any message (except "hello") reload both (debounce 300 ms). On `close`, fall back to `setInterval(load, 10000)`.
+Do not add an `onerror` that logs.
+
+### 7.5 Spools (`spools.html`, `js/spools.js`)
+
+Toolbar (flex, wrap, gap 8px): search input (`q`), material select, brand select (options from presets),
+checkbox "Low only", checkbox "Archived", button `.btn.primary` "Add spool". Table columns: swatch, label, material,
+remaining (g + small bar), %, location, actions (Weigh, Edit, Archive). Reload on any filter change.
+Dialogs (`<dialog>` + `<form>`, `showModal()`, Cancel button closes): **Add** (preset select, colour
+`<input type=color>` defaulting to the preset colour, colour name, remaining g defaulting to net weight,
+location, notes) -> POST; **Weigh** ("Gross weight on the scale (g)") -> POST weigh; **Edit** (colour,
+colour name, location, notes, low threshold) -> PATCH. Archive: `confirm()` then DELETE.
+
+### 7.6 Presets (`presets.html`, `js/presets.js`)
+
+Table: name, brand, material, density, net g, empty spool g, nozzle/bed temp, CFS material/vendor code, colour swatch.
+Buttons: "Add preset" (dialog with every preset field) -> POST; `<a class="btn" href="/api/presets/export" download="presets.json">Export JSON</a>`;
+"Import JSON" = `<input type=file accept=".json">` -> read text, `JSON.parse`, POST /api/presets/import, reload.
+
+### 7.7 History (`history.html`, `js/history.js`)
+
+Table of `/api/prints`: started, file, state badge, usage list ("Sunlu PETG Black: 12.5 g"), badge "estimated"
+when estimated, and when `usage_known` is 0 the text "grams unknown - weigh the spool" in `--warn`.
+Below: card "Spool usage": a spool `<select>`; on change GET `/api/spools/{id}/usage` and draw an inline SVG
+bar chart (viewBox `0 0 600 160`, width 100%; one bar per row, oldest left, max 20 bars, height scaled to the
+largest |grams|, bars `--accent`, manual rows `--muted`, grams as text above each bar, 11px).
+
+### 7.8 Settings (`settings.html`, `js/settings.js`)
+
+Card "Printer": adapter select (fake/moonraker/creality_ws), host, port (0 = auto), poll seconds.
+Card "Camera": go2rtc URL. Card "Spools": default low threshold. Card "API": token (also saved to
+`localStorage.spoolsync_token`). "Save" -> PUT /api/settings -> message "Saved. Restart SpoolSync to apply
+printer changes." Card "Status" from /api/printer: adapter, host:port, connected, state.
+
+## 8. Tools
+
+### 8.1 `tools/probe_k2.py` (Phase 0; stdlib only - urllib, json, argparse)
+
+`python3 tools/probe_k2.py <printer-ip> [--out probe_output]`. Never run in tests against a network.
+Functions (`fetch(url, headers=None) -> (status:int, body:bytes)` is injectable for tests):
+`find_port(host, fetch, ports=(7125, 4408)) -> int | None` (first port whose `/server/info` returns 200);
+`main(argv, fetch=None) -> int`. Steps: find port (none -> print "No Moonraker on 7125 or 4408", return 2);
+save `server_info.json`, `objects_list.json` (`/printer/objects/list`), `query_raw.json`
+(`/printer/objects/query?box&print_stats&virtual_sdcard`) and `box.json`, `print_stats.json`,
+`virtual_sdcard.json` (each sub-object); filename = print_stats.filename, else newest file from
+`/server/files/list?root=gcodes` (max `modified`); download it with `Range: bytes=0-262143` -> first 300 lines
+to `gcode_head.txt`, and `Range: bytes=-262144` -> last 300 lines to `gcode_tail.txt`; write `summary.txt`
+(port, which steps worked, whether box has `T1` or `slots`, whether any 40-char tag record was seen). Return 0.
+Tests: fake fetch dict keyed by URL; assert files written to `tmp_path` and port fallback to 4408.
+
+### 8.2 `orca/spoolsync-check.py` (Orca post-processing; stdlib only)
+
+Orca setting: `python3 /path/spoolsync-check.py --server http://<lxc-ip>:8000;` (Orca appends the G-code path).
+Args: `gcode_path`, `--server` (default env `SPOOLSYNC_URL` or `http://127.0.0.1:8000`), `--token`, `--warn-only`.
+Own small parser (same two regexes as SPEC 5.2; it must not import spoolsync). No grams -> exit 0.
+`post_json(url, payload, token) -> dict` (urllib, timeout 5, injectable). Any connection error -> exit 0 silently.
+Short slots -> print one line each to stderr: `Slot 2 (Sunlu PETG Black) has 120 g, print needs 180 g`
+then exit 1, or exit 0 with `WARNING: ` prefix when `--warn-only`. `main(argv, post_json=None) -> int`.
+Tests load the file with `importlib.util.spec_from_file_location` (hyphenated name).
+
+## 9. Run and deploy
+
+`serve.sh` (exact):
+```bash
+#!/usr/bin/env bash
+cd "$(dirname "$0")"
+PY=.venv/bin/python; [[ -x $PY ]] || PY=python3
+exec $PY -m uvicorn spoolsync.app:app --host "${SPOOLSYNC_HOST:-127.0.0.1}" --port 8000
+```
+`Dockerfile` (exact):
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+ENV SPOOLSYNC_HOST=0.0.0.0
+VOLUME /app/data
+EXPOSE 8000
+CMD ["sh", "-c", "python -m uvicorn spoolsync.app:app --host $SPOOLSYNC_HOST --port 8000"]
+```
+`README.md` sections: What it is; Quick start (venv + `./serve.sh`); Proxmox LXC install (Debian 12:
+`apt install python3-venv git`, clone, venv, `pip install -r requirements.txt`, edit config.yaml: `demo: false`,
+`printer.adapter: moonraker`, `printer.host`; a systemd unit running serve.sh with `SPOOLSYNC_HOST=0.0.0.0`);
+Docker; Phase 0 probe (`python3 tools/probe_k2.py <ip>`, send `probe_output/` back); Orca check script setup;
+Camera via go2rtc (`webrtc:http://<K2>:8000/call/webrtc_local#format=creality`); Swap points table (SPEC 11).
+
+## 10. Tests and check.sh
+
+pytest files in `tests/` (each milestone names its own). `tests/conftest.py` provides `conn` (tmp DB, migrated,
+presets seeded), `client` (TestClient on `create_app(tmp config)` with `demo: false`, adapter fake,
+`poll_seconds: 3600`, DB in tmp_path, used as `with TestClient(app) as c:`), and an autouse fixture that
+blocks non-local sockets. check.sh: venv + `pip install -r requirements.txt`, pytest, fixture-marker check,
+seam greps (rule 2), then the browser check loads every page at 1280px and 390px and fails on any console
+error or failed request.
+
+## 11. Swap points (unconfirmed guesses - keep each in ONE place)
+
+| Guess | Default | Where |
+| --- | --- | --- |
+| Moonraker port | 7125 then 4408 | config.py MOONRAKER_PORTS, printer.port |
+| Moonraker reachable | yes | PrinterAdapter: MoonrakerAdapter / CrealityWsAdapter stub |
+| box field names/shape | HelixScreen K2 docs, stock + flat | box.parse_box |
+| box shows the tag serial | yes, chars 29-34 of `vender[i]` | slot_matcher.match_slot (fallback built in) |
+| tag payload key | D_KEY | tagcodec.PAYLOAD_KEY |
+| tag date code format | month hex + day + yy | tagcodec.date_code |
+| G-code usage lines | `; filament used [g] =` / `; total filament weight [g] :` | gcode.parse_gcode_usage |
+| filament i -> CFS slot | slot i+1 (or loaded slot if 1 filament) | usage.filament_to_slot |
+| Camera URL | config camera.go2rtc_url | config |
+
+## 12. Stretch goals (only after milestones 1-15 are done)
+
+1. Android app (Kotlin + Compose in `/android`): Scan, New spool, Spool detail, Inventory, Presets;
+   gets bytes from `POST /api/spools/{id}/tag-payload`, writes blocks 4-6 with MifareClassic, reads back.
+2. Orca Device-tab passthrough proxy (`spoolsync/orca_proxy.py`, streamed, only when `orca_proxy.enabled`).
+3. Moonraker WebSocket `printer.objects.subscribe` instead of polling.
+4. Settings: QR code (server URL + token) for the app.
+5. Orca filament preset export (`Sunlu PETG Black · 320 g`).
+6. MQTT / Home Assistant subscriber on the EventBus.
+
+## 13. Research notes
+
+- MakaiView/cfs-programmer (MIT): 48-char ASCII payload in sector 1 blocks 4-6; AES-128 per 16-byte
+  block, zero IV; Key A = first 6 bytes of AES(u_key, UID repeated to 16 bytes). Its firmware encrypts
+  with u_key but decrypts with d_key, and TAG_FORMAT.md says d_key - hence the PAYLOAD_KEY swap point.
+- HelixScreen `docs/devel/printer-research/CREALITY_CFS_K2_INTERNALS.md`: stock `box` has units T1-T4 with
+  4-element arrays `vender`, `remain_len`, `color_value` ("0RRGGBB"), `material_type` ("101001" = Hyper PLA,
+  "106002" = Hyper PETG, "100001" = generic PLA); `vender[i]` is the 40-char tag record (serial at 29-34,
+  stock spools "000001"), "unknown" = untagged, "none" = empty. A community Kalico port uses a flat `slots`
+  list with "#RRGGBB" colours. `state` reads "disconnect" ~30 s after boot.
+- OrcaSlicer G-code usage lines could not be verified from source tonight; the parser accepts both known
+  variants and the Phase 0 probe saves head and tail of a real file to settle it.
