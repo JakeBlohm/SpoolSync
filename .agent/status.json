@@ -1,1 +1,7 @@
-{"status": "done", "milestone": 14, "summary": "Added Settings page markup and script tags; completed History and Settings milestone.", "problem": "", "tried": []}
+{
+  "status": "done",
+  "milestone": 18,
+  "summary": "Fixed spools percent and bar fill to use the API percent value, added low class to the bar span, and wrapped settings fields in a form with labels above inputs and a primary submit button.",
+  "problem": "",
+  "tried": []
+}

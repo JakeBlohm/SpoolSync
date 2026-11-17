@@ -46,15 +46,6 @@
     return value === null || value === undefined ? 0 : Number(value) || 0;
   }
 
-  function totalG(spool) {
-    let value = spool.total_g;
-    if (value === null || value === undefined || Number(value) === 0) {
-      const preset = presetById(spool.preset_id);
-      if (preset) value = preset.net_g;
-    }
-    return value === null || value === undefined ? 0 : Number(value) || 0;
-  }
-
   function isLow(spool) {
     if (spool.low !== null && spool.low !== undefined) return Boolean(spool.low);
     const threshold = Number(spool.low_threshold_g);
@@ -62,9 +53,9 @@
   }
 
   function percent(spool) {
-    const total = totalG(spool);
-    if (!total) return null;
-    return Math.max(0, Math.min(100, (remainingG(spool) / total) * 100));
+    const value = Number(spool.percent);
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(0, Math.min(100, value));
   }
 
   async function loadPresets() {
@@ -125,8 +116,8 @@
       const low = isLow(spool);
 
       const bar = SS.el("div", { class: low ? "bar low" : "bar" });
-      const fill = SS.el("span", {});
-      fill.style.width = (pct === null ? 0 : Math.round(pct)) + "%";
+      const fill = SS.el("span", { class: low ? "low" : "" });
+      fill.style.width = Math.round(pct) + "%";
       bar.append(fill);
 
       const swatch = SS.el("div", { class: "swatch sm" });
@@ -152,7 +143,7 @@
           SS.el("td", {}, label),
           SS.el("td", {}, spoolMaterial(spool)),
           SS.el("td", {}, SS.el("div", {}, SS.grams(remainingG(spool)), bar)),
-          SS.el("td", {}, pct === null ? "?" : Math.round(pct) + "%"),
+          SS.el("td", {}, Math.round(pct) + "%"),
           SS.el("td", {}, spool.location || ""),
           SS.el("td", {}, actions)
         )
@@ -164,7 +155,7 @@
     const preset = presetById($("add-preset").value);
     if (!preset) return;
     $("add-colour").value = safeColour(preset.colour_hex, "#000000");
-    const net = Number(preset.net_g);
+    const net = Number(preset.net_weight_g);
     if (Number.isFinite(net) && net > 0) $("add-remaining").value = String(net);
   }
 

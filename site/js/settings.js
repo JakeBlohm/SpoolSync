@@ -186,9 +186,9 @@
     try {
       SS.clearError();
 
-      const saveBtn = $("save-btn");
-      if (saveBtn) {
-        saveBtn.addEventListener("click", saveSettings);
+      const form = $("settings-form");
+      if (form) {
+        form.addEventListener("submit", saveSettings);
       }
 
       await loadSettings();

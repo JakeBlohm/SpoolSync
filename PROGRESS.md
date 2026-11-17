@@ -283,3 +283,17 @@ Files changed: site/history.html, site/js/history.js, site/js/settings.js, site/
 - Changes: new pending m18 (fix both) runs before m15. screenshot_plan.json `expect` now covers all 5 pages; /spools.html expects "97%", so check.sh FAILS until m18 lands (intended - it is the m18 acceptance).
 - System: since the 12:10 kit update, the final step of every milestone (m17, m13 x2, m14) sat ~45 min until Aider's timeout (exit 124) though the work and check had passed in ~2 min - ~3 h lost. Cause: the check's uvicorn server inherited Aider's pexpect pty as stdin and outlived SIGTERM (open /ws), so Aider never saw EOF; 10 orphan servers were running. Kit fix: aider/claude run with stdin=/dev/null; web_check.py starts its server with stdin=/dev/null, frees port 8000 first, and SIGKILLs after 5 s. Verified under pexpect: check.sh returns in 25 s and leaves no servers. No tuning changed.
 - LESSONS: +2 (exact API field names; inputs inside a form). Shared: web.md +2, general.md +1.
+
+## [2026-11-17 15:39:01] Milestone 18 done (Qwen): Fix: Spools % column + bars, Settings form layout
+Fixed spools percent and bar fill to use the API percent value, added low class to the bar span, and wrapped settings fields in a form with labels above inputs and a primary submit button.
+Files changed: site/js/settings.js, site/js/spools.js, site/settings.html
+![history.html_1280px.png](.agent/screens/m18/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m18/history.html_390px.png)
+![home_1280px.png](.agent/screens/m18/home_1280px.png)
+![home_390px.png](.agent/screens/m18/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m18/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m18/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m18/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m18/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m18/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m18/spools.html_390px.png)

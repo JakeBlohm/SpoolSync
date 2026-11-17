@@ -6,6 +6,11 @@
 <title>SpoolSync - Settings</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/css/style.css">
+<style>
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field label { display: block; }
+.field input, .field select { width: 100%; }
+</style>
 </head>
 <body data-page="settings">
 <header class="topbar">
@@ -21,38 +26,54 @@
 <main class="container">
   <h1>Settings</h1>
   <div class="error-banner" id="error"></div>
-  <div class="card">
-    <h2>Printer</h2>
-    <label for="adapter-select">Adapter</label>
-    <select id="adapter-select">
-      <option value="fake">fake</option>
-      <option value="moonraker">moonraker</option>
-      <option value="creality_ws">creality_ws</option>
-    </select>
-    <label for="host-input">Host</label>
-    <input type="text" id="host-input">
-    <label for="port-input">Port (0 = auto)</label>
-    <input type="number" id="port-input">
-    <label for="poll-input">Poll seconds</label>
-    <input type="number" id="poll-input">
-  </div>
-  <div class="card">
-    <h2>Camera</h2>
-    <label for="camera-input">go2rtc URL</label>
-    <input type="text" id="camera-input">
-  </div>
-  <div class="card">
-    <h2>Spools</h2>
-    <label for="threshold-input">Default low threshold (g)</label>
-    <input type="number" id="threshold-input">
-  </div>
-  <div class="card">
-    <h2>API</h2>
-    <label for="token-input">Token</label>
-    <input type="text" id="token-input">
-  </div>
-  <button id="save-btn">Save</button>
-  <p id="save-message"></p>
+  <form id="settings-form">
+    <div class="card">
+      <h2>Printer</h2>
+      <div class="field">
+        <label for="adapter-select">Adapter</label>
+        <select id="adapter-select">
+          <option value="fake">fake</option>
+          <option value="moonraker">moonraker</option>
+          <option value="creality_ws">creality_ws</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="host-input">Host</label>
+        <input type="text" id="host-input">
+      </div>
+      <div class="field">
+        <label for="port-input">Port (0 = auto)</label>
+        <input type="number" id="port-input">
+      </div>
+      <div class="field">
+        <label for="poll-input">Poll seconds</label>
+        <input type="number" id="poll-input">
+      </div>
+    </div>
+    <div class="card">
+      <h2>Camera</h2>
+      <div class="field">
+        <label for="camera-input">go2rtc URL</label>
+        <input type="text" id="camera-input">
+      </div>
+    </div>
+    <div class="card">
+      <h2>Spools</h2>
+      <div class="field">
+        <label for="threshold-input">Default low threshold (g)</label>
+        <input type="number" id="threshold-input">
+      </div>
+    </div>
+    <div class="card">
+      <h2>API</h2>
+      <div class="field">
+        <label for="token-input">Token</label>
+        <input type="text" id="token-input">
+      </div>
+    </div>
+    <button id="save-btn" class="btn primary" type="submit">Save</button>
+    <p id="save-message"></p>
+  </form>
   <div class="card" id="status-card">
     <h2>Status</h2>
     <div id="status-body"></div>
