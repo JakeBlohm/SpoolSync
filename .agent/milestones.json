@@ -89,7 +89,7 @@
       "title": "Dashboard page: shared api.js + slot cards + printer card + camera + live /ws",
       "details": "Create site/js/api.js with the exact code from SPEC 7.3. Create site/js/dashboard.js (SPEC 7.4): one IIFE; renders slot cards from /api/slots into #slots, printer card from /api/printer, camera card; assign select for needs_match slots (PUT /api/slots/{n} then reload); WebSocket live reload with 300 ms debounce and 10 s polling fallback on close; every await wrapped in try/catch -> SS.showError. Edit site/index.html: replace `<div id=\"app\"></div>` with the SPEC 7.4 markup (section.dash > div with h2 + div#slots.slot-grid, aside with div.card#printer and div.card#camera) and add the two script tags `/js/api.js` then `/js/dashboard.js` before </body>. Add the dashboard rules (.dash grid + 760px breakpoint, .slot-grid, .slot, .swatch 40px round, .slot.empty dashed border, iframe 16/9) to the END of site/css/style.css.\nNo console.error, no innerHTML with API data.",
       "acceptance": "Browser check passes on / at 1280 and 390 (demo data shows 4 slot cards: 1A Sunlu PETG Black, 1B Creality Hyper PLA White, 1C Sunlu PLA Red with LOW badge, 1D eSUN PLA+ Blue, plus the Side card); no console errors including the /ws connection; the automatic check passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 13,
