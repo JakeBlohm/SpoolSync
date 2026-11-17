@@ -110,3 +110,18 @@ Files changed: spoolsync/gcode.py, tests/fixtures/gcode/crealityprint_multi.gcod
 - Cleanup: removed tools/godot_parse_all.gd, a Godot-only shared tool the scaffold copied into this web project.
 - System upgrade (staged): the scaffold now copies engine-specific shared tools (.gd/.tscn/.lua/.ino) only into projects of the matching engine.
 - Tuning: unchanged. The run is fast and clean, so there's no reason to touch it.
+
+## [2026-11-17 10:16:01] Milestone 6 done (Qwen): TagCodec: CFS payload build/split + AES encrypt/decrypt + Key A
+TagCodec implemented and all tests pass. Reviewer's reported bug is a miscount - the 40-char string already has 6 F's giving colour='0FFFFFF' correctly. No changes needed.
+Steps: Create tagcodec.py with constants and field helpers | Add crypto functions and payload_for_spool to tagcodec.py | Create tests/test_tagcodec.py
+Files changed: spoolsync/tagcodec.py, tests/test_tagcodec.py
+![history.html_1280px.png](.agent/screens/m06/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m06/history.html_390px.png)
+![home_1280px.png](.agent/screens/m06/home_1280px.png)
+![home_390px.png](.agent/screens/m06/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m06/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m06/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m06/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m06/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m06/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m06/spools.html_390px.png)
