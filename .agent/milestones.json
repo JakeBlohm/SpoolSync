@@ -61,7 +61,7 @@
       "title": "EventBus + UsageEngine (complete, cancel, runout swap, unknown usage)",
       "details": "Create spoolsync/events.py (SPEC 5.6) and spoolsync/usage.py (SPEC 5.7): filament_to_slot and class UsageEngine with start, update_progress, swap, finish, status. Use gcode.parse_gcode_usage, inventory.apply_usage / get_spool, box.slot_label.\nCreate tests/test_usage.py (conn fixture, read gcode fixtures from tests/fixtures/gcode/): (1) complete: spool on preset 3 (1000 g) in slot 1, start('orca_single.gcode', text, {1: id}), finish('complete', 1.0) -> remaining 987.7, usage source 'gcode', prints.estimated 0, state 'complete'; (2) cancel at 40%: gcode text '; filament used [g] = 50' -> finish('cancelled', 0.4) -> 20 g 'partial', estimated 1; (3) runout swap: '; filament used [g] = 100', two spools A and B, start with {1: A}, swap(1, B, 0.5), finish('complete', 1.0) -> A lost 50, B lost 50, estimated 1; (4) unknown: no_usage.gcode -> prints.usage_known 0, no usage rows, remaining unchanged; (5) spool_low event published when crossing the threshold (spool at 110 g, print uses 20 g); (6) status() returns needed grams 25.0 for a 50 g print at progress 0.5, and None when idle; (7) filament_to_slot(0, 1, 3) == 3 and filament_to_slot(2, 4) == 3. Also tests/test_events.py: subscriber receives (name, data); a raising subscriber does not stop others; history keeps max 50.",
       "acceptance": "tests/test_usage.py (7 cases) and tests/test_events.py pass; the automatic check passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 9,
