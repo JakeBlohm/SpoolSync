@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class PrinterSnapshot:
+    connected: bool
+    state: str
+    filename: str = ""
+    progress: float = 0.0
+    slots: list = field(default_factory=list)
+    loaded_slot: int | None = None
+
+
+class PrinterAdapter:
+    name = "base"
+
+    def get_snapshot(self) -> PrinterSnapshot:
+        raise NotImplementedError
+
+    def fetch_gcode(self, filename: str) -> str | None:
+        raise NotImplementedError
+
+    def info(self) -> dict:
+        return {"adapter": self.name, "host": "", "port": 0}
+
+
+def make_adapter(cfg: dict) -> PrinterAdapter:
+    adapter_name = cfg["printer"]["adapter"]
+
+    if adapter_name == "fake":
+        from spoolsync.printer.fake import FakeAdapter
+
+        return FakeAdapter.demo()
+    elif adapter_name == "moonraker":
+        from spoolsync.printer.moonraker import MoonrakerAdapter
+
+        return MoonrakerAdapter(cfg["printer"]["host"], cfg["printer"].get("port", 0))
+    elif adapter_name == "creality_ws":
+        from spoolsync.printer.creality_ws import CrealityWsAdapter
+
+        return CrealityWsAdapter(cfg["printer"]["host"])
+    else:
+        raise ValueError(f"Unknown adapter: {adapter_name}")

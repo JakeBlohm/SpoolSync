@@ -1,0 +1,16 @@
+{
+  "_comment": "# INVENTED FIXTURE - replace with real data",
+  "result": {
+    "status": {
+      "box": {
+        "state": "connect",
+        "T1": {
+          "vender": ["B17260000A2100003000000000F0000100000000", "B17260276A21010010FFFFFF0110000101000000", "B17260000A21000010E53935001C000102000000", "unknown"],
+          "material_type": ["100003", "101001", "100001", "100001"],
+          "color_value": ["0000000", "0FFFFFF", "0E53935", "01E88E5"],
+          "remain_len": ["210", "275", "28", "330"]
+        }
+      }
+    }
+  }
+}

@@ -164,3 +164,18 @@ Files changed: spoolsync/events.py, spoolsync/usage.py, tests/test_events.py, te
 - System upgrade (staged): when a review-fix or test-gap round is adopted, the milestone's own summary is now kept and the fix is appended as "Follow-up: ...". Before this, m6's PROGRESS entry read only "No changes needed" and m7's only described the tag_key tests.
 - Lessons: added two (sqlite3.Row comparisons, no network in tests) and promoted both to the shared web.md.
 - Tuning: unchanged. The run is fast and clean.
+
+## [2026-11-17 10:42:33] Milestone 9 done (Qwen): Printer adapters: base, FakeAdapter, MoonrakerAdapter, CrealityWs stub
+Added tests/test_adapters.py covering FakeAdapter, MoonrakerAdapter with MockTransport, adapter factory, and CrealityWs stub.
+Steps: Create printer package foundation: __init__, adapter base classes, and demo data | Implement FakeAdapter, MoonrakerAdapter, and CrealityWsAdapter | Write tests/test_adapters.py covering all adapter behaviours
+Files changed: spoolsync/demo_data/box_demo.json, spoolsync/printer/__init__.py, spoolsync/printer/adapter.py, spoolsync/printer/creality_ws.py, spoolsync/printer/fake.py, spoolsync/printer/moonraker.py, tests/test_adapters.py
+![history.html_1280px.png](.agent/screens/m09/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m09/history.html_390px.png)
+![home_1280px.png](.agent/screens/m09/home_1280px.png)
+![home_390px.png](.agent/screens/m09/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m09/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m09/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m09/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m09/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m09/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m09/spools.html_390px.png)
