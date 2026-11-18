@@ -278,7 +278,7 @@
       "title": "Presets page at 390px: Unverified badge and 'Edit code' visible",
       "details": "At 390px the presets table is cut off on the right, hiding the CFS code column, the Unverified badge and the Edit code button. Wrap the table in a `.table-scroll` div (overflow-x:auto) like the Spools page, and put the CFS code / badge / Edit code cell FIRST after Name on narrow screens is NOT required - scrolling is enough. Also make the 'Export JSON' button use the same button style as 'Add preset'.",
       "acceptance": "./check.sh passes; browser check screenshots at 390px show a horizontal scroll container on presets.html.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 41,
