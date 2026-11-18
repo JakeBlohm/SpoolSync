@@ -6,6 +6,9 @@
 <title>SpoolSync - Presets</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/css/style.css">
+<style>
+  .table-scroll { overflow-x: auto; max-width: 100%; }
+</style>
 </head>
 <body data-page="presets">
 <header class="topbar">
@@ -24,10 +27,10 @@
 
   <div class="toolbar">
     <button class="btn primary" id="btn-add-preset">Add preset</button>
-    <a class="btn" href="/api/presets/export" download="presets.json">Export JSON</a>
+    <a class="btn primary" href="/api/presets/export" download="presets.json">Export JSON</a>
     <label>Import JSON <input type="file" id="import-file" accept=".json"></label>
   </div>
-  <div class="table-wrap">
+  <div class="table-wrap table-scroll">
     <table>
       <thead><tr><th>Name</th><th>Brand</th><th>Material</th><th>Density</th><th>Net g</th><th>Empty spool g</th><th>Nozzle/Bed</th><th>CFS code</th><th>Colour</th><th>Actions</th></tr></thead>
       <tbody id="presets-tbody"></tbody>

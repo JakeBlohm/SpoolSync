@@ -687,3 +687,17 @@ Files changed: serve.sh, site/js/dashboard.js, spoolsync/app.py, tests/test_app.
 ![settings.html_390px.png](.agent/screens/m39/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m39/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m39/spools.html_390px.png)
+
+## [2026-11-18 15:43:16] Milestone 40 done (Qwen): Presets page at 390px: Unverified badge and 'Edit code' visible
+Wrapped the presets table in a .table-scroll overflow-x:auto container and made Export JSON use the same primary button style as Add preset.
+Files changed: site/presets.html
+![history.html_1280px.png](.agent/screens/m40/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m40/history.html_390px.png)
+![home_1280px.png](.agent/screens/m40/home_1280px.png)
+![home_390px.png](.agent/screens/m40/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m40/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m40/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m40/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m40/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m40/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m40/spools.html_390px.png)
