@@ -716,3 +716,11 @@ Files changed: tests/test_probe_k2.py, tools/probe_k2.py
 ![settings.html_390px.png](.agent/screens/m41/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m41/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m41/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m41)
+- Going well: m36-41 all passed on Qwen's first try, ~2.5-9 min each, 0 escalations. check.sh verified honest: inverting the `usage_known` guard in UsageEngine.retry_plan failed 4 tests and check.sh; restored, passes again (35 s).
+- Screens: all pages render with demo data. Presets at 390px now scrolls horizontally (m40 OK), but 'Export JSON' (`<a class="btn primary">`) is still larger and underlined compared with 'Add preset' -> queued m42 (CSS-only .btn reset).
+- System upgrade (staging orchestrator.py): the split trigger now counts only distinct real source files (`work_files`): no URL paths, protected/.agent files, basename/partial-path duplicates or non-existent output data names, and it now sees .kt files. m41 (a 734-char two-file fix) was split as "large" because `query_raw.json` and `printer/moonraker.py` were counted.
+- LESSONS: real API envelope in fixtures; .btn for link-buttons. Shared KB: same two rules (general.md, web.md).
+- Tuning: unchanged (CHECK_TIMEOUT_SEC 600).
+- Risk: the tag crypto keys/vectors are still unverified until a real tag dump lands in tests/fixtures/real_tag.bin (the test is skipped). The xfail Key-A vector passes.
