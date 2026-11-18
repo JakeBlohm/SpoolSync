@@ -292,7 +292,7 @@
       "title": "CSS: .btn links look identical to .btn buttons (Export JSON)",
       "details": "On presets.html 'Export JSON' is <a class=\"btn primary\"> and renders larger and underlined next to the <button class=\"btn primary\"> 'Add preset' (see .agent/screens/latest/presets.html_390px.png). In site/css/style.css add to the existing `.btn` rule: `display: inline-block; font: inherit; font-size: 14px; line-height: 1.2; text-decoration: none;` and add `.btn:hover { text-decoration: none; }`. Edit only site/css/style.css; do not change any HTML.",
       "acceptance": "./check.sh passes; site/css/style.css `.btn` rule contains `text-decoration: none` and `font-size: 14px`; no HTML file changed.",
-      "status": "pending"
+      "status": "in_progress"
     }
   ]
 }
