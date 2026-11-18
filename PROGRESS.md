@@ -657,3 +657,17 @@ Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android
 ![settings.html_390px.png](.agent/screens/m37/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m37/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m37/spools.html_390px.png)
+
+## [2026-11-18 15:36:38] Milestone 38 done (Qwen): Watcher: retry G-code fetch when it failed at print start
+Added UsageEngine.retry_plan and watcher G-code retry logic with tests for successful retry and five failed retries.
+Files changed: spoolsync/usage.py, spoolsync/watcher.py, tests/test_usage.py, tests/test_watcher.py
+![history.html_1280px.png](.agent/screens/m38/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m38/history.html_390px.png)
+![home_1280px.png](.agent/screens/m38/home_1280px.png)
+![home_390px.png](.agent/screens/m38/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m38/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m38/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m38/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m38/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m38/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m38/spools.html_390px.png)

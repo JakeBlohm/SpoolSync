@@ -65,9 +65,46 @@ class UsageEngine:
             "plan": plan,
             "start_progress": progress,
             "progress": progress,
+            "usage_known": usage_known,
         }
         self.bus.publish("print_started", {"print_id": print_id, "filename": filename})
         return print_id
+
+    def retry_plan(
+        self,
+        gcode_text: str | None,
+        slot_spools: dict[int, int | None],
+        loaded_slot: int | None = None,
+    ) -> bool:
+        if self.active is None:
+            return False
+        if self.active.get("usage_known", 0) != 0:
+            return False
+
+        usage = parse_gcode_usage(gcode_text or "") or {}
+        grams = usage.get("grams")
+        if grams is None:
+            return False
+
+        start_progress = self.active.get("start_progress", 0.0)
+        plan: dict[int, dict] = {}
+        for index, value in enumerate(grams):
+            if value is None or value <= 0:
+                continue
+            slot_no = filament_to_slot(index, len(grams), loaded_slot)
+            plan[slot_no] = {
+                "grams": value,
+                "segments": [[slot_spools.get(slot_no), start_progress]],
+            }
+
+        self.active["plan"] = plan
+        self.active["usage_known"] = 1
+        with self.conn:
+            self.conn.execute(
+                "UPDATE prints SET usage_known = 1 WHERE id = ?",
+                (self.active["print_id"],),
+            )
+        return True
 
     def update_progress(self, p: float) -> None:
         if self.active is None:

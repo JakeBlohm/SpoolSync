@@ -156,6 +156,64 @@ def test_status_needed_and_idle(conn):
     assert status["needed"][0]["grams"] == 25.0
 
 
+def test_retry_plan_builds_plan_after_unknown_start(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    engine = make_engine(conn)
+    print_id = engine.start("retry.gcode", None, {1: spool["id"]})
+
+    assert engine.active is not None
+    assert engine.active["usage_known"] == 0
+    assert engine.active["plan"] == {}
+
+    ok = engine.retry_plan("; filament used [g] = 50\n", {1: spool["id"]}, None)
+
+    assert ok is True
+    assert engine.active["usage_known"] == 1
+    assert engine.active["plan"][1]["grams"] == 50.0
+    assert engine.active["plan"][1]["segments"] == [[spool["id"], 0.0]]
+
+    results = engine.finish("complete", 1.0)
+    assert results[0]["remaining_g"] == 950.0
+
+    usage_row = conn.execute(
+        "SELECT source FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_row is not None
+    assert usage_row[0] == "gcode"
+
+
+def test_retry_plan_segments_start_at_start_progress(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    engine = make_engine(conn)
+    engine.start("retry.gcode", None, {1: spool["id"]}, progress=0.25)
+
+    ok = engine.retry_plan("; filament used [g] = 100\n", {1: spool["id"]}, None)
+
+    assert ok is True
+    assert engine.active["plan"][1]["segments"] == [[spool["id"], 0.25]]
+
+    results = engine.finish("complete", 1.0)
+    assert results[0]["remaining_g"] == 925.0
+
+
+def test_retry_plan_rejects_when_not_needed(conn):
+    engine = make_engine(conn)
+    assert engine.retry_plan("; filament used [g] = 10\n", {}, None) is False
+
+    spool = _create_spool(conn, remaining_g=1000.0)
+    engine.start("known.gcode", "; filament used [g] = 10\n", {1: spool["id"]})
+    assert engine.retry_plan("; filament used [g] = 20\n", {1: spool["id"]}, None) is False
+    engine.finish("complete", 1.0)
+
+    spool2 = _create_spool(conn, remaining_g=1000.0)
+    engine.start("unknown.gcode", None, {1: spool2["id"]})
+    assert engine.retry_plan(None, {1: spool2["id"]}, None) is False
+    assert engine.active is not None
+    assert engine.active["usage_known"] == 0
+    engine.finish("cancelled", 0.0)
+
+
 def test_filament_to_slot():
     assert filament_to_slot(0, 1, 3) == 3
     assert filament_to_slot(2, 4) == 3

@@ -20,6 +20,7 @@ class Watcher:
         self.last_state = None
         self.last_snapshot = None
         self._last_published_progress = None
+        self._gcode_retries = 0
 
     def tick(self):
         snap = self.adapter.get_snapshot()
@@ -80,6 +81,21 @@ class Watcher:
         if changed:
             self.conn.commit()
 
+        if (
+            self.engine.active is not None
+            and not self.engine.active.get("plan")
+            and self.engine.active.get("usage_known", 0) == 0
+            and self._gcode_retries < 5
+        ):
+            self._gcode_retries += 1
+            rows = self.conn.execute(
+                "SELECT slot_no, spool_id FROM slots WHERE printer_id = ?",
+                (self.printer_id,),
+            ).fetchall()
+            slot_spools = {row["slot_no"]: row["spool_id"] for row in rows}
+            gcode_text = self.adapter.fetch_gcode(snap.filename)
+            self.engine.retry_plan(gcode_text, slot_spools, snap.loaded_slot)
+
         if snap.state in ("printing", "paused") and self.engine.active is None:
             rows = self.conn.execute(
                 "SELECT slot_no, spool_id FROM slots WHERE printer_id = ?",
@@ -95,6 +111,7 @@ class Watcher:
                 snap.loaded_slot,
             )
             self._last_published_progress = snap.progress
+            self._gcode_retries = 0
 
         if self.engine.active is not None and snap.state in ("printing", "paused"):
             self.engine.update_progress(snap.progress)
@@ -120,6 +137,7 @@ class Watcher:
             state = "cancelled" if snap.state == "standby" else snap.state
             self.engine.finish(state, snap.progress)
             self._last_published_progress = None
+            self._gcode_retries = 0
 
         self.last_state = snap.state
         self.last_snapshot = snap
