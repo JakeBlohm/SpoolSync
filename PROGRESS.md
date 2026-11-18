@@ -627,3 +627,19 @@ Files changed: README.md
 
 ---
 **[2026-11-18 12:35:23] Run ended:** Stopped: all milestones done. 2 milestones this run, 35/35 total. Claude calls used: 0.
+
+- [2026-11-18 15:17:03] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 15:21:46] Milestone 36 done (Qwen): Verify review fixes: tag-link + Orca token exemption compile and pass
+Verified reviewer tag-link and Orca token exemption changes compile and pass; hardened URL connection error handling and added a remaining_g encoding assertion.
+Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android/app/src/main/java/com/spoolsync/app/ui/ScanScreen.kt, android/app/src/test/java/com/spoolsync/app/ApiClientTest.kt
+![history.html_1280px.png](.agent/screens/m36/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m36/history.html_390px.png)
+![home_1280px.png](.agent/screens/m36/home_1280px.png)
+![home_390px.png](.agent/screens/m36/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m36/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m36/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m36/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m36/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m36/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m36/spools.html_390px.png)

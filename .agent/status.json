@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 34, "summary": "Added README Android app and Testing the Orca proxy sections.", "problem": "", "tried": ["Edited README.md only"]}
+{"status": "done", "milestone": 36, "summary": "Verified reviewer tag-link and Orca token exemption changes compile and pass; hardened URL connection error handling and added a remaining_g encoding assertion.", "problem": "", "tried": ["Reviewed ApiClient.kt, ScanScreen.kt, and ApiClientTest.kt for compile/test errors", "Kept tagPayload link=false and linkTag only after verified write"]}

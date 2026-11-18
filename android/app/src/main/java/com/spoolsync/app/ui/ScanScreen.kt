@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.spoolsync.app.ApiClient
 import com.spoolsync.app.MifareClassicIo
+import com.spoolsync.app.TagPayload
 import com.spoolsync.app.Prefs
 import com.spoolsync.app.TagWriter
 import com.spoolsync.app.UrlConnectionHttp
@@ -70,7 +71,7 @@ fun ScanScreen(
                     } else {
                         try {
                             // Fetch without linking: the UID is saved on the spool only after a verified write.
-                            val payload = client.tagPayload(writeId, uid)
+                            val payload: TagPayload = client.tagPayload(writeId, uid)
                             mc.connect()
                             val result = TagWriter(MifareClassicIo(mc))
                                 .write(payload, hexToBytes(uid))

@@ -79,6 +79,7 @@ class ApiClientTest {
         val body = fakeHttp.calls[0].third
         assertNotNull(body)
         assertTrue(body!!.contains("\"preset_id\":3"))
+        assertTrue(body.contains("\"remaining_g\":620.0"))
         assertTrue(body.contains("\"colour_hex\":\"#1a1a1a\""))
         assertEquals(100, spool.id)
     }

@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -131,7 +132,11 @@ fun parseConnectLink(link: String): Pair<String, String>? {
 
 class UrlConnectionHttp : Http {
     override fun request(method: String, url: String, headers: Map<String, String>, body: String?): HttpResponse {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val connection = try {
+            URL(url).openConnection() as HttpURLConnection
+        } catch (e: Exception) {
+            throw IOException("Cannot open connection to $url", e)
+        }
         try {
             connection.requestMethod = method
             connection.connectTimeout = 5000
