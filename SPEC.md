@@ -782,7 +782,7 @@ def make_router(base_url: str, transport: httpx.AsyncBaseTransport | None = None
   `/machine/{path:path}`, `/access/{path:path}`, `/api/version`, `/api/files/local`. Each calls one
   `async def _forward(request, base_url, client) -> StreamingResponse`.
 - `_forward`: build the upstream URL `base_url + request.url.path` (+ `"?" + request.url.query` if any);
-  copy request headers except HOP_HEADERS (keep `content-length` and `content-type`); send
+  copy request headers except HOP_HEADERS and `accept-encoding` (we relay raw bytes; keep `content-length` and `content-type`); send
   `client.build_request(method, url, headers=..., content=request.stream())` with
   `await client.send(req, stream=True)`; return `StreamingResponse(upstream.aiter_raw(),
   status_code=upstream.status_code, headers=<upstream headers minus HOP_HEADERS and content-encoding>,

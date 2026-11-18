@@ -30,7 +30,8 @@
       "Add preset",
       "Export JSON",
       "Sunlu PLA+",
-      "1.27"
+      "1.27",
+      "Unverified"
     ],
     "/history.html": [
       "benchy_petg.gcode",
@@ -42,7 +43,8 @@
       "Printer",
       "go2rtc URL",
       "Default low threshold (g)",
-      "Status"
+      "Status",
+      "Host: not set"
     ]
   }
 }

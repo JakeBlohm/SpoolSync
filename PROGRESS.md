@@ -423,3 +423,11 @@ Files changed: spoolsync/orca_proxy.py, tests/test_orca_proxy.py
 ![settings.html_390px.png](.agent/screens/m24/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m24/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m24/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m24)
+- **Going well:** m22-m24 each passed on Qwen's first try (3-9 min, no escalations); auto-split handled m22/m24 cleanly. check.sh verified honest: a syntax error in spoolsync/app.py failed both pytest and the browser check; restored and passing (167 tests).
+- **Screenshots:** m23's mobile fixes are visible (Settings inputs fit, Status shows "Host: not set", Spools table fits 390px). Remaining flaw: the top nav clips "Settings" at 390px - folded into m27.
+- **Code review of m24 (orca_proxy.py):** it forwards the client's Accept-Encoding but strips Content-Encoding while relaying raw bytes, so a gzipped printer reply would reach Orca corrupted. The client shutdown hook uses `router.on_shutdown`, which is ignored when the app has a lifespan. Both fixes are added to m25 (and SPEC 14.2 now says to drop `accept-encoding`).
+- **Changes:** screenshot_plan expect gains "Host: not set" (Settings) and "Unverified" (Presets). LESSONS.md: added "every new public function needs a test in the same milestone" (test-gap rounds ran on m15/m20/m22).
+- **System upgrade:** review-fix and test-gap rounds now understand Kotlin. Before, `confirm_review` ignored `.kt` paths (so every Android reviewer finding would be dropped as "not confirmed"), and the test-gap scan never matched `fun` or looked in android/**/src/test. It now flags new pure-Kotlin functions (files without android/androidx imports) that no JUnit test mentions. Tested on a scratch repo. No tuning changes.
+- **Risks:** Android m28-m33. The SDK, Gradle 8.7 and AGP 8.5.2 are already cached in ~/.gradle, so the first build should fit in CHECK_TIMEOUT_SEC=600.
