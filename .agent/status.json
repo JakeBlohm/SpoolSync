@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 27, "summary": "Added the required settings QR expect texts and made the top nav wrap at 390px.", "problem": "", "tried": ["Updated .agent/screenshot_plan.json expect for /settings.html", "Adjusted style.css nav media query to wrap"]}
+{"status": "done", "milestone": 28, "summary": "Created Android Gradle skeleton, manifest, MainActivity, Hex.kt, and HexTest.kt per SPEC 14.4; fixed Kotlin byte literals in HexTest.", "problem": "", "tried": ["cast hex byte literals with toByte()"]}

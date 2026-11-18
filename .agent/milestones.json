@@ -194,7 +194,7 @@
       "title": "Android skeleton: Gradle files, manifest, MainActivity, Hex.kt + HexTest",
       "details": "SPEC 14.4. The Gradle wrapper (android/gradlew, android/gradle/wrapper/*) and SDK already exist - do NOT create or edit them. Create, copying SPEC 14.4 VERBATIM: android/settings.gradle.kts, android/build.gradle.kts, android/gradle.properties, android/app/build.gradle.kts, android/app/src/main/AndroidManifest.xml (both intent filters). android/app/src/main/java/com/spoolsync/app/MainActivity.kt: ComponentActivity, setContent { MaterialTheme { Text(\"SpoolSync\") } } (screens come later). Hex.kt with hexToBytes and ByteArray.toHex per SPEC 14.4. android/app/src/test/java/com/spoolsync/app/HexTest.kt: round trip, '60 ea 12 21' -> 4 bytes, toHex uppercase, odd length throws IllegalArgumentException.",
       "acceptance": "./check.sh passes, which now runs `./gradlew assembleDebug testDebugUnitTest` (android/app/build.gradle.kts exists) and requires android/app/build/outputs/apk/debug/app-debug.apk.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 29,

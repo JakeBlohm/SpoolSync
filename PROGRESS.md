@@ -483,3 +483,19 @@ Files changed: site/css/style.css, site/js/settings.js, site/settings.html
 - **Changes:** added 'Connect the app' and 'Scan with the phone camera' to expect['/settings.html'] in .agent/screenshot_plan.json (m27's acceptance had wrongly asked Qwen to do it; browser check passes).
 - **System upgrade:** the 'done' judges now ignore acceptance items about manager-owned protected files (prompt note + an INCOMPLETE that only cites a protected file is dropped). m27 lost a round when the judge rejected a correct 'done' because Qwen hadn't edited screenshot_plan.json, which it isn't allowed to touch. Tested the filter on 6 sample reasons. No tuning changes.
 - **Risks:** Android m28-m33 next. Wrapper jar, SDK and the Gradle 8.7 dist are in place; the first gradle build must fit in CHECK_TIMEOUT_SEC=600.
+
+- [2026-11-18 11:26:06] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 11:30:19] Milestone 28 done (Qwen): Android skeleton: Gradle files, manifest, MainActivity, Hex.kt + HexTest
+Created Android Gradle skeleton, manifest, MainActivity, Hex.kt, and HexTest.kt per SPEC 14.4; fixed Kotlin byte literals in HexTest.
+Files changed: android/app/build.gradle.kts, android/app/src/main/AndroidManifest.xml, android/app/src/main/java/com/spoolsync/app/Hex.kt, android/app/src/main/java/com/spoolsync/app/MainActivity.kt, android/app/src/test/java/com/spoolsync/app/HexTest.kt, android/build.gradle.kts, android/gradle.properties, android/settings.gradle.kts
+![history.html_1280px.png](.agent/screens/m28/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m28/history.html_390px.png)
+![home_1280px.png](.agent/screens/m28/home_1280px.png)
+![home_390px.png](.agent/screens/m28/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m28/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m28/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m28/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m28/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m28/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m28/spools.html_390px.png)
