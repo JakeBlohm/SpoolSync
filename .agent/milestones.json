@@ -264,7 +264,7 @@
       "title": "Watcher: retry G-code fetch when it failed at print start",
       "details": "Today if adapter.fetch_gcode returns None on the tick that starts a print, the print gets usage_known=0 and is never deducted. Change: UsageEngine gets `retry_plan(gcode_text, slot_spools, loaded_slot) -> bool` that, if active and usage_known==0 and gcode_text parses, builds the plan exactly like start() (segments start at active start_progress), sets prints.usage_known=1 and returns True. Watcher: while engine.active and its plan is empty and fewer than 5 retries were made for this print, call adapter.fetch_gcode again each tick and pass it to retry_plan. Tests in tests/test_usage.py and tests/test_watcher.py with a FakeAdapter whose gcode dict is empty on the first tick and filled on the second: print completes -> spool deducted with source 'gcode'. Five failed retries -> still usage_known 0, no further fetches.",
       "acceptance": "./check.sh passes; new tests in tests/test_usage.py and tests/test_watcher.py.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 39,
