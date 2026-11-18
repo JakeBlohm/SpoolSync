@@ -222,7 +222,7 @@
       "title": "Android UI part 1: Prefs, navigation, Settings + connect link, Inventory, Presets screens",
       "details": "SPEC 14.4 Screens. Files: Prefs.kt (SharedPreferences 'spoolsync': url, token), ui/AppNav.kt (Scaffold + Material3 NavigationBar with Inventory, Presets, Scan, Settings; NavHost routes 'inventory', 'presets', 'scan', 'settings', 'spool/{id}', 'new'), ui/SettingsScreen.kt (OutlinedTextFields URL + token, field 'Paste connect link' with an Apply button using parseConnectLink, Save button -> Prefs), ui/InventoryScreen.kt (LazyColumn from ApiClient.spools() in LaunchedEffect + withContext(Dispatchers.IO); row = colour dot (Box with background Color(android.graphics.Color.parseColor(colour_hex)) + CircleShape), label, \"${remaining_g.roundToInt()} g \u00b7 ${percent}%\", LinearProgressIndicator(progress = { percent / 100f }); tap -> 'spool/{id}'; error -> red Text; empty URL -> Text 'Set the server URL in Settings'), ui/PresetsScreen.kt (from ApiClient.presets(); name, brand/material, code; AssistChip 'Unverified' when !cfs_verified). Placeholder composables for 'scan', 'spool/{id}', 'new' (Text) so navigation compiles. MainActivity: setContent { AppNav(...) }; handle intent.data (spoolsync://connect) in onCreate and onNewIntent -> parseConnectLink -> Prefs.save, Toast 'Connected to <url>'. Keep all logic that can be pure in the already-tested classes.",
       "acceptance": "./check.sh passes (assembleDebug compiles every screen; existing unit tests still pass).",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 32,
