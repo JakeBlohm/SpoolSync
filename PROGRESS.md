@@ -408,3 +408,18 @@ Files changed: site/css/style.css, site/js/settings.js
 ![settings.html_390px.png](.agent/screens/m23/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m23/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m23/spools.html_390px.png)
+
+## [2026-11-18 10:50:33] Milestone 24 done (Qwen): Orca Device-tab proxy: spoolsync/orca_proxy.py + fake-Moonraker tests (incl. 50 MB upload)
+Added 50 MB upload tests and fixed orca_proxy shutdown registration by appending to APIRouter.on_shutdown.
+Steps: Create spoolsync/orca_proxy.py | Create tests/test_orca_proxy.py with fixture and basic tests | Add 50 MB upload tests to tests/test_orca_proxy.py
+Files changed: spoolsync/orca_proxy.py, tests/test_orca_proxy.py
+![history.html_1280px.png](.agent/screens/m24/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m24/history.html_390px.png)
+![home_1280px.png](.agent/screens/m24/home_1280px.png)
+![home_390px.png](.agent/screens/m24/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m24/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m24/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m24/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m24/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m24/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m24/spools.html_390px.png)

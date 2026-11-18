@@ -1,12 +1,1 @@
-{
-  "status": "done",
-  "milestone": 23,
-  "summary": "Added the required border-box rule as the first CSS rule and fixed the Settings Status card to show 'Host: not set' when /api/printer has no host. site/spools.html already contained the table inside .table-wrap and an empty swatch <th>; site/js/spools.js does not create the table, so no changes were needed there.",
-  "problem": "",
-  "tried": [
-    "Inserted *, *::before, *::after { box-sizing: border-box; } at the top of site/css/style.css",
-    "Confirmed .table-wrap { overflow-x: auto; } already exists",
-    "Confirmed site/spools.html already wraps the spools table in .table-wrap and has an empty first <th>",
-    "Changed settings.js hostPort fallback from String(port) to 'not set'"
-  ]
-}
+{"status": "done", "milestone": 24, "summary": "Added 50 MB upload tests and fixed orca_proxy shutdown registration by appending to APIRouter.on_shutdown.", "problem": "", "tried": ["Replaced invalid @router.on_shutdown decorator with router.on_shutdown.append(close_client)"]}
