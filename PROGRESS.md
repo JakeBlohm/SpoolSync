@@ -341,3 +341,17 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, spoolsync/inv
 ![settings.html_390px.png](.agent/screens/m19/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m19/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m19/spools.html_390px.png)
+
+## [2026-11-18 10:20:13] Milestone 20 done (Qwen): Fix (!!): presets cfs_verified flag - DB migration 2, seed, inventory, PATCH /api/presets/{id}
+Fixed MIGRATIONS list so migration 2 is separate and backfills cfs_verified. Follow-up: Added direct function-level tests for update_preset_codes and patch_preset_codes in tests/test_api.py
+Files changed: spoolsync/api.py, spoolsync/db.py, spoolsync/inventory.py, spoolsync/presets_seed.py, tests/test_api.py, tests/test_presets.py
+![history.html_1280px.png](.agent/screens/m20/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m20/history.html_390px.png)
+![home_1280px.png](.agent/screens/m20/home_1280px.png)
+![home_390px.png](.agent/screens/m20/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m20/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m20/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m20/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m20/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m20/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m20/spools.html_390px.png)

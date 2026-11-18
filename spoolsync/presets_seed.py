@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import sqlite3
 
+VERIFIED_CFS_CODES = ("101001", "106002")
+
 PRESETS = [
     {
         "brand": "Sunlu",
@@ -235,6 +237,14 @@ def seed_presets(conn: sqlite3.Connection) -> None:
     if count:
         return
 
+    rows = [
+        {
+            **preset,
+            "cfs_verified": 1 if preset["cfs_material_code"] in VERIFIED_CFS_CODES else 0,
+        }
+        for preset in PRESETS
+    ]
+
     conn.executemany(
         """
         INSERT INTO presets (
@@ -249,7 +259,8 @@ def seed_presets(conn: sqlite3.Connection) -> None:
             nozzle_temp,
             bed_temp,
             cfs_material_code,
-            cfs_vendor_code
+            cfs_vendor_code,
+            cfs_verified
         ) VALUES (
             :brand,
             :material,
@@ -262,9 +273,10 @@ def seed_presets(conn: sqlite3.Connection) -> None:
             :nozzle_temp,
             :bed_temp,
             :cfs_material_code,
-            :cfs_vendor_code
+            :cfs_vendor_code,
+            :cfs_verified
         )
         """,
-        PRESETS,
+        rows,
     )
     conn.commit()

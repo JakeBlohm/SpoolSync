@@ -58,6 +58,12 @@ class TagBody(BaseModel):
     uid: Optional[str] = None
 
 
+class PresetCodesPatch(BaseModel):
+    cfs_material_code: Optional[str] = None
+    cfs_vendor_code: Optional[str] = None
+    cfs_verified: Optional[bool] = None
+
+
 class CheckBody(BaseModel):
     grams: list[float]
 
@@ -219,6 +225,18 @@ def create_preset(data: dict, conn=Depends(get_conn)) -> dict:
         return inventory.create_preset(conn, data)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@router.patch("/presets/{preset_id}")
+def patch_preset_codes(preset_id: int, body: PresetCodesPatch, conn=Depends(get_conn)) -> dict:
+    fields = body.model_dump(exclude_none=True)
+    try:
+        return inventory.update_preset_codes(conn, preset_id, fields)
+    except ValueError as e:
+        message = str(e)
+        if message == "unknown preset":
+            raise HTTPException(404, "preset not found")
+        raise HTTPException(400, message)
 
 
 @router.get("/presets/export")

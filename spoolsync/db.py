@@ -28,6 +28,11 @@ MIGRATIONS = [
     INSERT INTO slots (printer_id, slot_no) VALUES (1, 0);
     INSERT INTO sqlite_sequence (name, seq) VALUES ('spools', 99);
     """
+    ,
+    """
+    ALTER TABLE presets ADD COLUMN cfs_verified INTEGER NOT NULL DEFAULT 0;
+    UPDATE presets SET cfs_verified = 1 WHERE cfs_material_code IN ('101001', '106002');
+    """
 ]
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime
 
@@ -59,6 +60,7 @@ _PRESET_COLUMNS = (
     "bed_temp",
     "cfs_material_code",
     "cfs_vendor_code",
+    "cfs_verified",
 )
 
 
@@ -108,24 +110,27 @@ def _spool_dict(row) -> dict:
     }
 
 
-def _preset_dict(row, cursor: sqlite3.Cursor) -> dict | None:
+def _normalize_preset(row, cursor: sqlite3.Cursor | None = None) -> dict | None:
     if row is None:
         return None
     if hasattr(row, "keys"):
-        return dict(row)
-    columns = [description[0] for description in cursor.description]
-    return dict(zip(columns, row))
+        data = dict(row)
+    else:
+        columns = [description[0] for description in cursor.description]
+        data = dict(zip(columns, row))
+    if "cfs_verified" in data:
+        data["cfs_verified"] = bool(data["cfs_verified"])
+    return data
+
+
+def _preset_dict(row, cursor: sqlite3.Cursor) -> dict | None:
+    return _normalize_preset(row, cursor)
 
 
 def list_presets(conn: sqlite3.Connection) -> list[dict]:
     cursor = conn.execute("SELECT * FROM presets ORDER BY id")
     rows = cursor.fetchall()
-    if not rows:
-        return []
-    if hasattr(rows[0], "keys"):
-        return [dict(row) for row in rows]
-    columns = [description[0] for description in cursor.description]
-    return [dict(zip(columns, row)) for row in rows]
+    return [_normalize_preset(row, cursor) for row in rows]
 
 
 def get_preset(conn: sqlite3.Connection, preset_id: int) -> dict | None:
@@ -144,6 +149,8 @@ def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
     values.setdefault("diameter_mm", 1.75)
     values.setdefault("cfs_material_code", "")
     values.setdefault("cfs_vendor_code", "")
+    values.setdefault("cfs_verified", 0)
+    values["cfs_verified"] = int(bool(values["cfs_verified"]))
 
     columns = ", ".join(values)
     placeholders = ", ".join("?" for _ in values)
@@ -155,6 +162,49 @@ def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
         )
 
     return get_preset(conn, cursor.lastrowid)
+
+
+def update_preset_codes(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dict:
+    preset = get_preset(conn, preset_id)
+    if preset is None:
+        raise ValueError("unknown preset")
+
+    invalid = set(fields) - {"cfs_material_code", "cfs_vendor_code", "cfs_verified"}
+    if invalid:
+        raise ValueError(f"invalid field: {sorted(invalid)[0]}")
+
+    updates: dict = {}
+
+    if "cfs_material_code" in fields:
+        value = fields["cfs_material_code"]
+        if not isinstance(value, str) or re.fullmatch(r"[0-9A-Z]{6}", value) is None:
+            raise ValueError("cfs_material_code")
+        updates["cfs_material_code"] = value
+
+    if "cfs_vendor_code" in fields:
+        value = fields["cfs_vendor_code"]
+        if not isinstance(value, str) or re.fullmatch(r"[0-9A-Z]{4}", value) is None:
+            raise ValueError("cfs_vendor_code")
+        updates["cfs_vendor_code"] = value
+
+    if "cfs_verified" in fields:
+        value = fields["cfs_verified"]
+        if isinstance(value, bool):
+            updates["cfs_verified"] = int(value)
+        elif value in (0, 1):
+            updates["cfs_verified"] = int(value)
+        else:
+            raise ValueError("cfs_verified")
+
+    if updates:
+        set_parts = ", ".join(f"{key} = ?" for key in updates)
+        with conn:
+            conn.execute(
+                f"UPDATE presets SET {set_parts} WHERE id = ?",
+                (*updates.values(), preset_id),
+            )
+
+    return get_preset(conn, preset_id)
 
 
 def create_spool(

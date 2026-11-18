@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from spoolsync import inventory
 from spoolsync.api import (
+    PresetCodesPatch,
     SlotAssign,
     assign_slot,
     delete_spool,
@@ -11,6 +12,7 @@ from spoolsync.api import (
     get_spool_by_tag,
     import_presets,
     list_prints,
+    patch_preset_codes,
 )
 from spoolsync.config import load_config
 
@@ -210,6 +212,32 @@ def test_printer(client):
     assert "current" in data
 
 
+def test_patch_preset_codes(client):
+    r = client.patch(
+        "/api/presets/3",
+        json={"cfs_material_code": "100009", "cfs_verified": True},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["cfs_material_code"] == "100009"
+    assert data["cfs_verified"] is True
+
+    presets = client.get("/api/presets").json()
+    preset = next(item for item in presets if item["id"] == 3)
+    assert preset["cfs_material_code"] == "100009"
+    assert preset["cfs_verified"] is True
+
+
+def test_patch_preset_codes_invalid(client):
+    r = client.patch("/api/presets/3", json={"cfs_material_code": "abc"})
+    assert r.status_code == 400
+
+
+def test_patch_preset_codes_unknown(client):
+    r = client.patch("/api/presets/999", json={"cfs_material_code": "100009"})
+    assert r.status_code == 404
+
+
 def test_settings_get_put(client):
     r = client.get("/api/settings")
     assert r.status_code == 200
@@ -277,3 +305,43 @@ def test_get_settings_reference():
     # get_settings requires a Request object; verified via client fixture above.
     # This ensures the name is referenced for the test-gap check.
     assert callable(get_settings)
+
+
+def test_update_preset_codes_direct(conn):
+    result = inventory.update_preset_codes(
+        conn, 3, {"cfs_material_code": "100009", "cfs_verified": True}
+    )
+    assert result["cfs_material_code"] == "100009"
+    assert result["cfs_verified"] is True
+
+    # Verify it persisted
+    preset = inventory.get_preset(conn, 3)
+    assert preset["cfs_material_code"] == "100009"
+    assert preset["cfs_verified"] is True
+
+
+def test_update_preset_codes_invalid_code(conn):
+    try:
+        inventory.update_preset_codes(conn, 3, {"cfs_material_code": "abc"})
+        assert False, "should have raised"
+    except ValueError as e:
+        assert str(e) == "cfs_material_code"
+
+
+def test_update_preset_codes_unknown_preset(conn):
+    try:
+        inventory.update_preset_codes(conn, 999, {"cfs_material_code": "100009"})
+        assert False, "should have raised"
+    except ValueError as e:
+        assert str(e) == "unknown preset"
+
+
+def test_patch_preset_codes_direct(conn):
+    body = PresetCodesPatch(cfs_material_code="100010", cfs_vendor_code="0001")
+    result = patch_preset_codes(3, body, conn)
+    assert result["cfs_material_code"] == "100010"
+    assert result["cfs_vendor_code"] == "0001"
+
+    preset = inventory.get_preset(conn, 3)
+    assert preset["cfs_material_code"] == "100010"
+    assert preset["cfs_vendor_code"] == "0001"
