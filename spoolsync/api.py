@@ -57,6 +57,7 @@ class WeighBody(BaseModel):
 
 class TagBody(BaseModel):
     uid: Optional[str] = None
+    link: bool = True  # False = don't save uid on the spool yet (app links after a verified write)
 
 
 class PresetCodesPatch(BaseModel):
@@ -460,21 +461,24 @@ def _list_prints(conn, limit: int = 50) -> list[dict]:
     return result
 
 
-def _tag_payload(conn, spool_id: int, uid: str | None = None) -> dict:
+def _parse_uid(uid: str) -> bytes:
+    try:
+        uid_bytes = bytes.fromhex(uid)
+    except ValueError:
+        raise HTTPException(400, "invalid uid")
+    if len(uid_bytes) not in (4, 7, 10):
+        raise HTTPException(400, "invalid uid")
+    return uid_bytes
+
+
+def _tag_payload(conn, spool_id: int, uid: str | None = None, link: bool = True) -> dict:
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise HTTPException(404, "spool not found")
 
-    uid_bytes = None
-    if uid:
-        try:
-            uid_bytes = bytes.fromhex(uid)
-        except ValueError:
-            raise HTTPException(400, "invalid uid")
-        if len(uid_bytes) not in (4, 7, 10):
-            raise HTTPException(400, "invalid uid")
+    uid_bytes = _parse_uid(uid) if uid else None
 
-    if uid_bytes is not None:
+    if uid_bytes is not None and link:
         inventory.update_spool(conn, spool_id, {"tag_uid": uid})
         spool = inventory.get_spool(conn, spool_id)
 
@@ -547,7 +551,19 @@ def spool_usage(spool_id: int, conn=Depends(get_conn)) -> list[dict]:
 
 @router.post("/spools/{spool_id}/tag-payload")
 def tag_payload(spool_id: int, body: TagBody, conn=Depends(get_conn)) -> dict:
-    return _tag_payload(conn, spool_id, body.uid)
+    return _tag_payload(conn, spool_id, body.uid, body.link)
+
+
+@router.post("/spools/{spool_id}/tag-link")
+def tag_link(spool_id: int, body: TagBody, conn=Depends(get_conn)) -> dict:
+    """Save the tag UID on the spool - the app calls this only after a verified write."""
+    if inventory.get_spool(conn, spool_id) is None:
+        raise HTTPException(404, "spool not found")
+    if not body.uid:
+        raise HTTPException(400, "uid required")
+    _parse_uid(body.uid)
+    inventory.update_spool(conn, spool_id, {"tag_uid": body.uid})
+    return inventory.get_spool(conn, spool_id)
 
 
 @router.get("/prints")

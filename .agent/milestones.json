@@ -244,6 +244,41 @@
       "details": "README.md only. Section 'Android app': build with `tools/setup_android_sdk.sh` once, then `. tools/android_env.sh && cd android && ./gradlew assembleDebug`; APK at android/app/build/outputs/apk/debug/app-debug.apk; install on a Pixel: enable Developer options + USB debugging, `adb install -r app-debug.apk` (or copy the APK to the phone and open it, allowing 'Install unknown apps'); first run: open SpoolSync Settings page on a PC, scan the 'Connect the app' QR with the Pixel camera -> opens the app and saves URL + token; NFC must be on; write a tag: Inventory -> spool -> Write tag -> hold a blank MIFARE Classic 1K tag. Warn: writing block 7 changes the sector key (to the derived key) - the app can rewrite it later, other tools need that key. Section 'Testing the Orca proxy' (expand the section from milestone 25 if needed): steps to enable, Orca host settings, what to check (Device tab shows SpoolSync dashboard, Upload & Print sends the file to the K2).",
       "acceptance": "./check.sh passes; README.md contains '## Android app' and 'adb install'.",
       "status": "done"
+    },
+    {
+      "id": 36,
+      "title": "Verify review fixes: tag-link + Orca token exemption compile and pass",
+      "details": "A reviewer edited these files by hand without a Kotlin compiler: android/app/src/main/java/com/spoolsync/app/ApiClient.kt (TagPayloadRequest gained `link: Boolean` with NO default; new `TagLinkRequest` and `linkTag(spoolId, uid): Spool`), android/app/src/main/java/com/spoolsync/app/ui/ScanScreen.kt (MifareClassic.get null check BEFORE tagPayload; `client.linkTag(writeId, uid)` only after WriteResult.Ok), android/app/src/test/java/com/spoolsync/app/ApiClientTest.kt (body now `{\"uid\":\"60EA1221\",\"link\":false}`; new link_tag test). Server side (spoolsync/api.py, spoolsync/app.py) already passes pytest. Run ./check.sh; fix ONLY compile/test errors. Do not change behaviour: tagPayload must send link=false, and the UID is linked only after a verified write. See SPEC 15.",
+      "acceptance": "./check.sh passes (pytest + gradle assembleDebug testDebugUnitTest).",
+      "status": "pending"
+    },
+    {
+      "id": 37,
+      "title": "Tag inspector: read + decrypt a genuine Creality tag (settles PAYLOAD_KEY / U_KEY guesses)",
+      "details": "Per SPEC 15.2. Server: `GET /api/tags/key/{uid}` -> {\"uid\", \"key_a_hex\"} (tagcodec.derive_key_a; 400 on bad uid). `POST /api/tags/inspect` body {\"uid\", \"blocks\": {\"4\",\"5\",\"6\": hex}} -> for each candidate key in tagcodec (add `PAYLOAD_KEY_CANDIDATES = {\"D_KEY\": D_KEY, \"U_KEY\": U_KEY}` in tagcodec.py only) decrypt the 48 bytes; return {\"results\": [{\"key\": name, \"plain\": str or null, \"valid\": all chars uppercase alnum, \"fields\": split_fields(plain) if valid}], \"payload_key_in_use\": name of the key equal to PAYLOAD_KEY}. Tests with a payload encrypted by each key. Android: pure-Kotlin `TagReader(io: MifareIo)` that auths sector 1 with a given key and reads blocks 4-6 (unit tests with FakeMifare: success, auth failure, read error). ScanScreen read mode: when spoolByUid returns null, show button 'Inspect tag'; it gets the key from /api/tags/key, reads with TagReader, posts to /api/tags/inspect and shows each key's result (valid/invalid + vendor, material, colour, serial). ApiClient gets `tagKey(uid)` and `inspectTag(uid, blocks)` with tests.",
+      "acceptance": "./check.sh passes; tests/test_api.py covers both endpoints; TagReaderTest.kt exists.",
+      "status": "pending"
+    },
+    {
+      "id": 38,
+      "title": "Watcher: retry G-code fetch when it failed at print start",
+      "details": "Today if adapter.fetch_gcode returns None on the tick that starts a print, the print gets usage_known=0 and is never deducted. Change: UsageEngine gets `retry_plan(gcode_text, slot_spools, loaded_slot) -> bool` that, if active and usage_known==0 and gcode_text parses, builds the plan exactly like start() (segments start at active start_progress), sets prints.usage_known=1 and returns True. Watcher: while engine.active and its plan is empty and fewer than 5 retries were made for this print, call adapter.fetch_gcode again each tick and pass it to retry_plan. Tests in tests/test_usage.py and tests/test_watcher.py with a FakeAdapter whose gcode dict is empty on the first tick and filled on the second: print completes -> spool deducted with source 'gcode'. Five failed retries -> still usage_known 0, no further fetches.",
+      "acceptance": "./check.sh passes; new tests in tests/test_usage.py and tests/test_watcher.py.",
+      "status": "pending"
+    },
+    {
+      "id": 39,
+      "title": "WebSocket /ws respects api.token",
+      "details": "When cfg api.token is set, /ws must require `?token=<token>` (close with code 1008 otherwise, before accept is fine). site/js/dashboard.js appends `?token=` + encodeURIComponent(localStorage spoolsync_token) when present. Tests: token set + no token -> connection refused; correct token -> receives {\"type\": \"hello\"}; no token configured -> works without query.",
+      "acceptance": "./check.sh passes; tests in tests/test_app.py.",
+      "status": "pending"
+    },
+    {
+      "id": 40,
+      "title": "Presets page at 390px: Unverified badge and 'Edit code' visible",
+      "details": "At 390px the presets table is cut off on the right, hiding the CFS code column, the Unverified badge and the Edit code button. Wrap the table in a `.table-scroll` div (overflow-x:auto) like the Spools page, and put the CFS code / badge / Edit code cell FIRST after Name on narrow screens is NOT required - scrolling is enough. Also make the 'Export JSON' button use the same button style as 'Add preset'.",
+      "acceptance": "./check.sh passes; browser check screenshots at 390px show a horizontal scroll container on presets.html.",
+      "status": "pending"
     }
   ]
 }

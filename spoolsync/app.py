@@ -134,13 +134,21 @@ def create_app(config_path=None) -> FastAPI:
     app.state.bus = bus
     app.state.hub = hub
 
+    # Orca's OctoPrint-compatible calls can't send our Bearer token, so when the proxy is on
+    # its /api/* paths pass through to the printer unauthenticated (like /server/* already do).
+    open_paths = {"/api/health"}
+    if cfg["orca_proxy"]["enabled"]:
+        from .orca_proxy import PROXY_EXACT
+
+        open_paths.update(p for p in PROXY_EXACT if p.startswith("/api/"))
+
     @app.middleware("http")
     async def token_middleware(request: Request, call_next):
         token = cfg["api"]["token"]
         if (
             token
             and request.url.path.startswith("/api/")
-            and request.url.path != "/api/health"
+            and request.url.path not in open_paths
         ):
             if request.headers.get("Authorization") != f"Bearer {token}":
                 return JSONResponse(status_code=401, content={"detail": "bad token"})

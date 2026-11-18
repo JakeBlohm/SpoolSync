@@ -413,3 +413,29 @@ def test_get_spool_by_uid_direct(conn):
 
     # unknown uid returns None
     assert inventory.get_spool_by_uid(conn, "DEADBEEF") is None
+
+
+def test_tag_payload_link_false_does_not_save_uid(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(
+        f"/api/spools/{spool['id']}/tag-payload",
+        json={"uid": "60EA1221", "link": False},
+    )
+    assert r.status_code == 200
+    assert "7" in r.json()["blocks"]
+    assert client.get(f"/api/spools/{spool['id']}").json()["tag_uid"] is None
+
+
+def test_tag_link_saves_uid(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(f"/api/spools/{spool['id']}/tag-link", json={"uid": "60EA1221"})
+    assert r.status_code == 200
+    assert r.json()["tag_uid"] == "60EA1221"
+    assert client.get("/api/spools/by-uid/60EA1221").json()["id"] == spool["id"]
+
+
+def test_tag_link_rejects_bad_input(client):
+    spool = _create_spool(client, remaining_g=1000)
+    assert client.post(f"/api/spools/{spool['id']}/tag-link", json={}).status_code == 400
+    assert client.post(f"/api/spools/{spool['id']}/tag-link", json={"uid": "zz"}).status_code == 400
+    assert client.post("/api/spools/99999/tag-link", json={"uid": "60EA1221"}).status_code == 404

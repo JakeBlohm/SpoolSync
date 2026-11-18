@@ -25,6 +25,13 @@ typealias TagPayloadResponse = TagPayload
 
 @Serializable
 data class TagPayloadRequest(
+    @SerialName("uid") val uid: String,
+    // No default on purpose: kotlinx only encodes non-default values, and the server defaults to true.
+    @SerialName("link") val link: Boolean
+)
+
+@Serializable
+data class TagLinkRequest(
     @SerialName("uid") val uid: String
 )
 
@@ -76,7 +83,8 @@ class ApiClient(
     }
 
     fun tagPayload(spoolId: Int, uid: String): TagPayloadResponse {
-        val body = ApiJson.encodeToString(TagPayloadRequest(uid))
+        // link=false: the server must not save the UID until the write is verified (see linkTag).
+        val body = ApiJson.encodeToString(TagPayloadRequest(uid, link = false))
         val response = http.request(
             "POST",
             "$trimmedBase/api/spools/$spoolId/tag-payload",
@@ -85,6 +93,18 @@ class ApiClient(
         )
         if (response.code >= 400) throw ApiException(response.code, response.body)
         return ApiJson.decodeFromString<TagPayload>(response.body)
+    }
+
+    fun linkTag(spoolId: Int, uid: String): Spool {
+        val body = ApiJson.encodeToString(TagLinkRequest(uid))
+        val response = http.request(
+            "POST",
+            "$trimmedBase/api/spools/$spoolId/tag-link",
+            headers() + mapOf("Content-Type" to "application/json"),
+            body
+        )
+        if (response.code >= 400) throw ApiException(response.code, response.body)
+        return ApiJson.decodeFromString<Spool>(response.body)
     }
 }
 

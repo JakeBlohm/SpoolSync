@@ -82,10 +82,12 @@ def _make_app(server: ThreadingHTTPServer) -> FastAPI:
     return app
 
 
-def _write_config(tmp_path, enabled: bool, port: int):
+def _write_config(tmp_path, enabled: bool, port: int, token: str = ""):
     config_path = tmp_path / "config.yaml"
     config_path.write_text(
         f"""
+api:
+  token: "{token}"
 demo: false
 database:
   path: spoolsync.db
@@ -244,3 +246,25 @@ def test_accept_encoding_not_forwarded(fake_moonraker, tmp_path):
 
     assert response.status_code == 200
     assert fake_moonraker.last_accept_encoding is None
+
+
+def test_token_does_not_block_orca_api_paths(tmp_path, fake_moonraker):
+    port = fake_moonraker.server_address[1]
+    config_path = _write_config(tmp_path, True, port, token="secret")
+    with TestClient(create_app(str(config_path))) as client:
+        version = client.get("/api/version", headers={"X-Api-Key": "orca"})
+        upload = client.post("/api/files/local", content=b"G28\n")
+        spools = client.get("/api/spools")
+        authed = client.get("/api/spools", headers={"Authorization": "Bearer secret"})
+
+    assert version.status_code == 200
+    assert version.json()["text"] == "OctoPrint 1.1.0"
+    assert upload.status_code == 201
+    assert spools.status_code == 401
+    assert authed.status_code == 200
+
+
+def test_token_still_guards_api_version_when_proxy_off(tmp_path):
+    config_path = _write_config(tmp_path, False, 1, token="secret")
+    with TestClient(create_app(str(config_path))) as client:
+        assert client.get("/api/version").status_code == 401

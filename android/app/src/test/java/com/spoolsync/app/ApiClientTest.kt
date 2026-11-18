@@ -97,7 +97,7 @@ class ApiClientTest {
 
         assertEquals("POST", fakeHttp.calls[0].first)
         assertEquals("http://localhost:8000/api/spools/100/tag-payload", fakeHttp.calls[0].second)
-        assertEquals("""{"uid":"60EA1221"}""", fakeHttp.calls[0].third)
+        assertEquals("""{"uid":"60EA1221","link":false}""", fakeHttp.calls[0].third)
         assertEquals(100, payload.spoolId)
         assertEquals(trailer, payload.blocks["7"])
         assertEquals(trailer, payload.trailerHex)
@@ -141,5 +141,19 @@ class ApiClientTest {
     @Test
     fun parse_connect_link_non_spoolsync_returns_null() {
         assertNull(parseConnectLink("https://example.com/connect?url=http%3A%2F%2F192.168.1.5%3A8000&token=abc"))
+    }
+
+    @Test
+    fun link_tag_posts_uid_and_parses_spool() {
+        val fakeHttp = FakeHttp()
+        fakeHttp.response = HttpResponse(200, SPOOL_JSON)
+        val client = ApiClient("http://localhost:8000", "", fakeHttp)
+
+        val spool = client.linkTag(100, "60EA1221")
+
+        assertEquals("POST", fakeHttp.calls[0].first)
+        assertEquals("http://localhost:8000/api/spools/100/tag-link", fakeHttp.calls[0].second)
+        assertEquals("""{"uid":"60EA1221"}""", fakeHttp.calls[0].third)
+        assertEquals("60EA1221", spool.tagUid)
     }
 }

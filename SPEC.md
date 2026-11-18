@@ -960,3 +960,22 @@ Files (pure Kotlin = unit-tested; NFC/UI = thin):
   message); **Settings** (server URL + token text fields, a "Paste connect link" field using
   `parseConnectLink`, Save). Network calls run on `Dispatchers.IO`.
 - No in-app QR scanner library: the phone's camera app reads the QR and opens the `spoolsync://connect` link.
+
+## 15. v3 review fixes (third night - from a code review; beats older sections where they differ)
+
+Not testable on hardware yet (the user has no CFS). Do NOT change usage.filament_to_slot or the
+stock-schema loaded_slot: the slot-mapping guess stays until real probe data exists.
+
+### 15.1 Already applied by the reviewer (milestone 36 only verifies)
+- Token middleware (app.py): when `orca_proxy.enabled`, the `/api/*` paths in `orca_proxy.PROXY_EXACT`
+  (`/api/version`, `/api/files/local`) skip the Bearer check - Orca cannot send our token. Off -> unchanged.
+- `TagBody` gains `link: bool = True`. `POST /api/spools/{id}/tag-payload` with `link: false` returns the
+  same payload but does NOT save `tag_uid`. New `POST /api/spools/{id}/tag-link` `{"uid"}` saves it
+  (400 no/bad uid, 404 no spool) and returns the spool dict.
+- Android: `tagPayload(id, uid)` sends `{"uid", "link": false}`; ScanScreen checks `MifareClassic.get`
+  before any network call and calls `linkTag(id, uid)` only after `WriteResult.Ok`.
+
+### 15.2 Tag inspector (milestone 37)
+Purpose: the user taps a genuine Creality Hyper PLA tag with the phone (no CFS needed) and sees which
+payload key decrypts it to valid text - this settles the SPEC 11 `PAYLOAD_KEY` guess and the
+`derive_key_a` vector (if auth with the derived key fails, the U_KEY derivation is wrong).

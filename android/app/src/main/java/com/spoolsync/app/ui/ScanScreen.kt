@@ -62,19 +62,24 @@ fun ScanScreen(
                         statusFlow.value = "Unknown tag $uid"
                     }
                 } else {
-                    val payload = client.tagPayload(writeId, uid)
                     val mc = MifareClassic.get(currentTag)
 
                     if (mc == null) {
-                        statusFlow.value = "Not a MIFARE Classic tag"
+                        // null = not MIFARE Classic, or this phone's NFC chip can't do MIFARE Classic
+                        statusFlow.value = "Not a MIFARE Classic tag (or this phone can't write MIFARE Classic)"
                     } else {
                         try {
+                            // Fetch without linking: the UID is saved on the spool only after a verified write.
+                            val payload = client.tagPayload(writeId, uid)
                             mc.connect()
                             val result = TagWriter(MifareClassicIo(mc))
                                 .write(payload, hexToBytes(uid))
 
                             statusFlow.value = when (result) {
-                                WriteResult.Ok -> "Tag written"
+                                WriteResult.Ok -> {
+                                    client.linkTag(writeId, uid)
+                                    "Tag written"
+                                }
                                 is WriteResult.Failed -> "Failed at ${result.step}: ${result.message}"
                             }
                         } catch (e: CancellationException) {
