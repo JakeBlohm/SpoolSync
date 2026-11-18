@@ -271,7 +271,7 @@
       "title": "WebSocket /ws respects api.token",
       "details": "When cfg api.token is set, /ws must require `?token=<token>` (close with code 1008 otherwise, before accept is fine). site/js/dashboard.js appends `?token=` + encodeURIComponent(localStorage spoolsync_token) when present. Tests: token set + no token -> connection refused; correct token -> receives {\"type\": \"hello\"}; no token configured -> works without query.",
       "acceptance": "./check.sh passes; tests in tests/test_app.py.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 40,

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from spoolsync.app import create_app, get_conn
 from spoolsync.demo import seed_demo
@@ -77,3 +78,39 @@ def test_seed_demo_creates_spools(conn):
     seed_demo(conn, bus)
     rows = conn.execute("SELECT id FROM spools ORDER BY id").fetchall()
     assert [row[0] for row in rows] == [100, 101, 102, 103, 104]
+
+
+def _make_ws_app(tmp_path, token):
+    cfg = {
+        "demo": False,
+        "database": {"path": str(tmp_path / "ws.db")},
+        "printer": {"adapter": "fake", "poll_seconds": 3600},
+        "spools": {"archive_at_g": 50},
+        "api": {"token": token},
+    }
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(yaml.dump(cfg))
+    return create_app(str(cfg_path))
+
+
+def test_websocket_without_token_configured(tmp_path):
+    app = _make_ws_app(tmp_path, "")
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            assert ws.receive_json() == {"type": "hello"}
+
+
+def test_websocket_requires_token_when_configured(tmp_path):
+    app = _make_ws_app(tmp_path, "secret")
+    with TestClient(app) as client:
+        with pytest.raises(WebSocketDisconnect) as excinfo:
+            with client.websocket_connect("/ws"):
+                pass
+    assert excinfo.value.code == 1008
+
+
+def test_websocket_accepts_correct_token(tmp_path):
+    app = _make_ws_app(tmp_path, "secret")
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws?token=secret") as ws:
+            assert ws.receive_json() == {"type": "hello"}

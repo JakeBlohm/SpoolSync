@@ -156,6 +156,10 @@ def create_app(config_path=None) -> FastAPI:
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
+        token = cfg["api"]["token"]
+        if token and websocket.query_params.get("token") != token:
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
         queue: asyncio.Queue = asyncio.Queue()
         app.state.hub.queues.add(queue)

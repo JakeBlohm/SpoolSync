@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 38, "summary": "Added UsageEngine.retry_plan and watcher G-code retry logic with tests for successful retry and five failed retries.", "problem": "", "tried": []}
+{"status": "done", "milestone": 39, "summary": "Require ?token on /ws when api.token is set, update dashboard.js to send it, and add WebSocket auth tests.", "problem": "", "tried": []}

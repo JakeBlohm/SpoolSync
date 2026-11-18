@@ -671,3 +671,19 @@ Files changed: spoolsync/usage.py, spoolsync/watcher.py, tests/test_usage.py, te
 ![settings.html_390px.png](.agent/screens/m38/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m38/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m38/spools.html_390px.png)
+
+- [2026-11-18 15:37:25] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 15:40:48] Milestone 39 done (Qwen): WebSocket /ws respects api.token
+Require ?token on /ws when api.token is set, update dashboard.js to send it, and add WebSocket auth tests.
+Files changed: serve.sh, site/js/dashboard.js, spoolsync/app.py, tests/test_app.py
+![history.html_1280px.png](.agent/screens/m39/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m39/history.html_390px.png)
+![home_1280px.png](.agent/screens/m39/home_1280px.png)
+![home_390px.png](.agent/screens/m39/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m39/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m39/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m39/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m39/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m39/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m39/spools.html_390px.png)

@@ -207,7 +207,9 @@
   function connect() {
     try {
       const protocol = location.protocol === "https:" ? "wss://" : "ws://";
-      ws = new WebSocket(protocol + location.host + "/ws");
+      const token = localStorage.getItem("spoolsync_token");
+      const wsPath = token ? "/ws?token=" + encodeURIComponent(token) : "/ws";
+      ws = new WebSocket(protocol + location.host + wsPath);
       ws.onopen = () => stopPolling();
       ws.onmessage = (event) => {
         const data = typeof event.data === "string" ? event.data : JSON.stringify(event.data);
