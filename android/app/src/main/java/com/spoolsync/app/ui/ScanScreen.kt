@@ -5,6 +5,7 @@ import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.MifareClassic
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +16,7 @@ import com.spoolsync.app.ApiClient
 import com.spoolsync.app.MifareClassicIo
 import com.spoolsync.app.TagPayload
 import com.spoolsync.app.Prefs
+import com.spoolsync.app.TagReader
 import com.spoolsync.app.TagWriter
 import com.spoolsync.app.UrlConnectionHttp
 import com.spoolsync.app.WriteResult
@@ -41,6 +43,12 @@ fun ScanScreen(
     val tag by tags.collectAsState()
     val statusFlow = remember { MutableStateFlow("") }
     val status by statusFlow.collectAsState()
+    val unknownUidFlow = remember { MutableStateFlow<String?>(null) }
+    val unknownUid by unknownUidFlow.collectAsState()
+    val inspectUidFlow = remember { MutableStateFlow<String?>(null) }
+    val inspectUid by inspectUidFlow.collectAsState()
+    val inspectResultsFlow = remember { MutableStateFlow<List<String>?>(null) }
+    val inspectResults by inspectResultsFlow.collectAsState()
 
     LaunchedEffect(tag) {
         val currentTag = tag ?: return@LaunchedEffect
@@ -60,6 +68,7 @@ fun ScanScreen(
                             onNavigate("detail/${spool.id}")
                         }
                     } else {
+                        unknownUidFlow.value = uid
                         statusFlow.value = "Unknown tag $uid"
                     }
                 } else {
@@ -103,10 +112,73 @@ fun ScanScreen(
         }
     }
 
+    LaunchedEffect(inspectUid) {
+        val uid = inspectUid ?: return@LaunchedEffect
+        val currentTag = tag ?: return@LaunchedEffect
+
+        withContext(Dispatchers.IO) {
+            val prefs = Prefs.get(context)
+            val baseUrl = prefs.getString("url", "") ?: ""
+            val token = prefs.getString("token", "") ?: ""
+            val client = ApiClient(baseUrl, token, UrlConnectionHttp())
+
+            try {
+                statusFlow.value = "Inspecting tag..."
+                val keyHex = client.tagKey(uid).keyAHex
+                val key = hexToBytes(keyHex)
+                val mc = MifareClassic.get(currentTag)
+
+                if (mc == null) {
+                    statusFlow.value = "Not a MIFARE Classic tag (or this phone can't write MIFARE Classic)"
+                } else {
+                    try {
+                        mc.connect()
+                        val blocks = TagReader(MifareClassicIo(mc))
+                            .read(key)
+                            .mapValues { it.value.toHex() }
+                        val response = client.inspectTag(uid, blocks)
+
+                        inspectResultsFlow.value = response.results.map { result ->
+                            val fields = result.fields ?: emptyMap()
+                            val validity = if (result.valid) "valid" else "invalid"
+                            "${result.key}: $validity vendor=${fields["vendor"] ?: "?"} " +
+                                "material=${fields["material"] ?: "?"} " +
+                                "colour=${fields["colour"] ?: "?"} " +
+                                "serial=${fields["serial"] ?: "?"}"
+                        }
+                        statusFlow.value =
+                            if (response.payloadKeyInUse != null) {
+                                "Payload key in use: ${response.payloadKeyInUse}"
+                            } else {
+                                "Inspected tag"
+                            }
+                    } finally {
+                        try {
+                            mc.close()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                statusFlow.value = "Failed at ${e.message}"
+            }
+        }
+    }
+
     Column {
         Text("Hold a tag to the back of the phone")
         if (status.isNotEmpty()) {
             Text(status)
+        }
+        if (writeId == null && unknownUid != null) {
+            Button(onClick = { inspectUidFlow.value = unknownUid }) {
+                Text("Inspect tag")
+            }
+        }
+        inspectResults?.forEach { line ->
+            Text(line)
         }
     }
 }

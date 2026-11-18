@@ -64,3 +64,29 @@ data class NewSpool(
     @SerialName("remaining_g") val remainingG: Double,
     @SerialName("location") val location: String
 )
+
+@Serializable
+data class TagKeyResponse(
+    @SerialName("uid") val uid: String,
+    @SerialName("key_a_hex") val keyAHex: String
+)
+
+@Serializable
+data class TagInspectRequest(
+    @SerialName("uid") val uid: String,
+    @SerialName("blocks") val blocks: Map<String, String>
+)
+
+@Serializable
+data class TagInspectResult(
+    @SerialName("key") val key: String,
+    @SerialName("plain") val plain: String?,
+    @SerialName("valid") val valid: Boolean,
+    @SerialName("fields") val fields: Map<String, String>?
+)
+
+@Serializable
+data class TagInspectResponse(
+    @SerialName("results") val results: List<TagInspectResult>,
+    @SerialName("payload_key_in_use") val payloadKeyInUse: String?
+)

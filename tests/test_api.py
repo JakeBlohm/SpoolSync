@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from Crypto.Cipher import AES
+
 from spoolsync import inventory
+from spoolsync import tagcodec
 from spoolsync.api import (
     PresetCodesPatch,
     SlotAssign,
+    TagInspectBody,
     assign_slot,
     delete_spool,
     export_presets,
@@ -11,8 +15,10 @@ from spoolsync.api import (
     get_slots,
     get_spool_by_tag,
     import_presets,
+    inspect_tag,
     list_prints,
     patch_preset_codes,
+    tag_key,
 )
 from spoolsync.config import load_config
 
@@ -439,3 +445,103 @@ def test_tag_link_rejects_bad_input(client):
     assert client.post(f"/api/spools/{spool['id']}/tag-link", json={}).status_code == 400
     assert client.post(f"/api/spools/{spool['id']}/tag-link", json={"uid": "zz"}).status_code == 400
     assert client.post("/api/spools/99999/tag-link", json={"uid": "60EA1221"}).status_code == 404
+
+
+def _valid_plain() -> str:
+    return tagcodec.build_payload(
+        {
+            "date": "10124",
+            "vendor": "0276",
+            "batch": "A2",
+            "material": "101001",
+            "colour": "0FFFFFF",
+            "length": "014F",
+            "serial": "000100",
+        }
+    )
+
+
+def _blocks_for(plain: str, key: bytes) -> dict:
+    encrypted = AES.new(key, AES.MODE_ECB).encrypt(plain.encode("ascii"))
+    return {
+        "4": encrypted[0:16].hex(),
+        "5": encrypted[16:32].hex(),
+        "6": encrypted[32:48].hex(),
+    }
+
+
+def test_tags_key(client):
+    r = client.get("/api/tags/key/60EA1221")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["uid"] == "60EA1221"
+    assert len(data["key_a_hex"]) == 12
+
+
+def test_tags_key_bad_uid(client):
+    assert client.get("/api/tags/key/zz").status_code == 400
+
+
+def test_tags_inspect_each_key(client):
+    plain = _valid_plain()
+
+    for name, key in tagcodec.PAYLOAD_KEY_CANDIDATES.items():
+        r = client.post(
+            "/api/tags/inspect",
+            json={"uid": "60EA1221", "blocks": _blocks_for(plain, key)},
+        )
+        assert r.status_code == 200
+        data = r.json()
+        assert data["payload_key_in_use"] == "D_KEY"
+
+        by_key = {item["key"]: item for item in data["results"]}
+        assert set(by_key) == {"D_KEY", "U_KEY"}
+
+        used = by_key[name]
+        assert used["valid"] is True
+        assert used["plain"] == plain
+        assert used["fields"]["vendor"] == "0276"
+        assert used["fields"]["material"] == "101001"
+        assert used["fields"]["colour"] == "0FFFFFF"
+        assert used["fields"]["serial"] == "000100"
+
+        for other in by_key.values():
+            if other["key"] != name:
+                assert other["valid"] is False
+
+
+def test_tags_inspect_bad_uid(client):
+    r = client.post(
+        "/api/tags/inspect",
+        json={"uid": "zz", "blocks": _blocks_for(_valid_plain(), tagcodec.PAYLOAD_KEY)},
+    )
+    assert r.status_code == 400
+
+
+def test_tags_inspect_bad_blocks(client):
+    r = client.post(
+        "/api/tags/inspect",
+        json={"uid": "60EA1221", "blocks": {"4": "zz", "5": "00" * 16, "6": "00" * 16}},
+    )
+    assert r.status_code == 400
+
+
+def test_tag_key_direct(conn):
+    result = tag_key("60EA1221", conn)
+    assert result["uid"] == "60EA1221"
+    assert len(result["key_a_hex"]) == 12
+
+
+def test_inspect_tag_direct(conn):
+    plain = _valid_plain()
+    body = TagInspectBody(uid="60EA1221", blocks=_blocks_for(plain, tagcodec.PAYLOAD_KEY))
+    result = inspect_tag(body, conn)
+    assert result["payload_key_in_use"] == "D_KEY"
+    assert any(item["key"] == "D_KEY" and item["valid"] is True for item in result["results"])
+
+
+def test_decrypt_with_key_direct():
+    plain = _valid_plain()
+    encrypted = AES.new(tagcodec.PAYLOAD_KEY, AES.MODE_ECB).encrypt(plain.encode("ascii"))
+    assert tagcodec.decrypt_with_key(encrypted, tagcodec.PAYLOAD_KEY) == plain
+    assert tagcodec.decrypt_with_key(b"0" * 15, tagcodec.PAYLOAD_KEY) is None

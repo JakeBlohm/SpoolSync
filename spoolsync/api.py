@@ -60,6 +60,11 @@ class TagBody(BaseModel):
     link: bool = True  # False = don't save uid on the spool yet (app links after a verified write)
 
 
+class TagInspectBody(BaseModel):
+    uid: str
+    blocks: dict[str, str]
+
+
 class PresetCodesPatch(BaseModel):
     cfs_material_code: Optional[str] = None
     cfs_vendor_code: Optional[str] = None
@@ -564,6 +569,59 @@ def tag_link(spool_id: int, body: TagBody, conn=Depends(get_conn)) -> dict:
     _parse_uid(body.uid)
     inventory.update_spool(conn, spool_id, {"tag_uid": body.uid})
     return inventory.get_spool(conn, spool_id)
+
+
+@router.get("/tags/key/{uid}")
+def tag_key(uid: str, conn=Depends(get_conn)) -> dict:
+    uid_bytes = _parse_uid(uid)
+    return {"uid": uid, "key_a_hex": tagcodec.derive_key_a(uid_bytes).hex()}
+
+
+def _inspect_blocks(blocks: dict[str, str]) -> bytes:
+    data = b""
+    for block_no in ("4", "5", "6"):
+        hex_value = blocks.get(block_no)
+        if not hex_value:
+            raise HTTPException(400, "invalid blocks")
+        try:
+            block = bytes.fromhex(hex_value)
+        except ValueError:
+            raise HTTPException(400, "invalid blocks")
+        if len(block) != 16:
+            raise HTTPException(400, "invalid blocks")
+        data += block
+    return data
+
+
+@router.post("/tags/inspect")
+def inspect_tag(body: TagInspectBody, conn=Depends(get_conn)) -> dict:
+    _parse_uid(body.uid)
+    data = _inspect_blocks(body.blocks)
+
+    results = []
+    for name, key in tagcodec.PAYLOAD_KEY_CANDIDATES.items():
+        plain = tagcodec.decrypt_with_key(data, key)
+        valid = plain is not None and tagcodec._is_upper_alnum(plain)
+        fields = tagcodec.split_fields(plain) if valid else None
+        results.append(
+            {
+                "key": name,
+                "plain": plain,
+                "valid": valid,
+                "fields": fields,
+            }
+        )
+
+    payload_key_in_use = next(
+        (
+            name
+            for name, key in tagcodec.PAYLOAD_KEY_CANDIDATES.items()
+            if key == tagcodec.PAYLOAD_KEY
+        ),
+        None,
+    )
+
+    return {"results": results, "payload_key_in_use": payload_key_in_use}
 
 
 @router.get("/prints")

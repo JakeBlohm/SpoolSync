@@ -643,3 +643,17 @@ Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android
 ![settings.html_390px.png](.agent/screens/m36/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m36/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m36/spools.html_390px.png)
+
+## [2026-11-18 15:31:20] Milestone 37 done (Qwen): Tag inspector: read + decrypt a genuine Creality tag (settles PAYLOAD_KEY / U_KEY guesses)
+Added tag inspector server endpoints, tagcodec candidate keys, Android TagReader, ApiClient tag inspection methods, ScanScreen inspect flow, and tests.
+Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android/app/src/main/java/com/spoolsync/app/Models.kt, android/app/src/main/java/com/spoolsync/app/TagReader.kt, android/app/src/main/java/com/spoolsync/app/ui/ScanScreen.kt, android/app/src/test/java/com/spoolsync/app/ApiClientTagTest.kt, android/app/src/test/java/com/spoolsync/app/TagReaderTest.kt, spoolsync/api.py, spoolsync/tagcodec.py, tests/test_api.py
+![history.html_1280px.png](.agent/screens/m37/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m37/history.html_390px.png)
+![home_1280px.png](.agent/screens/m37/home_1280px.png)
+![home_390px.png](.agent/screens/m37/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m37/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m37/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m37/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m37/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m37/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m37/spools.html_390px.png)

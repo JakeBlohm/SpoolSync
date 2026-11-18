@@ -107,6 +107,24 @@ class ApiClient(
         if (response.code >= 400) throw ApiException(response.code, response.body)
         return ApiJson.decodeFromString<Spool>(response.body)
     }
+
+    fun tagKey(uid: String): TagKeyResponse {
+        val response = http.request("GET", "$trimmedBase/api/tags/key/$uid", headers(), null)
+        if (response.code >= 400) throw ApiException(response.code, response.body)
+        return ApiJson.decodeFromString<TagKeyResponse>(response.body)
+    }
+
+    fun inspectTag(uid: String, blocks: Map<String, String>): TagInspectResponse {
+        val body = ApiJson.encodeToString(TagInspectRequest.serializer(), TagInspectRequest(uid, blocks))
+        val response = http.request(
+            "POST",
+            "$trimmedBase/api/tags/inspect",
+            headers() + mapOf("Content-Type" to "application/json"),
+            body
+        )
+        if (response.code >= 400) throw ApiException(response.code, response.body)
+        return ApiJson.decodeFromString<TagInspectResponse>(response.body)
+    }
 }
 
 fun parseConnectLink(link: String): Pair<String, String>? {

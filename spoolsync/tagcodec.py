@@ -17,6 +17,7 @@ FIELDS = [
 U_KEY = bytes([113, 51, 98, 117, 94, 116, 49, 110, 113, 102, 90, 40, 112, 102, 36, 49])
 D_KEY = bytes([72, 64, 67, 70, 107, 82, 110, 122, 64, 75, 65, 116, 66, 74, 112, 50])
 PAYLOAD_KEY = D_KEY
+PAYLOAD_KEY_CANDIDATES = {"D_KEY": D_KEY, "U_KEY": U_KEY}
 DATA_BLOCKS = (4, 5, 6)
 TRAILER_BLOCK = 7
 ACCESS_BITS = bytes.fromhex("FF078069")
@@ -73,6 +74,13 @@ def encrypt_payload(plain: str) -> bytes:
 
 def decrypt_payload(data: bytes) -> str:
     return AES.new(PAYLOAD_KEY, AES.MODE_ECB).decrypt(data).decode("ascii")
+
+
+def decrypt_with_key(data: bytes, key: bytes) -> str | None:
+    try:
+        return AES.new(key, AES.MODE_ECB).decrypt(data).decode("ascii")
+    except Exception:
+        return None
 
 
 def derive_key_a(uid: bytes) -> bytes:
