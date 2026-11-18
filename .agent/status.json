@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 28, "summary": "Created Android Gradle skeleton, manifest, MainActivity, Hex.kt, and HexTest.kt per SPEC 14.4; fixed Kotlin byte literals in HexTest.", "problem": "", "tried": ["cast hex byte literals with toByte()"]}
+{"status": "done", "milestone": 29, "summary": "Added ApiClientTest.kt covering spools parsing, auth header, createSpool, tagPayload, spoolByUid 404, 500 ApiException, and parseConnectLink.", "problem": "", "tried": []}

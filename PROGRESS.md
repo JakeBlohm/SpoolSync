@@ -499,3 +499,18 @@ Files changed: android/app/build.gradle.kts, android/app/src/main/AndroidManifes
 ![settings.html_390px.png](.agent/screens/m28/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m28/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m28/spools.html_390px.png)
+
+## [2026-11-18 11:37:49] Milestone 29 done (Qwen): Android: Models.kt + ApiClient.kt (pure Kotlin) + unit tests
+Added ApiClientTest.kt covering spools parsing, auth header, createSpool, tagPayload, spoolByUid 404, 500 ApiException, and parseConnectLink.
+Steps: Create Models.kt with @Serializable data classes | Create ApiClient.kt with Http interface, ApiClient, ApiException, parseConnectLink, UrlConnectionHttp | Create ApiClientTest.kt unit tests
+Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android/app/src/main/java/com/spoolsync/app/Models.kt, android/app/src/test/java/com/spoolsync/app/ApiClientTest.kt
+![history.html_1280px.png](.agent/screens/m29/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m29/history.html_390px.png)
+![home_1280px.png](.agent/screens/m29/home_1280px.png)
+![home_390px.png](.agent/screens/m29/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m29/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m29/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m29/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m29/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m29/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m29/spools.html_390px.png)
