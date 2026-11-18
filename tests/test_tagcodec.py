@@ -10,6 +10,7 @@ from spoolsync.tagcodec import (
     encrypt_payload,
     decrypt_payload,
     derive_key_a,
+    sector_trailer,
     payload_for_spool,
     FIELDS,
 )
@@ -75,6 +76,14 @@ def test_derive_key_a_length():
 @pytest.mark.xfail(strict=False, reason="vector from cfs-programmer docs, unverified")
 def test_derive_key_a_vector():
     assert derive_key_a(bytes.fromhex("60EA1221")).hex().upper() == "1F1E83A97182"
+
+
+def test_sector_trailer():
+    uid = bytes.fromhex("60EA1221")
+    t = sector_trailer(uid)
+    assert len(t) == 16
+    assert t[6:10].hex().upper() == "FF078069"
+    assert t[0:6] == t[10:16] == derive_key_a(uid)
 
 
 def test_payload_for_spool():

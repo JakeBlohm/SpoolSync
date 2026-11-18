@@ -174,6 +174,14 @@ def get_spool_by_tag(serial: str, conn=Depends(get_conn)) -> dict:
     return _spool_or_404(conn, int(serial))
 
 
+@router.get("/spools/by-uid/{uid}")
+def get_spool_by_uid(uid: str, conn=Depends(get_conn)) -> dict:
+    spool = inventory.get_spool_by_uid(conn, uid)
+    if spool is None:
+        raise HTTPException(404, "spool not found")
+    return spool
+
+
 @router.get("/spools/{spool_id}")
 def get_spool(spool_id: int, conn=Depends(get_conn)) -> dict:
     return _spool_or_404(conn, spool_id)
@@ -456,7 +464,16 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None) -> dict:
     if spool is None:
         raise HTTPException(404, "spool not found")
 
-    if uid is not None:
+    uid_bytes = None
+    if uid:
+        try:
+            uid_bytes = bytes.fromhex(uid)
+        except ValueError:
+            raise HTTPException(400, "invalid uid")
+        if len(uid_bytes) not in (4, 7, 10):
+            raise HTTPException(400, "invalid uid")
+
+    if uid_bytes is not None:
         inventory.update_spool(conn, spool_id, {"tag_uid": uid})
         spool = inventory.get_spool(conn, spool_id)
 
@@ -474,11 +491,13 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None) -> dict:
     }
 
     key_a_hex = None
-    if uid is not None:
-        try:
-            key_a_hex = tagcodec.derive_key_a(bytes.fromhex(uid)).hex()
-        except ValueError as e:
-            raise HTTPException(400, str(e))
+    key_b_hex = None
+    trailer_hex = None
+    if uid_bytes is not None:
+        key_a_hex = tagcodec.derive_key_a(uid_bytes).hex()
+        key_b_hex = key_a_hex
+        trailer_hex = tagcodec.sector_trailer(uid_bytes).hex()
+        blocks["7"] = trailer_hex
 
     return {
         "spool_id": spool_id,
@@ -486,6 +505,8 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None) -> dict:
         "encrypted_hex": encrypted.hex(),
         "blocks": blocks,
         "key_a_hex": key_a_hex,
+        "key_b_hex": key_b_hex,
+        "trailer_hex": trailer_hex,
     }
 
 

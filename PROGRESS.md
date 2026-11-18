@@ -377,3 +377,20 @@ Files changed: site/js/presets.js, site/presets.html
 - **Changes:** m23 no longer asks Qwen to edit `.agent/screenshot_plan.json` (protected - edits get reverted); I'll add the 'Host: not set' expect after m23 lands. LESSONS.md: replaced the "add expect text" rule with "never edit protected files".
 - **System upgrade:** the auto-split planner now gets the protected-file list and drops steps that only touch them - m21 spent a whole Qwen step (~2 min) editing screenshot_plan.json, which was then reverted. Tuning: CHECK_TIMEOUT_SEC 180 -> 600 in .agent/tuning.json, because the first cold Gradle assembleDebug+test run (m28+) will exceed 180s.
 - **Risks:** Android milestones (28-33) are next big unknown - first gradle build may be slow; CHECK_TIMEOUT may need raising if gradle times out.
+
+- [2026-11-18 10:31:16] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 10:38:09] Milestone 22 done (Qwen): Fix (!!): tag-payload returns sector 1 trailer (block 7) + GET /api/spools/by-uid/{uid}
+Added API tests for tag-payload trailer and by-uid lookup Follow-up: Added direct function-level test for inventory.get_spool_by_uid that creates a spool with tag_uid, verifies case-insensitive lookup, and confirms unknown uid returns None.
+Steps: Add sector_trailer and constants to tagcodec + test | Add get_spool_by_uid to inventory + by-uid route and tag-payload fix in api | Add API tests for tag-payload trailer and by-uid
+Files changed: spoolsync/api.py, spoolsync/inventory.py, spoolsync/tagcodec.py, tests/test_api.py, tests/test_tagcodec.py
+![history.html_1280px.png](.agent/screens/m22/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m22/history.html_390px.png)
+![home_1280px.png](.agent/screens/m22/home_1280px.png)
+![home_390px.png](.agent/screens/m22/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m22/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m22/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m22/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m22/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m22/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m22/spools.html_390px.png)

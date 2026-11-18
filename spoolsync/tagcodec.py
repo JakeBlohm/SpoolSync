@@ -18,6 +18,9 @@ U_KEY = bytes([113, 51, 98, 117, 94, 116, 49, 110, 113, 102, 90, 40, 112, 102, 3
 D_KEY = bytes([72, 64, 67, 70, 107, 82, 110, 122, 64, 75, 65, 116, 66, 74, 112, 50])
 PAYLOAD_KEY = D_KEY
 DATA_BLOCKS = (4, 5, 6)
+TRAILER_BLOCK = 7
+ACCESS_BITS = bytes.fromhex("FF078069")
+DEFAULT_KEY = bytes.fromhex("FFFFFFFFFFFF")
 
 
 def date_code(d: date) -> str:
@@ -75,6 +78,11 @@ def decrypt_payload(data: bytes) -> str:
 def derive_key_a(uid: bytes) -> bytes:
     key = (uid * 16)[:16]
     return AES.new(U_KEY, AES.MODE_ECB).encrypt(key)[:6]
+
+
+def sector_trailer(uid: bytes) -> bytes:
+    k = derive_key_a(uid)
+    return k + ACCESS_BITS + k
 
 
 def payload_for_spool(spool: dict, preset: dict, today: date) -> str:

@@ -296,6 +296,14 @@ def get_spool(conn: sqlite3.Connection, spool_id: int) -> dict | None:
     return _spool_dict(row) if row is not None else None
 
 
+def get_spool_by_uid(conn: sqlite3.Connection, uid: str) -> dict | None:
+    row = conn.execute(
+        _SPOOL_SELECT + " WHERE s.archived = 0 AND upper(s.tag_uid) = upper(?)",
+        (uid,),
+    ).fetchone()
+    return _spool_dict(row) if row is not None else None
+
+
 def list_spools(
     conn: sqlite3.Connection,
     material: str | None = None,

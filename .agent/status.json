@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 21, "summary": "Updated screenshot plan expected values for the presets page.", "problem": "", "tried": ["Added expected preset texts to the screenshot plan"]}
+{"status": "done", "milestone": 22, "summary": "Added API tests for tag-payload trailer and by-uid lookup Follow-up: Added direct function-level test for inventory.get_spool_by_uid that creates a spool with tag_uid, verifies case-insensitive lookup, and confirms unknown uid returns None.", "problem": "", "tried": ["added test_get_spool_by_uid_direct to tests/test_api.py"]}

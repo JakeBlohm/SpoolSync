@@ -138,6 +138,58 @@ def test_tag_payload(client):
     assert got.json()["tag_uid"] == "60EA1221"
 
 
+def test_tag_payload_with_uid(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(
+        f"/api/spools/{spool['id']}/tag-payload",
+        json={"uid": "60EA1221"},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert set(data["blocks"].keys()) == {"4", "5", "6", "7"}
+    assert data["blocks"]["7"] == data["trailer_hex"]
+    assert data["trailer_hex"][12:20] == "ff078069"
+    assert data["trailer_hex"][:12] == data["key_a_hex"]
+    assert data["key_a_hex"] == data["trailer_hex"][20:]
+    assert data["key_a_hex"] == data["key_b_hex"]
+
+
+def test_tag_payload_without_uid(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(f"/api/spools/{spool['id']}/tag-payload", json={})
+    assert r.status_code == 200
+    data = r.json()
+    assert "7" not in data["blocks"]
+    assert data["trailer_hex"] is None
+    assert data["key_a_hex"] is None
+    assert data["key_b_hex"] is None
+
+
+def test_tag_payload_bad_uid(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(
+        f"/api/spools/{spool['id']}/tag-payload",
+        json={"uid": "zz"},
+    )
+    assert r.status_code == 400
+    got = client.get(f"/api/spools/{spool['id']}")
+    assert got.status_code == 200
+    assert got.json()["tag_uid"] is None
+
+
+def test_get_spool_by_uid(client):
+    spool = _create_spool(client, tag_uid="60EA1221")
+    r = client.get("/api/spools/by-uid/60ea1221")
+    assert r.status_code == 200
+    assert r.json()["id"] == spool["id"]
+
+
+def test_get_spool_by_uid_not_found(client):
+    r = client.get("/api/spools/by-uid/DEADBEEF")
+    assert r.status_code == 404
+    assert r.json()["detail"] == "spool not found"
+
+
 def test_create_preset(client):
     export = client.get("/api/presets/export").json()
     assert len(export) == 16
@@ -345,3 +397,19 @@ def test_patch_preset_codes_direct(conn):
     preset = inventory.get_preset(conn, 3)
     assert preset["cfs_material_code"] == "100010"
     assert preset["cfs_vendor_code"] == "0001"
+
+
+def test_get_spool_by_uid_direct(conn):
+    spool = inventory.create_spool(conn, 3, tag_uid="60EA1221")
+    result = inventory.get_spool_by_uid(conn, "60EA1221")
+    assert result is not None
+    assert result["id"] == spool["id"]
+    assert result["tag_uid"] == "60EA1221"
+
+    # case-insensitive lookup
+    result_lower = inventory.get_spool_by_uid(conn, "60ea1221")
+    assert result_lower is not None
+    assert result_lower["id"] == spool["id"]
+
+    # unknown uid returns None
+    assert inventory.get_spool_by_uid(conn, "DEADBEEF") is None
