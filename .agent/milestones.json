@@ -257,7 +257,7 @@
       "title": "Tag inspector: read + decrypt a genuine Creality tag (settles PAYLOAD_KEY / U_KEY guesses)",
       "details": "Per SPEC 15.2. Server: `GET /api/tags/key/{uid}` -> {\"uid\", \"key_a_hex\"} (tagcodec.derive_key_a; 400 on bad uid). `POST /api/tags/inspect` body {\"uid\", \"blocks\": {\"4\",\"5\",\"6\": hex}} -> for each candidate key in tagcodec (add `PAYLOAD_KEY_CANDIDATES = {\"D_KEY\": D_KEY, \"U_KEY\": U_KEY}` in tagcodec.py only) decrypt the 48 bytes; return {\"results\": [{\"key\": name, \"plain\": str or null, \"valid\": all chars uppercase alnum, \"fields\": split_fields(plain) if valid}], \"payload_key_in_use\": name of the key equal to PAYLOAD_KEY}. Tests with a payload encrypted by each key. Android: pure-Kotlin `TagReader(io: MifareIo)` that auths sector 1 with a given key and reads blocks 4-6 (unit tests with FakeMifare: success, auth failure, read error). ScanScreen read mode: when spoolByUid returns null, show button 'Inspect tag'; it gets the key from /api/tags/key, reads with TagReader, posts to /api/tags/inspect and shows each key's result (valid/invalid + vendor, material, colour, serial). ApiClient gets `tagKey(uid)` and `inspectTag(uid, blocks)` with tests.",
       "acceptance": "./check.sh passes; tests/test_api.py covers both endpoints; TagReaderTest.kt exists.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 38,
