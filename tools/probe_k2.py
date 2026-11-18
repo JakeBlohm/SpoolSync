@@ -83,16 +83,16 @@ def main(argv=None, fetch=None) -> int:
     fetch_json(f"{base}/printer/objects/list", "objects_list.json")
     query_raw = fetch_json(f"{base}/printer/objects/query?box&print_stats&virtual_sdcard", "query_raw.json")
 
-    objects = {}
+    status_obj = {}
     if isinstance(query_raw, dict):
         result = query_raw.get("result")
         if isinstance(result, dict):
-            candidate = result.get("objects")
+            candidate = result.get("status")
             if isinstance(candidate, dict):
-                objects = candidate
+                status_obj = candidate
 
     for key in ("box", "print_stats", "virtual_sdcard"):
-        value = objects.get(key)
+        value = status_obj.get(key)
         if value is None:
             write_null(f"{key}.json")
             steps[f"{key}.json"] = "missing"
@@ -100,7 +100,7 @@ def main(argv=None, fetch=None) -> int:
             write_json(f"{key}.json", value)
             steps[f"{key}.json"] = "ok"
 
-    print_stats = objects.get("print_stats")
+    print_stats = status_obj.get("print_stats")
     filename = None
     if isinstance(print_stats, dict):
         candidate = print_stats.get("filename")
@@ -111,9 +111,14 @@ def main(argv=None, fetch=None) -> int:
         status, body = fetch(f"{base}/server/files/list?root=gcodes")
         if status == 200:
             try:
-                files = json.loads(body.decode("utf-8", errors="replace"))
+                data = json.loads(body.decode("utf-8", errors="replace"))
             except Exception:
-                files = None
+                data = None
+            files = None
+            if isinstance(data, dict):
+                candidate = data.get("result")
+                if isinstance(candidate, list):
+                    files = candidate
             if isinstance(files, list):
                 candidates = [
                     entry
@@ -151,14 +156,17 @@ def main(argv=None, fetch=None) -> int:
             (out_dir / name).write_text("", encoding="utf-8")
             steps[name] = "skipped"
 
-    box = objects.get("box")
-    if isinstance(box, dict):
-        if "T1" in box:
-            summary_lines.append("box: T1 present")
-        elif "slots" in box:
-            summary_lines.append("box: slots present")
+    box = status_obj.get("box")
+    if "box" in status_obj:
+        if isinstance(box, dict):
+            if "T1" in box:
+                summary_lines.append("box: ok (T1 present)")
+            elif "slots" in box:
+                summary_lines.append("box: ok (slots present)")
+            else:
+                summary_lines.append("box: ok (present without T1/slots)")
         else:
-            summary_lines.append("box: present without T1/slots")
+            summary_lines.append("box: ok (present without T1/slots)")
     else:
         summary_lines.append("box: missing")
 

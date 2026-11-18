@@ -58,16 +58,27 @@ def test_main_writes_files(tmp_path):
             json.dumps(
                 {
                     'result': {
-                        'objects': {
+                        'eventtime': 1234.5,
+                        'status': {
                             'box': {'T1': 'some_value'},
-                            'print_stats': {'filename': 'a.gcode'},
-                            'virtual_sdcard': {'is_active': True},
-                        }
+                            'print_stats': {'state': 'standby', 'filename': ''},
+                            'virtual_sdcard': {'progress': 0.0},
+                        },
                     }
                 }
             ).encode(),
         ),
-        'http://10.0.0.1:7125/server/files/gcodes/a.gcode': (
+        'http://10.0.0.1:7125/server/files/list?root=gcodes': (
+            200,
+            json.dumps(
+                {
+                    'result': [
+                        {'path': 'test.gcode', 'modified': 1234.5},
+                    ]
+                }
+            ).encode(),
+        ),
+        'http://10.0.0.1:7125/server/files/gcodes/test.gcode': (
             206,
             b'G28\nG1 X10\n' * 100,
         ),
@@ -81,4 +92,44 @@ def test_main_writes_files(tmp_path):
     assert (tmp_path / 'gcode_head.txt').exists()
     assert (tmp_path / 'summary.txt').exists()
     summary = (tmp_path / 'summary.txt').read_text(encoding='utf-8')
-    assert 'T1' in summary
+    assert 'box: ok' in summary
+    assert 'filename: test.gcode' in summary
+
+
+def test_main_reports_box_missing(tmp_path):
+    probe = _load_probe()
+    responses = {
+        'http://10.0.0.1:7125/server/info': (
+            200,
+            b'{"result": {}}',
+        ),
+        'http://10.0.0.1:7125/printer/objects/list': (
+            200,
+            b'[]',
+        ),
+        'http://10.0.0.1:7125/printer/objects/query?box&print_stats&virtual_sdcard': (
+            200,
+            json.dumps(
+                {
+                    'result': {
+                        'eventtime': 1234.5,
+                        'status': {
+                            'print_stats': {'state': 'standby', 'filename': 'a.gcode'},
+                            'virtual_sdcard': {'progress': 0.0},
+                        },
+                    }
+                }
+            ).encode(),
+        ),
+        'http://10.0.0.1:7125/server/files/gcodes/a.gcode': (
+            206,
+            b'G28\n',
+        ),
+    }
+    result = probe.main(
+        ['10.0.0.1', '--out', str(tmp_path)],
+        fetch=make_fake_fetch(responses),
+    )
+    assert result == 0
+    summary = (tmp_path / 'summary.txt').read_text(encoding='utf-8')
+    assert 'box: missing' in summary

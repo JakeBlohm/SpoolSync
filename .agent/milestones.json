@@ -285,7 +285,7 @@
       "title": "Fix tools/probe_k2.py: read result.status (not result.objects) + Moonraker files list shape",
       "details": "Real K2 run showed box/print_stats/virtual_sdcard 'missing' although query_raw.json was fetched OK: Moonraker's /printer/objects/query returns {\"result\": {\"eventtime\": ..., \"status\": {...}}} (SPEC 5.8 and printer/moonraker.py already use result.status). In tools/probe_k2.py read result.get(\"status\") only (no fallback to \"objects\"). Also /server/files/list?root=gcodes returns {\"result\": [ {\"path\", \"modified\", ...} ]} - read the list from data[\"result\"]. Fix tests/test_probe_k2.py fixtures to the real shapes (result.status; files under result) so the test would have caught this. summary.txt must report box ok/missing from result.status.",
       "acceptance": "./check.sh passes; tests/test_probe_k2.py uses result.status and result-wrapped files list.",
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

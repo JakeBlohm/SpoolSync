@@ -1,1 +1,7 @@
-{"status": "done", "milestone": 40, "summary": "Wrapped the presets table in a .table-scroll overflow-x:auto container and made Export JSON use the same primary button style as Add preset.", "problem": "", "tried": ["Edited site/presets.html to add a .table-scroll wrapper and primary button class for Export JSON"]}
+{
+  "status": "done",
+  "milestone": 41,
+  "summary": "Updated probe_k2 tests to real Moonraker result.status and result-wrapped files list shapes, asserting box ok/missing.",
+  "problem": "",
+  "tried": ["Updated tests/test_probe_k2.py fixtures and assertions"]
+}

@@ -701,3 +701,18 @@ Files changed: site/presets.html
 ![settings.html_390px.png](.agent/screens/m40/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m40/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m40/spools.html_390px.png)
+
+## [2026-11-18 15:47:19] Milestone 41 done (Qwen): Fix tools/probe_k2.py: read result.status (not result.objects) + Moonraker files list shape
+Updated probe_k2 tests to real Moonraker result.status and result-wrapped files list shapes, asserting box ok/missing.
+Steps: Fix tools/probe_k2.py response parsing | Fix tests/test_probe_k2.py fixtures to real Moonraker shapes
+Files changed: tests/test_probe_k2.py, tools/probe_k2.py
+![history.html_1280px.png](.agent/screens/m41/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m41/history.html_390px.png)
+![home_1280px.png](.agent/screens/m41/home_1280px.png)
+![home_390px.png](.agent/screens/m41/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m41/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m41/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m41/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m41/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m41/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m41/spools.html_390px.png)
