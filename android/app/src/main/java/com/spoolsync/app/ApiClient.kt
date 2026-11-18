@@ -24,18 +24,6 @@ class ApiException(val code: Int, val body: String) : Exception("HTTP $code: $bo
 typealias TagPayloadResponse = TagPayload
 
 @Serializable
-data class CreateSpoolRequest(
-    @SerialName("preset_id") val presetId: Int,
-    @SerialName("colour_hex") val colourHex: String? = null,
-    @SerialName("colour_name") val colourName: String? = null,
-    @SerialName("remaining_g") val remainingG: Double? = null,
-    @SerialName("location") val location: String? = null,
-    @SerialName("notes") val notes: String? = null,
-    @SerialName("low_threshold_g") val lowThresholdG: Double? = null,
-    @SerialName("tag_uid") val tagUid: String? = null
-)
-
-@Serializable
 data class TagPayloadRequest(
     @SerialName("uid") val uid: String
 )
@@ -56,6 +44,18 @@ class ApiClient(
         return ApiJson.decodeFromString<List<Spool>>(response.body)
     }
 
+    fun spool(id: Int): Spool {
+        val response = http.request("GET", "$trimmedBase/api/spools/$id", headers(), null)
+        if (response.code >= 400) throw ApiException(response.code, response.body)
+        return ApiJson.decodeFromString<Spool>(response.body)
+    }
+
+    fun presets(): List<Preset> {
+        val response = http.request("GET", "$trimmedBase/api/presets", headers(), null)
+        if (response.code >= 400) throw ApiException(response.code, response.body)
+        return ApiJson.decodeFromString<List<Preset>>(response.body)
+    }
+
     fun spoolByUid(uid: String): Spool? {
         val response = http.request("GET", "$trimmedBase/api/spools/by-uid/$uid", headers(), null)
         if (response.code == 404) return null
@@ -63,28 +63,8 @@ class ApiClient(
         return ApiJson.decodeFromString<Spool>(response.body)
     }
 
-    fun createSpool(
-        presetId: Int,
-        colourHex: String? = null,
-        colourName: String? = null,
-        remainingG: Double? = null,
-        location: String? = null,
-        notes: String? = null,
-        lowThresholdG: Double? = null,
-        tagUid: String? = null
-    ): Spool {
-        val body = ApiJson.encodeToString(
-            CreateSpoolRequest(
-                presetId = presetId,
-                colourHex = colourHex,
-                colourName = colourName,
-                remainingG = remainingG,
-                location = location,
-                notes = notes,
-                lowThresholdG = lowThresholdG,
-                tagUid = tagUid
-            )
-        )
+    fun createSpool(spool: NewSpool): Spool {
+        val body = ApiJson.encodeToString(NewSpool.serializer(), spool)
         val response = http.request(
             "POST",
             "$trimmedBase/api/spools",

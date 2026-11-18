@@ -37,7 +37,7 @@ data class Preset(
     @SerialName("brand") val brand: String,
     @SerialName("material") val material: String,
     @SerialName("colour_hex") val colourHex: String,
-    @SerialName("colour_name") val colourName: String,
+    @SerialName("colour_name") val colourName: String = "",
     @SerialName("net_weight_g") val netWeightG: Double,
     @SerialName("spool_weight_g") val spoolWeightG: Double,
     @SerialName("diameter_mm") val diameterMm: Double,

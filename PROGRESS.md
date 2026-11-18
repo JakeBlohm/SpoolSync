@@ -537,3 +537,20 @@ Files changed: android/app/src/main/java/com/spoolsync/app/MifareIo.kt, android/
 - **System upgrade:** the done-judge now gets a deterministic SPEC check: for each file a milestone names, the SPEC bullet for that file lists required calls, and any missing from the file are logged and shown to the judge. Re-run on all 35 milestones: it flags exactly m29's missing `spool()`/`presets()`, with no false positives. No tuning changes.
 - **Knowledge base:** web.md gained the client contract-test rule and the gradle failing-test-names rule.
 - **Risks:** m31 (Compose UI, 6+ files) will be auto-split; UI code can't be unit-tested, so only compile errors are caught. Real NFC writing can only be verified on the user's Pixel.
+
+- [2026-11-18 11:54:29] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 11:58:59] Milestone 35 done (Qwen): Fix (!!): ApiClient matches SPEC 14.4 + real-JSON contract test (Preset colour_name crash)
+Added RealApiJsonTest.kt contract tests decoding real server JSON and exercising ApiClient spool/presets/createSpool.
+Steps: Fix Preset colourName default + add spool() and presets() to ApiClient | Replace createSpool with NewSpool parameter + delete CreateSpoolRequest + update test | Create RealApiJsonTest.kt with real-JSON contract tests
+Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android/app/src/main/java/com/spoolsync/app/Models.kt, android/app/src/test/java/com/spoolsync/app/ApiClientTest.kt, android/app/src/test/java/com/spoolsync/app/RealApiJsonTest.kt
+![history.html_1280px.png](.agent/screens/m35/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m35/history.html_390px.png)
+![home_1280px.png](.agent/screens/m35/home_1280px.png)
+![home_390px.png](.agent/screens/m35/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m35/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m35/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m35/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m35/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m35/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m35/spools.html_390px.png)

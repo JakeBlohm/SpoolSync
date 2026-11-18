@@ -65,11 +65,13 @@ class ApiClientTest {
         val client = ApiClient("http://localhost:8000", "", fakeHttp)
 
         val spool = client.createSpool(
-            presetId = 3,
-            colourHex = "#1a1a1a",
-            colourName = "Black",
-            remainingG = 620.0,
-            location = "Shelf"
+            NewSpool(
+                presetId = 3,
+                colourHex = "#1a1a1a",
+                colourName = "Black",
+                remainingG = 620.0,
+                location = "Shelf"
+            )
         )
 
         assertEquals("POST", fakeHttp.calls[0].first)
