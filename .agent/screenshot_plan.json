@@ -44,7 +44,9 @@
       "go2rtc URL",
       "Default low threshold (g)",
       "Status",
-      "Host: not set"
+      "Host: not set",
+      "Connect the app",
+      "Scan with the phone camera"
     ]
   }
 }

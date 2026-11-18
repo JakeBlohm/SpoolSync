@@ -476,3 +476,10 @@ Files changed: site/css/style.css, site/js/settings.js, site/settings.html
 ![settings.html_390px.png](.agent/screens/m27/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m27/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m27/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m27)
+- **Going well:** m25-m27 all passed on Qwen's first try (2-8 min each, no escalations). The QR card on Settings renders a proper square code with quiet zone at both widths, and the top nav now wraps cleanly at 390px.
+- **check.sh honesty:** a syntax error in site/js/settings.js made the browser check fail (JS error + missing 'Host: not set'); restored, passing (178 tests). One rerun right after the broken run failed once and then passed 4/4 runs + 8 pytest loops - likely port 8000 not yet freed after the previous run; watch for it.
+- **Changes:** added 'Connect the app' and 'Scan with the phone camera' to expect['/settings.html'] in .agent/screenshot_plan.json (m27's acceptance had wrongly asked Qwen to do it; browser check passes).
+- **System upgrade:** the 'done' judges now ignore acceptance items about manager-owned protected files (prompt note + an INCOMPLETE that only cites a protected file is dropped). m27 lost a round when the judge rejected a correct 'done' because Qwen hadn't edited screenshot_plan.json, which it isn't allowed to touch. Tested the filter on 6 sample reasons. No tuning changes.
+- **Risks:** Android m28-m33 next. Wrapper jar, SDK and the Gradle 8.7 dist are in place; the first gradle build must fit in CHECK_TIMEOUT_SEC=600.
