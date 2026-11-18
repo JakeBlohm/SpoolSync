@@ -22,3 +22,4 @@ android/build/
 android/app/build/
 android/.kotlin/
 tools/android_env.sh
+android/app/src/test/resources/real_api/

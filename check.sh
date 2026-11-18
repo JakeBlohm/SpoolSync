@@ -78,10 +78,45 @@ if [[ -f android/app/build.gradle.kts ]]; then
   if [[ -f tools/android_env.sh ]]; then
     # shellcheck disable=SC1091
     . tools/android_env.sh
+    # Contract fixtures: REAL server JSON (demo data, temp DB) for Kotlin tests to decode
+    # (android/app/src/test/resources/real_api/*.json, gitignored, regenerated every run).
+    mkdir -p android/app/src/test/resources/real_api
+    $PY - <<'PYEOF' || { echo "FAIL: could not export real API JSON for the Android contract test"; fail=1; }
+import json, os, tempfile, warnings, yaml
+warnings.filterwarnings("ignore")
+from fastapi.testclient import TestClient
+from spoolsync.app import create_app
+d = tempfile.mkdtemp()
+cfg = {"demo": True, "database": {"path": os.path.join(d, "app.db")},
+       "printer": {"adapter": "fake", "poll_seconds": 3600}, "api": {"token": None}}
+p = os.path.join(d, "config.yaml"); open(p, "w").write(yaml.dump(cfg))
+out = "android/app/src/test/resources/real_api"
+with TestClient(create_app(p)) as c:
+    spools = c.get("/api/spools").json()
+    for name, url in [("spools", "/api/spools"), ("presets", "/api/presets"),
+                      ("spool", f"/api/spools/{spools[0]['id']}")]:
+        r = c.get(url); r.raise_for_status()
+        open(os.path.join(out, name + ".json"), "w").write(r.text)
+    r = c.post(f"/api/spools/{spools[0]['id']}/tag-payload", json={"uid": "60EA1221"}); r.raise_for_status()
+    open(os.path.join(out, "tag_payload.json"), "w").write(r.text)
+PYEOF
+    touch ${TMPDIR:-/tmp}/gradle.start
     (cd android && timeout 1200 ./gradlew -q assembleDebug testDebugUnitTest </dev/null) >${TMPDIR:-/tmp}/gradle.log 2>&1
     rc=$?
     if [[ $rc -ne 0 ]]; then
       grep -E "^e: |error:|FAILED|What went wrong|Could not|expected|but was" ${TMPDIR:-/tmp}/gradle.log | head -n 40
+      # Name each failing Kotlin unit test and its assertion message (gradle -q hides them).
+      python3 - <<'PYEOF'
+import glob, os, xml.etree.ElementTree as ET
+start = os.path.getmtime(os.path.join(os.environ.get("TMPDIR", "/tmp"), "gradle.start"))
+for f in sorted(glob.glob("android/app/build/test-results/testDebugUnitTest/*.xml")):
+    if os.path.getmtime(f) < start:
+        continue
+    for tc in ET.parse(f).getroot().iter("testcase"):
+        for bad in list(tc.findall("failure")) + list(tc.findall("error")):
+            msg = (bad.get("message") or (bad.text or "").strip().split("\n")[0])[:300]
+            print(f"KOTLIN TEST FAILED: {tc.get('classname')}.{tc.get('name')}: {msg}")
+PYEOF
       tail -n 20 ${TMPDIR:-/tmp}/gradle.log; echo "FAIL: gradle assembleDebug testDebugUnitTest (exit $rc)"; fail=1
     fi
     [[ -f android/app/build/outputs/apk/debug/app-debug.apk ]] || { echo "FAIL: no app-debug.apk"; fail=1; }

@@ -528,3 +528,12 @@ Files changed: android/app/src/main/java/com/spoolsync/app/MifareIo.kt, android/
 ![settings.html_390px.png](.agent/screens/m30/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m30/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m30/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m30)
+- **Going well:** m28-m30 (Android skeleton, ApiClient, TagWriter) all passed on Qwen's first try in 4-8 min each; gradle assembleDebug + 18 Kotlin unit tests run inside check.sh in ~20 s.
+- **check.sh honesty:** swapped the nibbles in `Hex.kt` hexToBytes -> check.sh FAILED (2 HexTest failures); restored, PASSED. Improved: check.sh now prints `KOTLIN TEST FAILED: Class.test: <assertion>` for each failing Kotlin test (gradle -q only said "2 failed").
+- **Bug caught:** Kotlin `Preset` requires `colour_name`, but `/api/presets` doesn't send it -> the app's Presets screen and New-spool dropdown would crash. Also ApiClient is missing SPEC 14.4's `spool(id)` and `presets()` (which m31/m32 call) and has a non-SPEC 8-arg createSpool + a duplicate `CreateSpoolRequest` class.
+- **Changes:** new milestone **35 (before 31)** fixes all of that and adds `RealApiJsonTest.kt`. check.sh now exports REAL server JSON (demo data, temp DB) to `android/app/src/test/resources/real_api/` (gitignored) before every gradle run, so Kotlin tests decode what the server actually sends. m31/m32 details now name `presets()` and `NewSpool(...)` explicitly. Two LESSONS added.
+- **System upgrade:** the done-judge now gets a deterministic SPEC check: for each file a milestone names, the SPEC bullet for that file lists required calls, and any missing from the file are logged and shown to the judge. Re-run on all 35 milestones: it flags exactly m29's missing `spool()`/`presets()`, with no false positives. No tuning changes.
+- **Knowledge base:** web.md gained the client contract-test rule and the gradle failing-test-names rule.
+- **Risks:** m31 (Compose UI, 6+ files) will be auto-split; UI code can't be unit-tested, so only compile errors are caught. Real NFC writing can only be verified on the user's Pixel.
