@@ -170,7 +170,7 @@
 
     const host = printer.host || "";
     const port = toNumber(printer.port, 0);
-    const hostPort = host ? host + ":" + port : String(port);
+    const hostPort = host ? host + ":" + port : "not set";
 
     card.appendChild(
       statusList([

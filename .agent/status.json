@@ -1,1 +1,12 @@
-{"status": "done", "milestone": 22, "summary": "Added API tests for tag-payload trailer and by-uid lookup Follow-up: Added direct function-level test for inventory.get_spool_by_uid that creates a spool with tag_uid, verifies case-insensitive lookup, and confirms unknown uid returns None.", "problem": "", "tried": ["added test_get_spool_by_uid_direct to tests/test_api.py"]}
+{
+  "status": "done",
+  "milestone": 23,
+  "summary": "Added the required border-box rule as the first CSS rule and fixed the Settings Status card to show 'Host: not set' when /api/printer has no host. site/spools.html already contained the table inside .table-wrap and an empty swatch <th>; site/js/spools.js does not create the table, so no changes were needed there.",
+  "problem": "",
+  "tried": [
+    "Inserted *, *::before, *::after { box-sizing: border-box; } at the top of site/css/style.css",
+    "Confirmed .table-wrap { overflow-x: auto; } already exists",
+    "Confirmed site/spools.html already wraps the spools table in .table-wrap and has an empty first <th>",
+    "Changed settings.js hostPort fallback from String(port) to 'not set'"
+  ]
+}

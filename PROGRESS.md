@@ -394,3 +394,17 @@ Files changed: spoolsync/api.py, spoolsync/inventory.py, spoolsync/tagcodec.py, 
 ![settings.html_390px.png](.agent/screens/m22/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m22/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m22/spools.html_390px.png)
+
+## [2026-11-18 10:41:26] Milestone 23 done (Qwen): Fix: mobile layout - box-sizing, Spools table scroll, Settings Status host:port
+Added the required border-box rule as the first CSS rule and fixed the Settings Status card to show 'Host: not set' when /api/printer has no host. site/spools.html already contained the table inside .table-wrap and an empty swatch <th>; site/js/spools.js does not create the table, so no changes were needed there.
+Files changed: site/css/style.css, site/js/settings.js
+![history.html_1280px.png](.agent/screens/m23/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m23/history.html_390px.png)
+![home_1280px.png](.agent/screens/m23/home_1280px.png)
+![home_390px.png](.agent/screens/m23/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m23/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m23/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m23/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m23/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m23/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m23/spools.html_390px.png)
