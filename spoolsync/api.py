@@ -11,6 +11,7 @@ import spoolsync.box as box
 import spoolsync.config as config
 import spoolsync.db as db
 import spoolsync.inventory as inventory
+import spoolsync.qr as qr
 import spoolsync.tagcodec as tagcodec
 import spoolsync.usage as usage
 
@@ -648,3 +649,14 @@ def put_settings(body: dict, request: Request) -> dict:
     request.app.state.cfg = cfg
 
     return {"saved": True, "restart_required": True}
+
+
+@router.get("/qr")
+def get_qr(request: Request, url: str = Query("")) -> dict:
+    if not url:
+        raise HTTPException(400, "url required")
+
+    cfg = request.app.state.cfg
+    token = cfg.get("api", {}).get("token") or ""
+    text = qr.app_link(url, token)
+    return {"text": text, "matrix": qr.qr_matrix(text)}

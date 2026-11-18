@@ -447,3 +447,17 @@ Files changed: README.md, spoolsync/app.py, spoolsync/orca_proxy.py, tests/test_
 ![settings.html_390px.png](.agent/screens/m25/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m25/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m25/spools.html_390px.png)
+
+## [2026-11-18 11:09:45] Milestone 26 done (Qwen): Settings QR backend: spoolsync/qr.py + GET /api/qr
+Added qrcode dependency, spoolsync/qr.py with app_link/qr_matrix, GET /api/qr, and tests/test_qr.py. Follow-up: Added direct test for get_qr function that calls it with a mock request, asserting both the 400 error case and the successful response with text and matrix.
+Files changed: requirements.txt, spoolsync/api.py, spoolsync/qr.py, tests/test_qr.py
+![history.html_1280px.png](.agent/screens/m26/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m26/history.html_390px.png)
+![home_1280px.png](.agent/screens/m26/home_1280px.png)
+![home_390px.png](.agent/screens/m26/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m26/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m26/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m26/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m26/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m26/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m26/spools.html_390px.png)
