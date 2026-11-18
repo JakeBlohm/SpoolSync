@@ -41,6 +41,76 @@
     return list;
   }
 
+  function maskQrText(text) {
+    if (typeof text !== "string") return "";
+    const match = text.match(/token=([^&]*)/);
+    if (match && match[1]) {
+      return text.replace(/token=[^&]*/, "token=****");
+    }
+    return text;
+  }
+
+  let qrTimer = null;
+
+  async function drawQr() {
+    const input = $("app-url");
+    const svg = $("qr");
+    const textEl = $("qr-text");
+    if (!input || !svg) return;
+
+    const value = input.value.trim();
+    try {
+      SS.clearError();
+      const data = await SS.api("/api/qr?url=" + encodeURIComponent(value));
+      const matrix = data && Array.isArray(data.matrix) ? data.matrix : [];
+      const n = matrix.length;
+
+      while (svg.firstChild) {
+        svg.removeChild(svg.firstChild);
+      }
+
+      if (n > 0) {
+        svg.setAttribute("viewBox", "0 0 " + n + " " + n);
+        const ns = "http://www.w3.org/2000/svg";
+
+        const background = document.createElementNS(ns, "rect");
+        background.setAttribute("x", "0");
+        background.setAttribute("y", "0");
+        background.setAttribute("width", String(n));
+        background.setAttribute("height", String(n));
+        background.setAttribute("fill", "white");
+        svg.appendChild(background);
+
+        for (let y = 0; y < n; y += 1) {
+          const row = matrix[y] || [];
+          for (let x = 0; x < row.length; x += 1) {
+            if (row[x] === 1) {
+              const cell = document.createElementNS(ns, "rect");
+              cell.setAttribute("x", String(x));
+              cell.setAttribute("y", String(y));
+              cell.setAttribute("width", "1");
+              cell.setAttribute("height", "1");
+              cell.setAttribute("fill", "black");
+              cell.setAttribute("shape-rendering", "crispEdges");
+              svg.appendChild(cell);
+            }
+          }
+        }
+      }
+
+      if (textEl) {
+        textEl.textContent = maskQrText(data && data.text ? data.text : "");
+      }
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  function scheduleQr() {
+    clearTimeout(qrTimer);
+    qrTimer = setTimeout(drawQr, 300);
+  }
+
   async function loadSettings() {
     const data = await SS.api("/api/settings");
     const cfg = data && typeof data === "object" ? data : {};
@@ -191,7 +261,14 @@
         form.addEventListener("submit", saveSettings);
       }
 
+      const appUrl = $("app-url");
+      if (appUrl) {
+        appUrl.value = location.origin;
+        appUrl.addEventListener("input", scheduleQr);
+      }
+
       await loadSettings();
+      drawQr();
       await loadStatus();
     } catch (e) {
       SS.showError(e.message);

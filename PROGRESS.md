@@ -461,3 +461,18 @@ Files changed: requirements.txt, spoolsync/api.py, spoolsync/qr.py, tests/test_q
 ![settings.html_390px.png](.agent/screens/m26/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m26/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m26/spools.html_390px.png)
+
+## [2026-11-18 11:16:52] Milestone 27 done (Qwen): Settings QR card: 'Connect the app' in settings.html/settings.js
+Added the required settings QR expect texts and made the top nav wrap at 390px.
+Steps: Add 'Connect the app' card to settings.html | Add drawQr logic to settings.js | Fix CSS: box-sizing and nav wrap at 390px
+Files changed: site/css/style.css, site/js/settings.js, site/settings.html
+![history.html_1280px.png](.agent/screens/m27/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m27/history.html_390px.png)
+![home_1280px.png](.agent/screens/m27/home_1280px.png)
+![home_390px.png](.agent/screens/m27/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m27/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m27/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m27/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m27/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m27/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m27/spools.html_390px.png)

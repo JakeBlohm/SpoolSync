@@ -187,7 +187,7 @@
       "title": "Settings QR card: 'Connect the app' in settings.html/settings.js",
       "details": "SPEC 7.8 v2 + 14.3. site/settings.html: new `.card` after API, h2 'Connect the app', a `.field` with label 'Server URL for the app' + input #app-url, `<svg id=\"qr\" width=\"220\" height=\"220\"></svg>`, `<p class=\"meta\" id=\"qr-text\"></p>`, `<p class=\"meta\">Scan with the phone camera to connect the SpoolSync app.</p>`. site/js/settings.js: set #app-url to location.origin; drawQr(): GET '/api/qr?url=' + encodeURIComponent(value) through the shared api.js helper, clear the svg children, set viewBox `0 0 n n`, add a white full-size rect then one black rect (x, y, width 1, height 1) per matrix cell == 1 via document.createElementNS('http://www.w3.org/2000/svg','rect'), attribute shape-rendering=crispEdges. #qr-text shows the text with the token value replaced by '****' when non-empty. Redraw on input (debounce 300 ms). Errors -> .error-banner.\nAlso site/css/style.css: the top nav clips 'Settings' at 390px width. Make the nav link container wrap (flex-wrap: wrap; row-gap: 4px) so all five links are fully visible at 390px.",
       "acceptance": "./check.sh passes. Add 'Connect the app' and 'Scan with the phone camera' to expect['/settings.html'] in .agent/screenshot_plan.json; the browser check finds them and the settings screenshot shows a square QR code.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 28,

@@ -54,6 +54,12 @@ small,
   text-decoration: none;
 }
 
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
 .nav a {
   font-size: 14px;
   color: var(--muted);
@@ -77,7 +83,9 @@ body[data-page="settings"] [data-nav="settings"] {
   }
 
   .nav {
-    overflow-x: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    overflow: visible;
     white-space: nowrap;
   }
 }
