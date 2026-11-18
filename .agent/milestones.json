@@ -243,7 +243,7 @@
       "title": "Docs: README 'Android app' + 'Testing the Orca proxy' sections",
       "details": "README.md only. Section 'Android app': build with `tools/setup_android_sdk.sh` once, then `. tools/android_env.sh && cd android && ./gradlew assembleDebug`; APK at android/app/build/outputs/apk/debug/app-debug.apk; install on a Pixel: enable Developer options + USB debugging, `adb install -r app-debug.apk` (or copy the APK to the phone and open it, allowing 'Install unknown apps'); first run: open SpoolSync Settings page on a PC, scan the 'Connect the app' QR with the Pixel camera -> opens the app and saves URL + token; NFC must be on; write a tag: Inventory -> spool -> Write tag -> hold a blank MIFARE Classic 1K tag. Warn: writing block 7 changes the sector key (to the derived key) - the app can rewrite it later, other tools need that key. Section 'Testing the Orca proxy' (expand the section from milestone 25 if needed): steps to enable, Orca host settings, what to check (Device tab shows SpoolSync dashboard, Upload & Print sends the file to the K2).",
       "acceptance": "./check.sh passes; README.md contains '## Android app' and 'adb install'.",
-      "status": "pending"
+      "status": "in_progress"
     }
   ]
 }
