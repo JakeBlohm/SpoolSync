@@ -229,7 +229,7 @@
       "title": "Android UI part 2: Spool detail + New spool screens",
       "details": "ui/SpoolDetailScreen.kt: loads ApiClient.spool(id); shows label, colour, remaining g, %, location, serial, tag_uid (or 'No tag'); Button 'Write tag' -> navigate 'scan?write={id}'. ui/NewSpoolScreen.kt: preset dropdown (ExposedDropdownMenuBox from presets()), colour hex field (defaults to preset colour_hex), colour name, grams (defaults to preset net_weight_g), location; Save -> createSpool(NewSpool(presetId, colourHex, colourName, remainingG, location)) on IO -> navigate to 'spool/{newId}'. Add a FloatingActionButton 'New spool' on InventoryScreen -> 'new'. Add a pure helper `fun validateNewSpool(colourHex: String, grams: String): String?` (null = ok, else message; colour must match #RRGGBB, grams a positive number) in NewSpoolForm.kt with NewSpoolFormTest.kt (3+ cases).",
       "acceptance": "./check.sh passes incl. NewSpoolFormTest.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 33,
