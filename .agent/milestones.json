@@ -208,7 +208,7 @@
       "title": "Android: MifareIo + TagWriter (pure Kotlin) + FakeMifare unit tests",
       "details": "SPEC 14.4 MifareIo.kt and TagWriter.kt - follow the 5 steps in order (auth default key then derived key; write 4,5,6 then trailer 7 LAST; re-auth with derived; read back 4-6 and compare with contentEquals). Sector 1 = blocks 4-7. companion object { val DEFAULT_KEY = hexToBytes(\"FFFFFFFFFFFF\") }. WriteResult sealed class with object Ok and data class Failed(step, message). Wrap io calls in try/catch and report the current step.\nTests android/app/src/test/java/com/spoolsync/app/TagWriterTest.kt with FakeMifare (test dir) exactly as SPEC 14.4, and a TagPayload built in the test with 16-byte blocks (e.g. '00112233445566778899AABBCCDDEEFF') and trailer = key + 'FF078069' + key with key 'A1B2C3D4E5F6'. Cases: blank tag -> Ok, fake blocks 4..6 == payload, block 7 == trailer, fake keyA == key; already-written tag -> Ok; unknown key -> Failed(step=\"auth\"); corrupting read -> Failed(step=\"verify\"); missing '7' -> Failed(step=\"payload\"); trailer key != key_a_hex -> Failed(step=\"payload\").",
       "acceptance": "./check.sh passes with TagWriterTest (6 tests).",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 31,
