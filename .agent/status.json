@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 29, "summary": "Added ApiClientTest.kt covering spools parsing, auth header, createSpool, tagPayload, spoolByUid 404, 500 ApiException, and parseConnectLink.", "problem": "", "tried": []}
+{"status": "done", "milestone": 30, "summary": "Added pure Kotlin MifareIo, TagWriter, FakeMifare, and TagWriterTest; fixed TagPayload key property access, byte literal, and made FakeMifare read overridable.", "problem": "", "tried": ["changed payload.key_a_hex to payload.keyAHex", "used 0xEE.toByte()", "made FakeMifare open and read override open"]}

@@ -514,3 +514,17 @@ Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android
 ![settings.html_390px.png](.agent/screens/m29/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m29/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m29/spools.html_390px.png)
+
+## [2026-11-18 11:46:14] Milestone 30 done (Qwen): Android: MifareIo + TagWriter (pure Kotlin) + FakeMifare unit tests
+Added pure Kotlin MifareIo, TagWriter, FakeMifare, and TagWriterTest; fixed TagPayload key property access, byte literal, and made FakeMifare read overridable.
+Files changed: android/app/src/main/java/com/spoolsync/app/MifareIo.kt, android/app/src/main/java/com/spoolsync/app/TagWriter.kt, android/app/src/test/java/com/spoolsync/app/FakeMifare.kt, android/app/src/test/java/com/spoolsync/app/TagWriterTest.kt
+![history.html_1280px.png](.agent/screens/m30/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m30/history.html_390px.png)
+![home_1280px.png](.agent/screens/m30/home_1280px.png)
+![home_390px.png](.agent/screens/m30/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m30/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m30/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m30/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m30/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m30/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m30/spools.html_390px.png)
