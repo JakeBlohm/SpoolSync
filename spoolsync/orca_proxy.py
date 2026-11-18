@@ -37,12 +37,9 @@ def make_router(
         timeout=httpx.Timeout(30, read=None),
         transport=transport,
     )
+    client.headers.pop("accept-encoding", None)
     router = APIRouter()
-
-    async def close_client() -> None:
-        await client.aclose()
-
-    router.on_shutdown.append(close_client)
+    router.client = client
 
     async def _forward(request: Request) -> StreamingResponse:
         url = base_url + request.url.path
@@ -52,7 +49,7 @@ def make_router(
         headers = {
             key: value
             for key, value in request.headers.items()
-            if key.lower() not in HOP_HEADERS
+            if key.lower() not in HOP_HEADERS and key.lower() != "accept-encoding"
         }
 
         req = client.build_request(

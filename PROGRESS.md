@@ -431,3 +431,19 @@ Files changed: spoolsync/orca_proxy.py, tests/test_orca_proxy.py
 - **Changes:** screenshot_plan expect gains "Host: not set" (Settings) and "Unverified" (Presets). LESSONS.md: added "every new public function needs a test in the same milestone" (test-gap rounds ran on m15/m20/m22).
 - **System upgrade:** review-fix and test-gap rounds now understand Kotlin. Before, `confirm_review` ignored `.kt` paths (so every Android reviewer finding would be dropped as "not confirmed"), and the test-gap scan never matched `fun` or looked in android/**/src/test. It now flags new pure-Kotlin functions (files without android/androidx imports) that no JUnit test mentions. Tested on a scratch repo. No tuning changes.
 - **Risks:** Android m28-m33. The SDK, Gradle 8.7 and AGP 8.5.2 are already cached in ~/.gradle, so the first build should fit in CHECK_TIMEOUT_SEC=600.
+
+- [2026-11-18 10:56:09] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 11:04:33] Milestone 25 done (Qwen): Orca proxy wiring in create_app (only when orca_proxy.enabled) + README section
+Wired the Orca proxy into create_app only when enabled, closed its AsyncClient from the app lifespan, prevented accept-encoding from reaching upstream, added create_app proxy tests, and documented the Orca Device tab proxy.
+Files changed: README.md, spoolsync/app.py, spoolsync/orca_proxy.py, tests/test_orca_proxy.py
+![history.html_1280px.png](.agent/screens/m25/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m25/history.html_390px.png)
+![home_1280px.png](.agent/screens/m25/home_1280px.png)
+![home_390px.png](.agent/screens/m25/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m25/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m25/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m25/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m25/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m25/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m25/spools.html_390px.png)

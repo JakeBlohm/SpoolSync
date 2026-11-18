@@ -121,6 +121,9 @@ def create_app(config_path=None) -> FastAPI:
                     await task
                 except asyncio.CancelledError:
                     pass
+            proxy_router = getattr(app.state, "orca_proxy_router", None)
+            if proxy_router is not None:
+                await proxy_router.client.aclose()
             if conn is not None:
                 conn.close()
 
@@ -156,6 +159,13 @@ def create_app(config_path=None) -> FastAPI:
             pass
         finally:
             app.state.hub.queues.discard(queue)
+
+    if cfg["orca_proxy"]["enabled"]:
+        from . import orca_proxy
+
+        proxy_router = orca_proxy.make_router(orca_proxy.printer_base_url(cfg))
+        app.state.orca_proxy_router = proxy_router
+        app.include_router(proxy_router)
 
     app.include_router(api.router)
 

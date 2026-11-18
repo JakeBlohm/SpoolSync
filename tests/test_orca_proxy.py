@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from spoolsync import config
+from spoolsync.app import create_app
 from spoolsync.orca_proxy import make_router, printer_base_url
 
 
@@ -26,6 +27,7 @@ class _FakeMoonraker(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/server/info"):
+            self.server.last_accept_encoding = self.headers.get("Accept-Encoding")
             self._send_json(200, {"result": {"klippy_state": "ready"}})
         elif self.path.startswith("/api/version"):
             self._send_json(
@@ -65,19 +67,38 @@ class _FakeMoonraker(BaseHTTPRequestHandler):
 @pytest.fixture
 def fake_moonraker():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _FakeMoonraker)
-    port = server.server_address[1]
+    server.last_accept_encoding = None
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield port
+    yield server
     server.shutdown()
     server.server_close()
     thread.join(timeout=1)
 
 
-def _make_app(port: int) -> FastAPI:
+def _make_app(server: ThreadingHTTPServer) -> FastAPI:
     app = FastAPI()
-    app.include_router(make_router(f"http://127.0.0.1:{port}"))
+    app.include_router(make_router(f"http://127.0.0.1:{server.server_address[1]}"))
     return app
+
+
+def _write_config(tmp_path, enabled: bool, port: int):
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        f"""
+demo: false
+database:
+  path: spoolsync.db
+printer:
+  adapter: fake
+  host: 127.0.0.1
+  port: {port}
+  poll_seconds: 3600
+orca_proxy:
+  enabled: {str(enabled).lower()}
+"""
+    )
+    return config_path
 
 
 def test_server_info_passthrough(fake_moonraker):
@@ -166,3 +187,60 @@ def test_50mb_upload_api_files_local(fake_moonraker):
     data = r.json()
     assert data["bytes"] == expected_len
     assert data["sha256"] == expected_sha
+
+
+def test_create_app_enabled_proxies_server_info(fake_moonraker, tmp_path):
+    config_path = _write_config(tmp_path, True, fake_moonraker.server_address[1])
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/server/info")
+
+    assert response.status_code == 200
+    assert response.json() == {"result": {"klippy_state": "ready"}}
+
+
+def test_create_app_enabled_proxies_api_version(fake_moonraker, tmp_path):
+    config_path = _write_config(tmp_path, True, fake_moonraker.server_address[1])
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/api/version")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "server": "1.1.0",
+        "api": "0.1",
+        "text": "OctoPrint 1.1.0",
+    }
+
+
+def test_create_app_enabled_serves_dashboard(fake_moonraker, tmp_path):
+    config_path = _write_config(tmp_path, True, fake_moonraker.server_address[1])
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/")
+
+    assert response.status_code == 200
+    assert "CFS slots" in response.text
+
+
+def test_create_app_enabled_health(fake_moonraker, tmp_path):
+    config_path = _write_config(tmp_path, True, fake_moonraker.server_address[1])
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+
+def test_create_app_disabled_server_info_404(tmp_path):
+    config_path = _write_config(tmp_path, False, 0)
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/server/info")
+
+    assert response.status_code == 404
+
+
+def test_accept_encoding_not_forwarded(fake_moonraker, tmp_path):
+    config_path = _write_config(tmp_path, True, fake_moonraker.server_address[1])
+    with TestClient(create_app(str(config_path))) as client:
+        response = client.get("/server/info", headers={"Accept-Encoding": "gzip"})
+
+    assert response.status_code == 200
+    assert fake_moonraker.last_accept_encoding is None

@@ -85,6 +85,19 @@ python3 /path/spoolsync-check.py --server http://<lxc-ip>:8000;
 
 Orca appends the G-code path. Add `--warn-only` to make short filament warnings non-fatal.
 
+## Orca Device tab (proxy)
+
+Set in `config.yaml`:
+
+```yaml
+orca_proxy:
+  enabled: true
+printer:
+  host: <printer-ip>
+```
+
+Restart SpoolSync. In OrcaSlicer printer settings -> Connection, set host type to `Octo/Klipper`, hostname `<lxc-ip>:8000`, and click Test. The Device tab then shows SpoolSync, and uploads/prints go to the K2. Moonraker `/websocket` is not proxied yet.
+
 ## Camera via go2rtc
 
 Use a go2rtc URL such as:
