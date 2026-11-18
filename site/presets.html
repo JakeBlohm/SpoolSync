@@ -29,7 +29,7 @@
   </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Name</th><th>Brand</th><th>Material</th><th>Density</th><th>Net g</th><th>Empty spool g</th><th>Nozzle/Bed</th><th>CFS code</th><th>Colour</th></tr></thead>
+      <thead><tr><th>Name</th><th>Brand</th><th>Material</th><th>Density</th><th>Net g</th><th>Empty spool g</th><th>Nozzle/Bed</th><th>CFS code</th><th>Colour</th><th>Actions</th></tr></thead>
       <tbody id="presets-tbody"></tbody>
     </table>
   </div>
@@ -49,6 +49,16 @@
       <label>CFS vendor code <input type="text" id="p-cfs-vendor"></label>
       <label>Colour <input type="color" id="p-colour" value="#000000"></label>
       <div class="dialog-actions"><button type="button" class="btn" id="preset-cancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="code-dialog">
+    <form method="dialog" id="code-form">
+      <h2>Edit CFS code</h2>
+      <label>Material code <input type="text" id="code-material" maxlength="6"></label>
+      <label>Vendor code <input type="text" id="code-vendor" maxlength="4"></label>
+      <label><input type="checkbox" id="code-verified"> Verified on my printer</label>
+      <div class="dialog-actions"><button type="button" class="btn" id="code-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>
   </dialog>
 </main>

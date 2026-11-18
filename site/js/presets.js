@@ -1,23 +1,10 @@
 (function () {
   const SS = window.SS;
   let presets = [];
+  let editingPresetId = null;
 
   function $(id) {
     return document.getElementById(id);
-  }
-
-  function firstKey(obj, keys) {
-    for (const key of keys) {
-      if (obj && Object.prototype.hasOwnProperty.call(obj, key)) return key;
-    }
-    return keys[0];
-  }
-
-  function valueFor(obj, keys) {
-    for (const key of keys) {
-      if (obj && obj[key] !== undefined && obj[key] !== null && obj[key] !== "") return obj[key];
-    }
-    return "";
   }
 
   function safeColour(value, fallback) {
@@ -30,53 +17,72 @@
     return Number.isFinite(n) ? String(n) : String(value);
   }
 
-  function densityKey() {
-    return firstKey(presets[0], ["density_g_cm3", "density"]);
-  }
-
-  function netKey() {
-    return firstKey(presets[0], ["net_g", "net_weight_g", "net_weight"]);
-  }
-
-  function emptySpoolKey() {
-    return firstKey(presets[0], ["empty_spool_g", "empty_spool_weight_g", "empty_spool"]);
-  }
-
-  function nozzleKey() {
-    return firstKey(presets[0], ["nozzle_temp_c", "nozzle_temp"]);
-  }
-
-  function bedKey() {
-    return firstKey(presets[0], ["bed_temp_c", "bed_temp"]);
-  }
-
-  function cfsMaterialKey() {
-    return firstKey(presets[0], ["cfs_material_code", "material_code"]);
-  }
-
-  function cfsVendorKey() {
-    return firstKey(presets[0], ["cfs_vendor_code", "vendor_code"]);
-  }
-
-  function colourKey() {
-    return firstKey(presets[0], ["colour_hex", "color_hex"]);
-  }
-
   function tempText(preset) {
-    const parts = [
-      valueFor(preset, ["nozzle_temp_c", "nozzle_temp"]),
-      valueFor(preset, ["bed_temp_c", "bed_temp"]),
-    ]
-      .filter((value) => value !== "")
+    const parts = [preset.nozzle_temp, preset.bed_temp]
+      .filter((value) => value !== undefined && value !== null && value !== "")
       .map(numberText);
     return parts.join(" / ");
   }
 
   function cfsText(preset) {
-    const material = valueFor(preset, ["cfs_material_code", "material_code"]);
-    const vendor = valueFor(preset, ["cfs_vendor_code", "vendor_code"]);
+    const material = preset.cfs_material_code;
+    const vendor = preset.cfs_vendor_code;
     if (material && vendor) return material + " / " + vendor;
-    return material || vendor;
+    if (material) return material;
+    if (vendor) return vendor;
+    return "";
+  }
+
+  function cfsBadge(preset) {
+    if (preset.cfs_verified) {
+      return SS.el("span", { class: "badge muted" }, "Verified");
+    }
+    return SS.el(
+      "span",
+      { class: "badge warn", title: "Code is a guess - check it on the printer" },
+      "Unverified"
+    );
+  }
+
+  function openCodeDialog(preset) {
+    editingPresetId = preset.id;
+    $("code-material").value = preset.cfs_material_code || "";
+    $("code-vendor").value = preset.cfs_vendor_code || "";
+    $("code-verified").checked = Boolean(preset.cfs_verified);
+    $("code-dialog").showModal();
+  }
+
+  async function submitCode(event) {
+    event.preventDefault();
+    try {
+      await SS.api(`/api/presets/${editingPresetId}`, {
+        method: "PATCH",
+        body: {
+          cfs_material_code: $("code-material").value.trim().toUpperCase(),
+          cfs_vendor_code: $("code-vendor").value.trim().toUpperCase(),
+          cfs_verified: $("code-verified").checked,
+        },
+      });
+      $("code-dialog").close();
+      await loadPresets();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  function addMetaNote() {
+    const toolbar = document.querySelector(".toolbar");
+    if (!toolbar) return;
+    const existing = toolbar.nextElementSibling;
+    if (existing && existing.tagName === "P" && existing.classList.contains("meta")) return;
+    toolbar.insertAdjacentElement(
+      "afterend",
+      SS.el(
+        "p",
+        { class: "meta" },
+        "Unverified CFS codes are guesses - the printer may show the wrong material until you correct them."
+      )
+    );
   }
 
   function renderTable() {
@@ -84,13 +90,13 @@
     while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
 
     if (!presets.length) {
-      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "9" }, "No presets found")));
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "10" }, "No presets found")));
       return;
     }
 
     presets.forEach((preset) => {
       const swatch = SS.el("div", { class: "swatch sm" });
-      swatch.style.background = safeColour(valueFor(preset, ["colour_hex", "color_hex"]), "#ccc");
+      swatch.style.background = safeColour(preset.colour_hex, "#ccc");
 
       tbody.append(
         SS.el(
@@ -99,12 +105,17 @@
           SS.el("td", {}, preset.name || "Preset " + preset.id),
           SS.el("td", {}, preset.brand || ""),
           SS.el("td", {}, preset.material || ""),
-          SS.el("td", {}, numberText(valueFor(preset, ["density_g_cm3", "density"]))),
-          SS.el("td", {}, numberText(valueFor(preset, ["net_g", "net_weight_g", "net_weight"]))),
-          SS.el("td", {}, numberText(valueFor(preset, ["empty_spool_g", "empty_spool_weight_g", "empty_spool"]))),
+          SS.el("td", {}, numberText(preset.density_g_cm3)),
+          SS.el("td", {}, numberText(preset.net_weight_g)),
+          SS.el("td", {}, numberText(preset.spool_weight_g)),
           SS.el("td", {}, tempText(preset)),
-          SS.el("td", {}, cfsText(preset)),
-          SS.el("td", {}, swatch)
+          SS.el("td", {}, cfsText(preset), " ", cfsBadge(preset)),
+          SS.el("td", {}, swatch),
+          SS.el(
+            "td",
+            {},
+            SS.el("button", { class: "btn", onclick: () => openCodeDialog(preset) }, "Edit code")
+          )
         )
       );
     });
@@ -129,15 +140,15 @@
         name: $("p-name").value.trim(),
         brand: $("p-brand").value.trim(),
         material: $("p-material").value.trim(),
-        [colourKey()]: $("p-colour").value,
+        colour_hex: $("p-colour").value,
       };
 
       const numericFields = [
-        ["p-density", densityKey()],
-        ["p-net-weight", netKey()],
-        ["p-empty-spool", emptySpoolKey()],
-        ["p-nozzle-temp", nozzleKey()],
-        ["p-bed-temp", bedKey()],
+        ["p-density", "density_g_cm3"],
+        ["p-net-weight", "net_weight_g"],
+        ["p-empty-spool", "spool_weight_g"],
+        ["p-nozzle-temp", "nozzle_temp"],
+        ["p-bed-temp", "bed_temp"],
       ];
 
       numericFields.forEach(([id, key]) => {
@@ -147,8 +158,8 @@
 
       const cfsMaterial = $("p-cfs-material").value.trim();
       const cfsVendor = $("p-cfs-vendor").value.trim();
-      if (cfsMaterial) body[cfsMaterialKey()] = cfsMaterial;
-      if (cfsVendor) body[cfsVendorKey()] = cfsVendor;
+      if (cfsMaterial) body.cfs_material_code = cfsMaterial;
+      if (cfsVendor) body.cfs_vendor_code = cfsVendor;
 
       await SS.api("/api/presets", { method: "POST", body });
       $("dlg-add-preset").close();
@@ -185,10 +196,13 @@
     $("preset-cancel").addEventListener("click", () => $("dlg-add-preset").close());
     $("form-add-preset").addEventListener("submit", submitAdd);
     $("import-file").addEventListener("change", handleImport);
+    $("code-cancel").addEventListener("click", () => $("code-dialog").close());
+    $("code-form").addEventListener("submit", submitCode);
   }
 
   async function init() {
     try {
+      addMetaNote();
       bindEvents();
       await loadPresets();
     } catch (err) {

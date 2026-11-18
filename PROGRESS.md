@@ -355,3 +355,18 @@ Files changed: spoolsync/api.py, spoolsync/db.py, spoolsync/inventory.py, spools
 ![settings.html_390px.png](.agent/screens/m20/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m20/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m20/spools.html_390px.png)
+
+## [2026-11-18 10:26:35] Milestone 21 done (Qwen): Fix (!!): Presets page - Unverified badge, Edit code dialog, Empty spool g column
+Updated screenshot plan expected values for the presets page.
+Steps: Fix key reading in presets.js — remove fallbacks, use exact API keys | Add CFS badges, Edit code button, meta paragraph, and code dialog | Update screenshot plan with new expected values
+Files changed: site/js/presets.js, site/presets.html
+![history.html_1280px.png](.agent/screens/m21/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m21/history.html_390px.png)
+![home_1280px.png](.agent/screens/m21/home_1280px.png)
+![home_390px.png](.agent/screens/m21/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m21/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m21/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m21/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m21/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m21/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m21/spools.html_390px.png)
