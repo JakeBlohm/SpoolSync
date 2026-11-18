@@ -85,9 +85,41 @@ python3 /path/spoolsync-check.py --server http://<lxc-ip>:8000;
 
 Orca appends the G-code path. Add `--warn-only` to make short filament warnings non-fatal.
 
-## Orca Device tab (proxy)
+## Android app
 
-Set in `config.yaml`:
+Build the Android SDK once:
+
+```bash
+tools/setup_android_sdk.sh
+```
+
+Then build the debug APK:
+
+```bash
+. tools/android_env.sh
+cd android
+./gradlew assembleDebug
+```
+
+The APK is written to:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install it on a Pixel:
+
+1. Enable Developer options and USB debugging on the phone.
+2. Run `adb install -r app-debug.apk` from the build machine, or copy the APK to the phone and open it, allowing 'Install unknown apps'.
+3. On first run, open the SpoolSync Settings page on a PC, scan the 'Connect the app' QR code with the Pixel camera, and let the app save the server URL and token.
+4. Keep NFC on.
+5. To write a tag, open Inventory, choose a spool, tap Write tag, and hold a blank MIFARE Classic 1K tag to the phone.
+
+Warning: writing block 7 changes the sector key to the derived key. The app can rewrite the tag later, but other tools need that key to access the tag.
+
+## Testing the Orca proxy
+
+Enable the proxy in `config.yaml`:
 
 ```yaml
 orca_proxy:
@@ -96,7 +128,13 @@ printer:
   host: <printer-ip>
 ```
 
-Restart SpoolSync. In OrcaSlicer printer settings -> Connection, set host type to `Octo/Klipper`, hostname `<lxc-ip>:8000`, and click Test. The Device tab then shows SpoolSync, and uploads/prints go to the K2. Moonraker `/websocket` is not proxied yet.
+Restart SpoolSync. In OrcaSlicer printer settings -> Connection, set host type to `Octo/Klipper`, hostname `<lxc-ip>:8000`, and click Test.
+
+Check that:
+
+- The Device tab shows the SpoolSync dashboard.
+- Upload & Print sends the G-code file to the K2.
+- Moonraker `/websocket` is not proxied yet.
 
 ## Camera via go2rtc
 
