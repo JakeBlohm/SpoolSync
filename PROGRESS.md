@@ -724,3 +724,19 @@ Files changed: tests/test_probe_k2.py, tools/probe_k2.py
 - LESSONS: real API envelope in fixtures; .btn for link-buttons. Shared KB: same two rules (general.md, web.md).
 - Tuning: unchanged (CHECK_TIMEOUT_SEC 600).
 - Risk: the tag crypto keys/vectors are still unverified until a real tag dump lands in tests/fixtures/real_tag.bin (the test is skipped). The xfail Key-A vector passes.
+
+- [2026-11-18 15:53:04] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 15:55:11] Milestone 42 done (Qwen): CSS: .btn links look identical to .btn buttons (Export JSON)
+Made .btn links render identically to .btn buttons by adding display, font, and text-decoration rules to site/css/style.css.
+Files changed: site/css/style.css
+![history.html_1280px.png](.agent/screens/m42/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m42/history.html_390px.png)
+![home_1280px.png](.agent/screens/m42/home_1280px.png)
+![home_390px.png](.agent/screens/m42/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m42/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m42/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m42/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m42/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m42/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m42/spools.html_390px.png)
