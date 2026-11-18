@@ -583,3 +583,13 @@ Files changed: android/app/src/main/java/com/spoolsync/app/NewSpoolForm.kt, andr
 ![settings.html_390px.png](.agent/screens/m32/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m32/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m32/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m32)
+- **Going well:** m35, m31, m32 all done by Qwen (m31 auto-split into 3 steps, 9 min, first try). The Android app now has Settings + connect link, Inventory, Presets, Spool detail, New spool; network calls run on Dispatchers.IO with try/catch; the manifest has the `spoolsync://connect` deep link.
+- **check.sh honesty:** added a broken function to `ui/SpoolDetailScreen.kt` -> FAILED (Kotlin `e:` lines); swapped an import to a wrong package -> FAILED; restored, PASSED (178 pytest + gradle + browser check, ~35 s).
+- **Wasted time:** m32 try 1 (8 min) ended with 3 Aider auto-test rounds spent guessing Compose imports (`ExposedDropdownMenu`/`menuAnchor` are scope members, `Alignment` is `androidx.compose.ui`).
+- **System upgrade:** new `tools/kt_hints.py` indexes every Gradle-cache jar + android.jar (once, ~12 s, cached) and check.sh now prints `KT HINT: X -> import ...` / "member of ...Scope: no import" for every `Unresolved reference`, so Qwen sees the exact fix inside its own auto-test loop. Orchestrator (staging): `summarise_failure` keeps `HINT:` / `TEST FAILED:` lines verbatim instead of letting the LLM summary drop them. No tuning changes.
+- **Milestones:** m33 now says to replace AppNav's two placeholder `scan` routes with one `scan?write={id}` route (IntType, default -1) and use `startsWith("scan")` for the bottom-nav highlight.
+- **Knowledge base:** kt_hints.py promoted to overnight-knowledge/tools; web.md gained the rule.
+- **Screens:** the web pages are unchanged since m27 (milestones 28-32 were Android only), so the screenshots were not re-reviewed. The Android UI can't be screenshotted headless.
+- **Risks:** m33's NFC code can only really be tested on the user's Pixel. Compose screens are checked for compile errors only.

@@ -105,6 +105,8 @@ PYEOF
     rc=$?
     if [[ $rc -ne 0 ]]; then
       grep -E "^e: |error:|FAILED|What went wrong|Could not|expected|but was" ${TMPDIR:-/tmp}/gradle.log | head -n 40
+      # The correct import (or 'scope member, no import') for every 'Unresolved reference: X'.
+      [[ -f tools/kt_hints.py ]] && timeout 120 python3 tools/kt_hints.py ${TMPDIR:-/tmp}/gradle.log
       # Name each failing Kotlin unit test and its assertion message (gradle -q hides them).
       python3 - <<'PYEOF'
 import glob, os, xml.etree.ElementTree as ET
