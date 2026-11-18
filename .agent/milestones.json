@@ -158,7 +158,7 @@
       "id": 23,
       "title": "Fix: mobile layout - box-sizing, Spools table scroll, Settings Status host:port",
       "details": "Seen in the 390px screenshots. Files: site/css/style.css, site/spools.html, site/js/spools.js, site/js/settings.js.\n1) style.css: first rule `*, *::before, *::after { box-sizing: border-box; }` (inputs overflow their cards at 390px). Make sure `.table-wrap { overflow-x: auto; }` exists.\n2) Spools page: the table must be inside `<div class=\"table-wrap\">` (if spools.js creates the table, wrap it there) so the Weigh/Edit/Archive column is reachable at 390px. Add an empty `<th>` header for the swatch column so headers line up.\n3) site/js/settings.js Status card (~line 172): it shows 'Host: 0' because it reads the wrong object. /api/printer returns top-level `host` and `port` - use `printer.host` and `printer.port` from that response: text `host ? host + ':' + port : 'not set'`.",
-      "acceptance": "./check.sh passes; on /settings.html Status shows 'Host: not set' with the default config (add 'Host: not set' to .agent/screenshot_plan.json expect for /settings.html); at 390px no input sticks out of its card (check the screenshot).",
+      "acceptance": "./check.sh passes; on /settings.html Status shows 'Host: not set' with the default config (the manager adds that expect text to .agent/screenshot_plan.json - do NOT edit that file, it is protected); at 390px no input sticks out of its card and the Spools table scrolls horizontally inside .table-wrap (check the screenshot).",
       "status": "pending"
     },
     {

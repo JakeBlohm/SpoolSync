@@ -370,3 +370,10 @@ Files changed: site/js/presets.js, site/presets.html
 ![settings.html_390px.png](.agent/screens/m21/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m21/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m21/spools.html_390px.png)
+
+## [2026-11-18] Manager review (after m21)
+- **Going well:** m19-m21 (the playtest "!!" fixes) each passed on Qwen's first try in 4-6 min with no escalations. check.sh verified honest: a JS syntax error in site/js/presets.js made the browser check fail (expected Presets text missing); restored and passing (152 tests).
+- **Screenshots:** Presets page now shows Unverified/Verified badges, Edit code buttons and the Empty spool g column correctly; dashboard % matches SPEC. Mobile issues are already queued in m23.
+- **Changes:** m23 no longer asks Qwen to edit `.agent/screenshot_plan.json` (protected - edits get reverted); I'll add the 'Host: not set' expect after m23 lands. LESSONS.md: replaced the "add expect text" rule with "never edit protected files".
+- **System upgrade:** the auto-split planner now gets the protected-file list and drops steps that only touch them - m21 spent a whole Qwen step (~2 min) editing screenshot_plan.json, which was then reverted. Tuning: CHECK_TIMEOUT_SEC 180 -> 600 in .agent/tuning.json, because the first cold Gradle assembleDebug+test run (m28+) will exceed 180s.
+- **Risks:** Android milestones (28-33) are next big unknown - first gradle build may be slow; CHECK_TIMEOUT may need raising if gradle times out.
