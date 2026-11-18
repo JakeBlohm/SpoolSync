@@ -554,3 +554,18 @@ Files changed: android/app/src/main/java/com/spoolsync/app/ApiClient.kt, android
 ![settings.html_390px.png](.agent/screens/m35/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m35/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m35/spools.html_390px.png)
+
+## [2026-11-18 12:07:45] Milestone 31 done (Qwen): Android UI part 1: Prefs, navigation, Settings + connect link, Inventory, Presets screens
+Fixed Android UI compile errors by using ApiClient instances and the actual model property names.
+Steps: Prefs.kt and SettingsScreen.kt | InventoryScreen.kt and PresetsScreen.kt | AppNav.kt and MainActivity.kt
+Files changed: android/app/src/main/java/com/spoolsync/app/MainActivity.kt, android/app/src/main/java/com/spoolsync/app/Prefs.kt, android/app/src/main/java/com/spoolsync/app/ui/AppNav.kt, android/app/src/main/java/com/spoolsync/app/ui/InventoryScreen.kt, android/app/src/main/java/com/spoolsync/app/ui/PresetsScreen.kt, android/app/src/main/java/com/spoolsync/app/ui/SettingsScreen.kt
+![history.html_1280px.png](.agent/screens/m31/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m31/history.html_390px.png)
+![home_1280px.png](.agent/screens/m31/home_1280px.png)
+![home_390px.png](.agent/screens/m31/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m31/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m31/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m31/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m31/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m31/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m31/spools.html_390px.png)
