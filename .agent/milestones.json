@@ -180,7 +180,7 @@
       "title": "Settings QR backend: spoolsync/qr.py + GET /api/qr",
       "details": "SPEC 14.3. Add `qrcode>=7.4` to requirements.txt. New spoolsync/qr.py with app_link(url, token) and qr_matrix(text) exactly as SPEC 14.3 (from __future__ import annotations first). spoolsync/api.py: `@router.get(\"/qr\")` with `url: str = \"\"` query -> 400 'url required' if empty; else {\"text\": app_link(url, cfg['api']['token']), \"matrix\": qr_matrix(text)} (get cfg the same way /api/settings does). Tests tests/test_qr.py per SPEC 14.3.",
       "acceptance": "./check.sh passes (venv reinstalls requirements because requirements.txt changed); tests/test_qr.py passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 27,
