@@ -569,3 +569,17 @@ Files changed: android/app/src/main/java/com/spoolsync/app/MainActivity.kt, andr
 ![settings.html_390px.png](.agent/screens/m31/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m31/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m31/spools.html_390px.png)
+
+## [2026-11-18 12:18:31] Milestone 32 done (Qwen): Android UI part 2: Spool detail + New spool screens
+Fixed SpoolDetailScreen Compose Alignment import and made remainingG null-safe.
+Files changed: android/app/src/main/java/com/spoolsync/app/NewSpoolForm.kt, android/app/src/main/java/com/spoolsync/app/ui/AppNav.kt, android/app/src/main/java/com/spoolsync/app/ui/InventoryScreen.kt, android/app/src/main/java/com/spoolsync/app/ui/NewSpoolScreen.kt, android/app/src/main/java/com/spoolsync/app/ui/SpoolDetailScreen.kt, android/app/src/test/java/com/spoolsync/app/NewSpoolFormTest.kt
+![history.html_1280px.png](.agent/screens/m32/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m32/history.html_390px.png)
+![home_1280px.png](.agent/screens/m32/home_1280px.png)
+![home_390px.png](.agent/screens/m32/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m32/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m32/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m32/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m32/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m32/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m32/spools.html_390px.png)

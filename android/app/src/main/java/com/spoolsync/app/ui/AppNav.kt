@@ -90,14 +90,18 @@ fun AppNav(context: Context) {
             composable("scan") {
                 Text("Scan")
             }
+            composable("scan?write={id}") {
+                Text("Scan")
+            }
             composable("settings") {
                 SettingsScreen(context)
             }
-            composable("spool/{id}") {
-                Text("Spool detail")
+            composable("spool/{id}") { backStackEntry ->
+                val spoolId = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: 0
+                SpoolDetailScreen(context, spoolId) { route -> navController.navigate(route) }
             }
             composable("new") {
-                Text("New spool")
+                NewSpoolScreen(context) { route -> navController.navigate(route) }
             }
         }
     }

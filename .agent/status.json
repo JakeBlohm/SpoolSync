@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 31, "summary": "Fixed Android UI compile errors by using ApiClient instances and the actual model property names.", "problem": "", "tried": ["Changed screens to construct ApiClient with UrlConnectionHttp", "Used camelCase model properties", "Removed invalid weight import"]}
+{"status": "done", "milestone": 32, "summary": "Fixed SpoolDetailScreen Compose Alignment import and made remainingG null-safe.", "problem": "", "tried": ["Replaced foundation.layout.Alignment with ui.Alignment", "Used remainingG?.toInt() ?: 0"]}
