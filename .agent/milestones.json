@@ -271,13 +271,20 @@
       "title": "WebSocket /ws respects api.token",
       "details": "When cfg api.token is set, /ws must require `?token=<token>` (close with code 1008 otherwise, before accept is fine). site/js/dashboard.js appends `?token=` + encodeURIComponent(localStorage spoolsync_token) when present. Tests: token set + no token -> connection refused; correct token -> receives {\"type\": \"hello\"}; no token configured -> works without query.",
       "acceptance": "./check.sh passes; tests in tests/test_app.py.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 40,
       "title": "Presets page at 390px: Unverified badge and 'Edit code' visible",
       "details": "At 390px the presets table is cut off on the right, hiding the CFS code column, the Unverified badge and the Edit code button. Wrap the table in a `.table-scroll` div (overflow-x:auto) like the Spools page, and put the CFS code / badge / Edit code cell FIRST after Name on narrow screens is NOT required - scrolling is enough. Also make the 'Export JSON' button use the same button style as 'Add preset'.",
       "acceptance": "./check.sh passes; browser check screenshots at 390px show a horizontal scroll container on presets.html.",
+      "status": "pending"
+    },
+    {
+      "id": 41,
+      "title": "Fix tools/probe_k2.py: read result.status (not result.objects) + Moonraker files list shape",
+      "details": "Real K2 run showed box/print_stats/virtual_sdcard 'missing' although query_raw.json was fetched OK: Moonraker's /printer/objects/query returns {\"result\": {\"eventtime\": ..., \"status\": {...}}} (SPEC 5.8 and printer/moonraker.py already use result.status). In tools/probe_k2.py read result.get(\"status\") only (no fallback to \"objects\"). Also /server/files/list?root=gcodes returns {\"result\": [ {\"path\", \"modified\", ...} ]} - read the list from data[\"result\"]. Fix tests/test_probe_k2.py fixtures to the real shapes (result.status; files under result) so the test would have caught this. summary.txt must report box ok/missing from result.status.",
+      "acceptance": "./check.sh passes; tests/test_probe_k2.py uses result.status and result-wrapped files list.",
       "status": "pending"
     }
   ]
