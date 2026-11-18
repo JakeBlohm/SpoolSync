@@ -46,12 +46,6 @@
     return value === null || value === undefined ? 0 : Number(value) || 0;
   }
 
-  function totalG(slot) {
-    const spool = slot.spool || {};
-    const value = spool.total_grams !== undefined ? spool.total_grams : spool.initial_g;
-    return value === null || value === undefined ? 0 : Number(value) || 0;
-  }
-
   function isLow(slot) {
     const spool = slot.spool || {};
     if (spool.low === true) return true;
@@ -184,7 +178,6 @@
     normalizeSlot,
     collectSlotNumbers,
     remainingG,
-    totalG,
     isLow,
     neededItems,
     debounce,

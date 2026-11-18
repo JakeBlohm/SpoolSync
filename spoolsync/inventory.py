@@ -13,6 +13,7 @@ _SPOOL_FIELDS = (
     "colour_name",
     "remaining_g",
     "initial_g",
+    "full_g",
     "low_threshold_g",
     "tag_uid",
     "location",
@@ -33,6 +34,7 @@ _SPOOL_SELECT = """
         s.colour_name,
         s.remaining_g,
         s.initial_g,
+        p.net_weight_g AS full_g,
         s.low_threshold_g,
         s.tag_uid,
         s.location,
@@ -70,11 +72,13 @@ def _spool_dict(row) -> dict:
 
     remaining_raw = float(row["remaining_g"])
     initial_raw = float(row["initial_g"])
+    full_raw = float(row["full_g"])
     low_threshold_g = float(row["low_threshold_g"])
 
     remaining_g = round(remaining_raw, 1)
     initial_g = round(initial_raw, 1)
-    percent = round(100 * remaining_raw / initial_raw) if initial_raw else 0
+    full_g = round(full_raw, 1)
+    percent = min(100, round(100 * remaining_raw / full_raw)) if full_raw else 0
 
     preset_name = row["preset_name"] or ""
     colour_name = row["colour_name"] or ""
@@ -90,6 +94,7 @@ def _spool_dict(row) -> dict:
         "label": f"{preset_name} {colour_name}".strip(),
         "remaining_g": remaining_g,
         "initial_g": initial_g,
+        "full_g": full_g,
         "percent": percent,
         "low": remaining_raw <= low_threshold_g,
         "low_threshold_g": low_threshold_g,

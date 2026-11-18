@@ -7,7 +7,6 @@
     collectSlotNumbers,
     spoolText,
     remainingG,
-    totalG,
     isLow,
     topRow,
     emptyCard,
@@ -32,8 +31,7 @@
     }
 
     const remaining = remainingG(slot);
-    const total = totalG(slot);
-    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((remaining / total) * 100))) : 0;
+    const pct = Number(slot.spool.percent) || 0;
     const low = isLow(slot);
 
     const info = SS.el("div", { class: "slot-info" });

@@ -131,7 +131,7 @@
       "title": "Fix (!!): % = remaining_g / preset net_weight_g (full spool) on dashboard + spools page",
       "details": "User bug: % must be remaining / a FULL spool (preset net_weight_g), not / initial_g. SPEC 5.1, 7.4, 7.5, 14.1.\n1) spoolsync/inventory.py: add `p.net_weight_g AS full_g` to _SPOOL_SELECT and \"full_g\" to _SPOOL_FIELDS (after initial_g). In _spool_dict: full_raw = float(row[\"full_g\"]); add key \"full_g\": round(full_raw, 1); percent = min(100, round(100 * remaining_raw / full_raw)) if full_raw else 0. Leave initial_g in the dict unchanged.\n2) site/js/dashboard.js renderSlot (lines ~35-48): replace the totalG()/pct computation with `const pct = Number(slot.spool.percent) || 0;` and use it for the text and the bar width. Delete totalG from site/js/dashboard_helpers.js (function + export) and its import in dashboard.js; remove any totalG test in tests/test_dashboard_helpers.py.\n3) site/js/spools.js already uses spool.percent - verify it, change nothing else.\n4) tests/test_inventory.py: add test_percent_uses_full_spool: create_spool(conn, 3, remaining_g=640) then apply_usage(conn, id, 20, 'manual') -> percent == 62, full_g == 1000.0, initial_g == 640.0; and test_percent_capped: create_spool(conn, 3, remaining_g=1100) -> percent == 100. Keep test_percent_and_low (still 9).\n5) .agent/screenshot_plan.json is already updated by the manager to expect '62%' (not '97%').",
       "acceptance": "./check.sh passes: pytest incl. the two new tests; the browser check finds '620 g \u00b7 62%' on / and '62%' on /spools.html; 'totalG' no longer appears in site/js/.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 20,

@@ -326,3 +326,18 @@ em commits to local `main`. `origin/overnight-main` is currently the same commit
 
 [2026-11-17 18:31:05] finished (exit 0)
 
+
+## [2026-11-18 10:12:26] Milestone 19 done (Qwen): Fix (!!): % = remaining_g / preset net_weight_g (full spool) on dashboard + spools page
+Added percent tests proving percent uses preset full spool weight and is capped at 100.
+Steps: Add full_g to spool dict and fix percent in inventory.py | Use spool.percent in dashboard JS and remove totalG | Add percent tests to test_inventory.py
+Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, spoolsync/inventory.py, tests/test_inventory.py
+![history.html_1280px.png](.agent/screens/m19/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m19/history.html_390px.png)
+![home_1280px.png](.agent/screens/m19/home_1280px.png)
+![home_390px.png](.agent/screens/m19/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m19/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m19/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m19/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m19/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m19/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m19/spools.html_390px.png)

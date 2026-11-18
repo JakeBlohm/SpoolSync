@@ -214,3 +214,22 @@ def test_percent_and_low(conn):
     assert result["percent"] == 9
     assert result["low"] is True
     assert result["low_threshold_g"] == 100.0
+
+
+def test_percent_uses_full_spool(conn):
+    s = create_spool(conn, 3, remaining_g=640)
+
+    assert s["initial_g"] == 640.0
+    assert s["full_g"] == 1000.0
+
+    s2 = apply_usage(conn, s["id"], 20, "manual")
+
+    assert s2["percent"] == 62
+    assert s2["full_g"] == 1000.0
+    assert s2["initial_g"] == 640.0
+
+
+def test_percent_capped(conn):
+    s = create_spool(conn, 3, remaining_g=1100)
+
+    assert s["percent"] == 100
