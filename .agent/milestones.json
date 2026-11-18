@@ -250,7 +250,7 @@
       "title": "Verify review fixes: tag-link + Orca token exemption compile and pass",
       "details": "A reviewer edited these files by hand without a Kotlin compiler: android/app/src/main/java/com/spoolsync/app/ApiClient.kt (TagPayloadRequest gained `link: Boolean` with NO default; new `TagLinkRequest` and `linkTag(spoolId, uid): Spool`), android/app/src/main/java/com/spoolsync/app/ui/ScanScreen.kt (MifareClassic.get null check BEFORE tagPayload; `client.linkTag(writeId, uid)` only after WriteResult.Ok), android/app/src/test/java/com/spoolsync/app/ApiClientTest.kt (body now `{\"uid\":\"60EA1221\",\"link\":false}`; new link_tag test). Server side (spoolsync/api.py, spoolsync/app.py) already passes pytest. Run ./check.sh; fix ONLY compile/test errors. Do not change behaviour: tagPayload must send link=false, and the UID is linked only after a verified write. See SPEC 15.",
       "acceptance": "./check.sh passes (pytest + gradle assembleDebug testDebugUnitTest).",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 37,
