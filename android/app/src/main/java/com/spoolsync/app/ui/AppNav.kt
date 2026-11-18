@@ -1,6 +1,7 @@
 package com.spoolsync.app.ui
 
 import android.content.Context
+import android.nfc.Tag
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
@@ -16,13 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun AppNav(context: Context) {
+fun AppNav(context: Context, tags: StateFlow<Tag?>) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -30,7 +34,7 @@ fun AppNav(context: Context) {
     val selected = when {
         currentRoute == "inventory" -> 0
         currentRoute == "presets" -> 1
-        currentRoute == "scan" -> 2
+        currentRoute?.startsWith("scan") == true -> 2
         currentRoute == "settings" -> 3
         else -> 0
     }
@@ -87,11 +91,12 @@ fun AppNav(context: Context) {
             composable("presets") {
                 PresetsScreen(context)
             }
-            composable("scan") {
-                Text("Scan")
-            }
-            composable("scan?write={id}") {
-                Text("Scan")
+            composable("scan?write={id}", arguments = listOf(navArgument("id") { type = NavType.IntType; defaultValue = -1 })) { backStackEntry ->
+                ScanScreen(
+                    context = context,
+                    tags = tags,
+                    writeId = backStackEntry.arguments?.getInt("id")?.takeIf { it >= 0 }
+                ) { route -> navController.navigate(route) }
             }
             composable("settings") {
                 SettingsScreen(context)

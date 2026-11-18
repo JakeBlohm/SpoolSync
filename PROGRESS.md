@@ -593,3 +593,20 @@ Files changed: android/app/src/main/java/com/spoolsync/app/NewSpoolForm.kt, andr
 - **Knowledge base:** kt_hints.py promoted to overnight-knowledge/tools; web.md gained the rule.
 - **Screens:** the web pages are unchanged since m27 (milestones 28-32 were Android only), so the screenshots were not re-reviewed. The Android UI can't be screenshotted headless.
 - **Risks:** m33's NFC code can only really be tested on the user's Pixel. Compose screens are checked for compile errors only.
+
+- [2026-11-18 12:26:07] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-18 12:33:07] Milestone 33 done (Qwen): Android: NfcSession + Scan screen (read mode + write mode)
+AppNav.kt already has the single scan?write={id} route calling ScanScreen with tags StateFlow, correct bottom-nav selection, and no Text("Scan") placeholder. All acceptance criteria met.
+Steps: Create NfcSession.kt with MifareClassicIo | Add NFC reader mode to MainActivity | Create ui/ScanScreen.kt | Replace placeholder scan routes in AppNav.kt
+Files changed: android/app/src/main/java/com/spoolsync/app/MainActivity.kt, android/app/src/main/java/com/spoolsync/app/NfcSession.kt, android/app/src/main/java/com/spoolsync/app/ui/AppNav.kt, android/app/src/main/java/com/spoolsync/app/ui/ScanScreen.kt
+![history.html_1280px.png](.agent/screens/m33/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m33/history.html_390px.png)
+![home_1280px.png](.agent/screens/m33/home_1280px.png)
+![home_390px.png](.agent/screens/m33/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m33/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m33/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m33/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m33/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m33/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m33/spools.html_390px.png)
