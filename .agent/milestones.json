@@ -388,7 +388,7 @@
     {
       "id": 511,
       "title": "site/camera.html + site/js/camera.js player with watchdog",
-      "status": "in_progress",
+      "status": "done",
       "details": "SPEC 16.8 player page. Create site/camera.html (full-page, black background, <div id=\"cam\"></div>, <script type=\"module\" src=\"/js/camera.js\">; no nav needed). Create site/js/camera.js: fetch /api/printer (use the helper in site/js/api.js); if camera_base or camera_stream is empty, put the text 'Camera not configured - set it in Settings.' into #cam and STOP (no other network request). Otherwise `const { VideoStream } = await import(base + '/video-stream.js')`, define class SpoolCamera extends VideoStream with constructor calling super() then this.mode='mse'; this.background=true; override onconnect(){ const r=super.onconnect(); if(this.video) this.video.controls=false; return r; }. customElements.define('spool-camera', SpoolCamera) only if not already defined; create the element, set el.src = new URL(base + '/api/ws?src=' + encodeURIComponent(stream), location.href) with protocol http->ws / https->wss, append to #cam. Watchdog setInterval 2000 ms: track video.currentTime; if unchanged for 6 s -> el.ondisconnect(); el.onconnect(); if buffered.end(last) - currentTime > 3 -> currentTime = end - 0.5. check.sh already exempts site/camera.html from the nav-link rule; do not edit check.sh.",
       "acceptance": "./check.sh passes (browser check loads camera.html with no errors and no failed requests when the camera is not configured)."
     },

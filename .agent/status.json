@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 51, "summary": "Added camera_parts to spoolsync/config.py and camera_base/camera_stream to /api/printer with tests", "problem": "", "tried": []}
+{"status": "done", "milestone": 511, "summary": "Created site/js/camera.js ES module camera player with watchdog Follow-up: Fixed watchdog reconnect storm by resetting lastChange after onconnect()", "problem": "", "tried": []}

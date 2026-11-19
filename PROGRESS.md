@@ -998,3 +998,20 @@ Files changed: spoolsync/api.py, spoolsync/config.py, tests/test_api.py, tests/t
 ![spools.html_390px.png](.agent/screens/m51/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m51/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m51/storage.html_390px.png)
+
+## [2026-11-19 12:10:36] Milestone 511 done (Qwen): site/camera.html + site/js/camera.js player with watchdog
+Created site/js/camera.js ES module camera player with watchdog Follow-up: Fixed watchdog reconnect storm by resetting lastChange after onconnect()
+Steps: Create site/camera.html | Create site/js/camera.js player with watchdog
+Files changed: site/camera.html, site/js/camera.js
+![history.html_1280px.png](.agent/screens/m511/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m511/history.html_390px.png)
+![home_1280px.png](.agent/screens/m511/home_1280px.png)
+![home_390px.png](.agent/screens/m511/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m511/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m511/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m511/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m511/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m511/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m511/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m511/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m511/storage.html_390px.png)
