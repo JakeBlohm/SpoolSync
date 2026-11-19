@@ -411,7 +411,7 @@
       "title": "Android: Place/moisture models, Spool detail place + 'Open in web app', Settings 'Web app URL'",
       "details": "SPEC 16.9 Android bullet only. Models.kt: add `data class Place(val kind: String = \"\", val label: String = \"\")` and on Spool add `val place: Place? = null` and `val moisture_status: String? = null` (keep every existing field). RealApiJsonTest: assert the decoded real_api spools.json/spool.json still decode and that place (when present) has a label. Prefs: key 'web_url', getter falling back to the server URL. SettingsScreen: add an OutlinedTextField 'Web app URL' saved to Prefs web_url. SpoolDetailScreen: show place?.label and moisture_status read-only, plus a Button 'Open in web app' that starts Intent(Intent.ACTION_VIEW, Uri.parse(\"$webUrl/spools.html#spool-$id\")). Keep Inventory, New spool, Spool detail, Presets, Scan screens unchanged otherwise. Put any URL-building in a pure Kotlin function (e.g. webSpoolUrl(base, id) in Models.kt or a new WebLinks.kt) with a unit test that trims a trailing '/'.",
       "acceptance": "./check.sh passes (gradle assembleDebug + unit tests); RealApiJsonTest decodes place; webSpoolUrl test passes.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 522,
