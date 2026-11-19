@@ -1192,3 +1192,9 @@ refuses if tracked files were edited by hand or while printing, pip install -r r
 - 17.5 Place chooser (`SS.placeSelect` in places.js): every "where does this spool go" field is two dropdowns -
   Location (Unplaced / groups / standalone slots), then Slot only for a group with slots. Used by the Storage spool
   dialog, Spools page Add / Edit / Move. The old free-text `location` field is gone from the UI (column kept).
+- 17.6 Camera (fixes 16.8): go2rtc's `video-stream.js` exports nothing (it only registers `<video-stream>`), so
+  `import {VideoStream}` was undefined and the player never started. camera.js now imports `{VideoRTC}` from
+  `<base>/video-rtc.js` (exported) and extends it: mode mse, controls off, no demo overlay. Don't seek to the live
+  edge - VideoRTC already does it with playbackRate. Watchdog only reconnects after a started stream stalls 10 s, or
+  if nothing starts within 45 s (the K2's WebRTC handshake takes several seconds). Tested with go2rtc 1.9.15 and a
+  delayed exec source, incl. killing the source mid-stream.
