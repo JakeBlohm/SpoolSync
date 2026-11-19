@@ -380,10 +380,24 @@
     },
     {
       "id": 51,
-      "title": "Camera player page without browser controls + auto-reconnect watchdog",
-      "details": "SPEC 16.8: config.camera_parts(cfg) with tests (derives base '/rtc' and stream 'k2' from '/rtc/stream.html?src=k2&mode=mse'; explicit go2rtc_base/stream win; nothing set -> None); /api/printer adds camera_base/camera_stream; site/camera.html + site/js/camera.js as described; dashboard iframe -> camera.html when configured (keep the old iframe URL only when camera_parts is None but go2rtc_url is set). Unconfigured camera must make no network request.",
-      "acceptance": "./check.sh passes; tests for camera_parts in tests/test_config.py.",
+      "title": "camera_parts(cfg) in spoolsync/config.py + /api/printer camera_base/camera_stream",
+      "details": "SPEC 16.8, backend only. Edit spoolsync/config.py: add def camera_parts(cfg) -> tuple[str, str] | None. Read cam = cfg.get('camera', {}). If cam.get('go2rtc_base') and cam.get('stream') are both non-empty, return (base.rstrip('/'), stream). Else if cam.get('go2rtc_url') matches r'^(.*)/stream\\.html\\?(?:.*&)?src=([^&]+)' return (group1, group2) - e.g. '/rtc/stream.html?src=k2&mode=mse' -> ('/rtc', 'k2'). Else return None. Edit spoolsync/api.py (the /api/printer handler near line 796 that returns camera_url): add 'camera_base' and 'camera_stream' keys from camera_parts(cfg), both '' when it returns None. Add tests in tests/test_config.py: derived from go2rtc_url; explicit go2rtc_base/stream win over go2rtc_url; empty camera section -> None; go2rtc_url not matching -> None. Add one assertion in tests/test_api.py that /api/printer has camera_base and camera_stream keys. Do NOT touch site/ in this step.",
+      "acceptance": "./check.sh passes; tests/test_config.py has tests calling camera_parts for the 4 cases above.",
       "status": "in_progress"
+    },
+    {
+      "id": 511,
+      "title": "site/camera.html + site/js/camera.js player with watchdog",
+      "status": "pending",
+      "details": "SPEC 16.8 player page. Create site/camera.html (full-page, black background, <div id=\"cam\"></div>, <script type=\"module\" src=\"/js/camera.js\">; no nav needed). Create site/js/camera.js: fetch /api/printer (use the helper in site/js/api.js); if camera_base or camera_stream is empty, put the text 'Camera not configured - set it in Settings.' into #cam and STOP (no other network request). Otherwise `const { VideoStream } = await import(base + '/video-stream.js')`, define class SpoolCamera extends VideoStream with constructor calling super() then this.mode='mse'; this.background=true; override onconnect(){ const r=super.onconnect(); if(this.video) this.video.controls=false; return r; }. customElements.define('spool-camera', SpoolCamera) only if not already defined; create the element, set el.src = new URL(base + '/api/ws?src=' + encodeURIComponent(stream), location.href) with protocol http->ws / https->wss, append to #cam. Watchdog setInterval 2000 ms: track video.currentTime; if unchanged for 6 s -> el.ondisconnect(); el.onconnect(); if buffered.end(last) - currentTime > 3 -> currentTime = end - 0.5. check.sh already exempts site/camera.html from the nav-link rule; do not edit check.sh.",
+      "acceptance": "./check.sh passes (browser check loads camera.html with no errors and no failed requests when the camera is not configured)."
+    },
+    {
+      "id": 512,
+      "title": "Dashboard camera card iframe -> camera.html",
+      "status": "pending",
+      "details": "Edit site/js/dashboard.js camera card code (around line 516-540, uses printer.camera_url). New rule: if printer.camera_base && printer.camera_stream -> iframe src '/camera.html'; else if printer.camera_url -> keep the old iframe with camera_url; else keep the existing 'not configured' text and create NO iframe. Keep the existing light toggle. If the decision is a pure function, put it in site/js/dashboard_helpers.js as cameraFrameSrc(printer) returning a string or '' .",
+      "acceptance": "./check.sh passes; unconfigured camera creates no iframe."
     },
     {
       "id": 52,

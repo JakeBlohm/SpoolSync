@@ -9,6 +9,7 @@ for f in serve.sh requirements.txt spoolsync/app.py site/index.html site/storage
   [[ -f $f ]] || { echo "FAIL: missing $f"; fail=1; }
 done
 for f in site/*.html; do  # SPEC 16.7: every page's nav links to Storage
+  [ "$f" = site/camera.html ] && continue  # SPEC 16.8: bare player page, embedded in the dashboard
   grep -q 'href="/storage.html" data-nav="storage"' "$f" || { echo "FAIL: $f nav has no Storage link (<a href=\"/storage.html\" data-nav=\"storage\">Storage</a> after the Spools link)"; fail=1; }
 done
 ls tests/test_*.py >/dev/null 2>&1 || { echo "FAIL: no tests/test_*.py files"; fail=1; }
