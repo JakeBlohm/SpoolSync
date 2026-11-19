@@ -383,7 +383,7 @@
       "title": "Camera player page without browser controls + auto-reconnect watchdog",
       "details": "SPEC 16.8: config.camera_parts(cfg) with tests (derives base '/rtc' and stream 'k2' from '/rtc/stream.html?src=k2&mode=mse'; explicit go2rtc_base/stream win; nothing set -> None); /api/printer adds camera_base/camera_stream; site/camera.html + site/js/camera.js as described; dashboard iframe -> camera.html when configured (keep the old iframe URL only when camera_parts is None but go2rtc_url is set). Unconfigured camera must make no network request.",
       "acceptance": "./check.sh passes; tests for camera_parts in tests/test_config.py.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 52,
