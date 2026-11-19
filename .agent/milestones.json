@@ -419,6 +419,13 @@
       "details": "Docs only. Add three sections to README.md with exactly these headings: '## Storage and moisture' (groups/slots on the Storage page, Move/Load/Unload on Spools, how the moisture estimate works and the Dried button - read spoolsync/moisture.py and spoolsync/storage.py for facts, don't invent), '## Printer control' (dashboard Control card: temps, presets PLA/PETG/Off, home, jog, motors off, light; config printer.adapter), '## Install the web app on your phone' (open the site in Chrome/Safari -> Add to Home Screen; behind a login proxy the manifest uses crossorigin=use-credentials). Add tests/test_readme.py asserting the three headings exist.",
       "acceptance": "./check.sh passes; README.md has the three headings.",
       "status": "done"
+    },
+    {
+      "id": 523,
+      "title": "Fix: Control card button spacing (control-row, jog-pad, jog-grid CSS)",
+      "status": "pending",
+      "details": "CSS only, file site/css/style.css (plus one test). The dashboard Control card (rendered by renderControlCard in site/js/dashboard.js - do NOT change that JS) uses classes .control-row, .control-form, .jog-pad, .jog-grid, .jog-step which have NO CSS rules, so buttons touch each other. Add to site/css/style.css: `.control-card .control-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }`, `.control-card .control-form { display: grid; gap: 4px; }`, `.control-card .jog-pad { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 8px 0; }`, `.control-card .jog-grid { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 8px; }`. Create tests/test_control_css.py that reads site/css/style.css and asserts each of the selectors '.control-row', '.jog-pad', '.jog-grid' appears and is followed (within its rule block) by 'gap'.",
+      "acceptance": "site/css/style.css has rules for .control-card .control-row, .control-card .jog-pad and .control-card .jog-grid, each with a gap; tests/test_control_css.py passes; site/js/dashboard.js unchanged; ./check.sh passes."
     }
   ]
 }

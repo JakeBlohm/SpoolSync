@@ -1100,3 +1100,12 @@ Files changed: README.md, tests/test_readme.py
 ![spools.html_390px.png](.agent/screens/m522/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m522/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m522/storage.html_390px.png)
+
+## [2026-11-19] Manager review (after m522)
+- **Going well:** all milestones through 522 done; m52 (installable web app), m521 (Android place/moisture + "Open in web app") and m522 (README) all passed on the first try. check.sh: 304 Python tests + Android build/unit tests + browser load of every page.
+- **Tests are honest:** check.sh passed; a syntax error in site/js/api.js made it FAIL (WEB CHECK FAILED); after reverting, it passed again.
+- **Reviewed:** sw.js is network-first and skips /api, /ws and /rtc. tools/make_icons.py only writes site/icons/ - safe, kept.
+- **Screenshots:** layout is fine at 1280 and 390px. The dashboard Control card's buttons touch each other because `.control-row/.jog-pad/.jog-grid` have no CSS -> added pending **m523** (CSS only, plus a test).
+- **System upgrade (staging orchestrator):** in m521 every split step "left files uncreated" and retried (~6 min wasted, ended with status 'missing'). Cause: the planner's file list filtered with FILE_RE, which has no .kt/.java, so it never saw an Android file and guessed `com/spoolsync/X.kt` instead of `com/spoolsync/app/X.kt`. Fix: the planner list now includes .kt/.kts/.java/.sh/.gradle and skips .agent/ noise, and new `resolve_step_paths()` maps any nonexistent planned path to the one tracked file with that basename (and moves new sibling files to the corrected directory).
+- **Lessons:** +2 (CSS for every new class, the Android package path); the CSS rule was promoted to the shared web.md.
+- **Tuning:** no change.
