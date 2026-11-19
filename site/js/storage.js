@@ -180,36 +180,18 @@
   }
 
   // ---- tile dialog: move / load / unplace / dried
+  let picker = null;
+
   function openTileDialog(spool) {
     if (!spool) return;
     current = spool;
     $("tile-title").textContent = spoolLabel(spool);
-    $("tile-place").textContent = spool.place ? spool.place.label : "";
+    $("tile-place").textContent = "Now: " + (spool.place ? spool.place.label : "Unplaced");
     $("tile-unload").hidden = !(spool.place && spool.place.feeding);
-
-    const select = $("move-select");
-    while (select.firstChild) select.removeChild(select.firstChild);
-    (storage.groups || []).forEach((group) => {
-      if (group.slotless) {
-        select.append(SS.el("option", { value: "g:" + group.id }, group.name + " (no slots)"));
-        return;
-      }
-      (group.slots || []).forEach((slot) => {
-        let text = slot.label || slot.name;
-        if (slot.spool && slot.spool.id !== spool.id) text += " (swap with " + spoolLabel(slot.spool) + ")";
-        select.append(SS.el("option", { value: "s:" + slot.id }, text));
-      });
-    });
-    (storage.standalone || []).forEach((slot) => {
-      let text = slot.label || slot.name;
-      if (slot.spool && slot.spool.id !== spool.id) text += " (swap with " + spoolLabel(slot.spool) + ")";
-      select.append(SS.el("option", { value: "s:" + slot.id }, text));
-    });
-    if (!select.firstChild) {
-      const option = SS.el("option", { value: "" }, "No storage yet");
-      option.disabled = true;
-      select.append(option);
-    }
+    const box = $("move-place");
+    while (box.firstChild) box.removeChild(box.firstChild);
+    picker = SS.placeSelect(storage, spool.place, spool.id);
+    box.append(picker.element);
     $("tile-dialog").showModal();
   }
 
@@ -224,11 +206,10 @@
 
   function submitMove(event) {
     event.preventDefault();
-    const value = $("move-select").value || "";
-    const id = Number(value.slice(2));
-    if (!id) return SS.showError("Choose where to move it");
-    const body = value.startsWith("g:") ? { slot_id: null, group_id: id } : { slot_id: id };
+    if (!picker) return;
+    const body = picker.value();
     $("tile-dialog").close();
+    if (!picker.changed()) return;
     run(() => SS.api("/api/spools/" + current.id + "/move", { method: "POST", body }));
   }
 
@@ -240,11 +221,6 @@
   function unloadCurrent() {
     $("tile-dialog").close();
     run(() => SS.api("/api/spools/" + current.id + "/unload", { method: "POST", body: {} }));
-  }
-
-  function unplaceCurrent() {
-    $("tile-dialog").close();
-    run(() => SS.api("/api/spools/" + current.id + "/move", { method: "POST", body: { slot_id: null } }));
   }
 
   function markDried() {
@@ -350,7 +326,6 @@
     $("tile-form").addEventListener("submit", submitMove);
     $("tile-load").addEventListener("click", loadCurrent);
     $("tile-unload").addEventListener("click", unloadCurrent);
-    $("tile-unplace").addEventListener("click", unplaceCurrent);
     $("tile-dried").addEventListener("click", markDried);
     $("tile-close").addEventListener("click", () => $("tile-dialog").close());
     $("edit-form").addEventListener("submit", submitEdit);

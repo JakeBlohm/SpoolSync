@@ -115,6 +115,91 @@
     });
   };
 
+  // Two-step place chooser: first Location (Unplaced / groups / standalone slots), then - only
+  // for a group with slots - a second dropdown for the slot. current = spool.place (or null).
+  // Returns {element, value()} where value() is the body for POST /api/spools/{id}/move:
+  // {slot_id} | {slot_id: null, group_id} (slotless group) | {slot_id: null} (unplaced).
+  SS.placeSelect = function (storage, current, spoolId) {
+    const groups = (storage && storage.groups) || [];
+    const standalone = (storage && storage.standalone) || [];
+    const wrap = SS.el("div", { class: "place-select" });
+    const locLabel = SS.el("label", {}, "Location");
+    const loc = SS.el("select", {});
+    locLabel.append(loc);
+    const slotLabel = SS.el("label", {}, "Slot");
+    const slot = SS.el("select", {});
+    slotLabel.append(slot);
+    wrap.append(locLabel, slotLabel);
+
+    function occupantText(s) {
+      if (!s.spool || s.spool.id === spoolId) return "empty";
+      return spoolName(s.spool) + " (swap)";
+    }
+
+    loc.append(SS.el("option", { value: "none" }, "Unplaced"));
+    groups.forEach((g) => {
+      const n = (g.slots || []).length;
+      const extra = g.slotless ? n + " spool(s)" : (g.slots || []).filter((s) => !s.spool).length + " of " + n + " free";
+      loc.append(SS.el("option", { value: "g:" + g.id }, g.name + " - " + extra));
+    });
+    standalone.forEach((s) => {
+      loc.append(SS.el("option", { value: "s:" + s.id }, (s.label || s.name) + " - " + occupantText(s)));
+    });
+
+    function groupById(id) {
+      return groups.find((g) => g.id === id);
+    }
+
+    function fillSlots(group, selectedId) {
+      while (slot.firstChild) slot.removeChild(slot.firstChild);
+      (group.slots || []).forEach((s) => {
+        slot.append(SS.el("option", { value: String(s.id) }, (s.label || s.name) + " - " + occupantText(s)));
+      });
+      const firstEmpty = (group.slots || []).find((s) => !s.spool || s.spool.id === spoolId);
+      const pick = selectedId || (firstEmpty && firstEmpty.id);
+      if (pick) slot.value = String(pick);
+    }
+
+    function sync(selectedSlotId) {
+      const v = loc.value;
+      const g = v.startsWith("g:") ? groupById(Number(v.slice(2))) : null;
+      slotLabel.hidden = !(g && !g.slotless);
+      if (g && !g.slotless) fillSlots(g, selectedSlotId);
+    }
+
+    // preselect where the spool is now
+    const curSlot = current && current.kind === "storage" ? current.slot_id : null;
+    if (curSlot) {
+      const inStandalone = standalone.find((s) => s.id === curSlot);
+      const inGroup = groups.find((g) => (g.slots || []).some((s) => s.id === curSlot));
+      if (inStandalone) loc.value = "s:" + curSlot;
+      else if (inGroup) loc.value = "g:" + inGroup.id;
+    }
+    sync(curSlot);
+    loc.addEventListener("change", () => sync(null));
+
+    return {
+      element: wrap,
+      value() {
+        const v = loc.value;
+        if (v.startsWith("s:")) return { slot_id: Number(v.slice(2)) };
+        if (v.startsWith("g:")) {
+          const g = groupById(Number(v.slice(2)));
+          if (g && g.slotless) return { slot_id: null, group_id: g.id };
+          return { slot_id: Number(slot.value) || null };
+        }
+        return { slot_id: null };
+      },
+      // true if the choice differs from where the spool is now
+      changed() {
+        const v = this.value();
+        if (v.group_id) return !(current && current.kind === "storage" && groupById(v.group_id) &&
+          (groupById(v.group_id).slots || []).some((s) => s.id === current.slot_id));
+        return (v.slot_id || null) !== (curSlot || null);
+      },
+    };
+  };
+
   function printerNote(printer) {
     if (!printer || printer.ok || printer.skipped) return "";
     return "Loaded - but the printer's filament setting wasn't changed: " + (printer.message || "printer not reachable");

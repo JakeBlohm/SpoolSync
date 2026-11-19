@@ -244,3 +244,12 @@ dialog {
   background: var(--warn); margin-left: 4px; vertical-align: super; }
 
 [hidden] { display: none !important; }
+
+dialog label { display: block; margin: 0 0 12px; }
+dialog label > input:not([type=checkbox]), dialog label > select, dialog label > textarea { display: block; width: 100%; margin-top: 4px; }
+dialog .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.place-select { display: grid; gap: 0; }
+dialog:not([open]) { display: none; }
+dialog input[type=color] { height: 40px; padding: 2px; }
+dialog textarea { background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; min-height: 60px; font: inherit; padding: 8px; }

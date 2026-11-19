@@ -1189,3 +1189,6 @@ refuses if tracked files were edited by hand or while printing, pip install -r r
 (`systemd-run ... systemctl restart spoolsync` under systemd, else exit 75). Remembers the previous commit in
 `.git/spoolsync-previous` for one Roll back. Background check every 6 h; nav shows a dot on Settings when updates wait.
 `updates.enabled: auto` = on unless the fake adapter is used (so tests and the demo never run git).
+- 17.5 Place chooser (`SS.placeSelect` in places.js): every "where does this spool go" field is two dropdowns -
+  Location (Unplaced / groups / standalone slots), then Slot only for a group with slots. Used by the Storage spool
+  dialog, Spools page Add / Edit / Move. The old free-text `location` field is gone from the UI (column kept).

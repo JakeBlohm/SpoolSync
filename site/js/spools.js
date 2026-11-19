@@ -208,8 +208,26 @@
     if (Number.isFinite(net) && net > 0) $("add-remaining").value = String(net);
   }
 
-  function openAdd() {
+  let addPicker = null;
+  let editPicker = null;
+  let movePicker = null;
+
+  async function mountPicker(boxId, spool) {
+    const box = $(boxId);
+    while (box.firstChild) box.removeChild(box.firstChild);
+    const storage = (await SS.api("/api/storage")) || {};
+    const picker = SS.placeSelect(storage, spool ? spool.place : null, spool ? spool.id : null);
+    box.append(picker.element);
+    return picker;
+  }
+
+  async function openAdd() {
     $("form-add").reset();
+    try {
+      addPicker = await mountPicker("add-place", null);
+    } catch (err) {
+      SS.showError(err.message);
+    }
     const addPresetSel = $("add-preset");
     if (!addPresetSel.value && presets.length) addPresetSel.value = String(presets[0].id);
     applyAddPresetDefaults();
@@ -220,17 +238,22 @@
     event.preventDefault();
     try {
       const remaining = $("add-remaining").value;
-      await SS.api("/api/spools", {
+      const created = await SS.api("/api/spools", {
         method: "POST",
         body: {
           preset_id: Number($("add-preset").value),
           colour_hex: $("add-colour").value,
           colour_name: $("add-colour-name").value.trim(),
           remaining_g: remaining === "" ? null : Number(remaining),
-          location: $("add-location").value.trim(),
           notes: $("add-notes").value.trim(),
         },
       });
+      if (addPicker && created && created.id) {
+        const place = addPicker.value();
+        if (place.slot_id || place.group_id) {
+          await SS.api("/api/spools/" + created.id + "/move", { method: "POST", body: place });
+        }
+      }
       $("dlg-add").close();
       await loadSpools();
     } catch (err) {
@@ -261,14 +284,18 @@
     }
   }
 
-  function openEdit(spool) {
+  async function openEdit(spool) {
     currentEditId = spool.id;
     $("dlg-edit").setAttribute("data-spool-id", String(spool.id));
     $("edit-colour").value = safeColour(spool.colour_hex, "#000000");
     $("edit-colour-name").value = spool.colour_name || "";
-    $("edit-location").value = spool.location || "";
     $("edit-notes").value = spool.notes || "";
     $("edit-low").value = spool.low_threshold_g === null || spool.low_threshold_g === undefined ? "" : String(spool.low_threshold_g);
+    try {
+      editPicker = await mountPicker("edit-place", spool);
+    } catch (err) {
+      SS.showError(err.message);
+    }
     $("dlg-edit").showModal();
   }
 
@@ -278,13 +305,15 @@
       const body = {
         colour_hex: $("edit-colour").value,
         colour_name: $("edit-colour-name").value.trim(),
-        location: $("edit-location").value.trim(),
         notes: $("edit-notes").value.trim(),
       };
       const low = $("edit-low").value;
       if (low !== "") body.low_threshold_g = Number(low);
 
       await SS.api("/api/spools/" + currentEditId, { method: "PATCH", body });
+      if (editPicker && editPicker.changed()) {
+        await SS.api("/api/spools/" + currentEditId + "/move", { method: "POST", body: editPicker.value() });
+      }
       $("dlg-edit").close();
       await loadSpools();
     } catch (err) {
@@ -302,37 +331,11 @@
     }
   }
 
-  async function allStorageSlots() {
-    const data = (await SS.api("/api/storage")) || {};
-    const slots = [];
-    (data.groups || []).forEach((group) => {
-      (group.slots || []).forEach((slot) => slots.push(slot));
-    });
-    (data.standalone || []).forEach((slot) => slots.push(slot));
-    return slots;
-  }
-
   async function openMove(spool) {
     currentMoveId = spool.id;
     $("move-dialog").setAttribute("data-spool-id", String(spool.id));
-    const select = $("move-slot-select");
-    while (select.firstChild) select.removeChild(select.firstChild);
-
     try {
-      const slots = await allStorageSlots();
-      if (!slots.length) {
-        const option = SS.el("option", { value: "" }, "No slots");
-        option.disabled = true;
-        select.append(option);
-      } else {
-        slots.forEach((slot) => {
-          let text = slot.label || slot.name || "Slot";
-          if (slot.spool && slot.spool.id !== spool.id) {
-            text += " (swap with " + spoolLabel(slot.spool) + ")";
-          }
-          select.append(SS.el("option", { value: String(slot.id) }, text));
-        });
-      }
+      movePicker = await mountPicker("move-place", spool);
       $("move-dialog").showModal();
     } catch (err) {
       SS.showError(err.message);
@@ -340,23 +343,18 @@
   }
 
   async function submitMove() {
-    if (!currentMoveId) return;
+    if (!currentMoveId || !movePicker) return;
     try {
-      const raw = $("move-slot-select").value;
-      if (raw === "") throw new Error("Choose a destination slot");
-      const slotId = Number(raw);
-      if (!Number.isFinite(slotId)) throw new Error("Choose a destination slot");
-
-      await SS.api("/api/spools/" + currentMoveId + "/move", {
-        method: "POST",
-        body: { slot_id: slotId },
-      });
+      if (movePicker.changed()) {
+        await SS.api("/api/spools/" + currentMoveId + "/move", { method: "POST", body: movePicker.value() });
+      }
       $("move-dialog").close();
       await loadSpools();
     } catch (err) {
       SS.showError(err.message);
     }
   }
+
 
   async function loadSpool(spool) {
     try {
