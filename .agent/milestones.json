@@ -362,7 +362,7 @@
       "title": "Printer control backend: run_gcode/query on adapters + spoolsync/control.py + /api/control routes",
       "details": "SPEC 16.6 exactly (OBJECTS list, scripts, limits, 409 rules, config DEFAULTS 'control'). MoonrakerAdapter tests with httpx.MockTransport: query URL contains 'output_pin%20LED' and 'temperature_sensor%20chamber_temp'; run_gcode POSTs JSON {'script': ...}. tests/test_control.py with FakeAdapter: home XY -> 'G28 X Y'; jog X 10 when homed -> 'G91\\nG1 X10 F6000\\nG90'; jog before homing -> 409; jog/home/macro while printing -> 409; set_temp extruder 310 -> 400; bed 60 -> 'M140 S60'; light on -> 'SET_PIN PIN=LED VALUE=1' allowed while printing; macro 'Motors off' -> 'M84'; control.enabled false -> routes 404.",
       "acceptance": "./check.sh passes; tests/test_control.py exists.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 50,
