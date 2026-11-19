@@ -313,7 +313,7 @@
       "title": "Storage backend: spoolsync/storage.py + /api/storage routes + spool place",
       "details": "Implement SPEC 16.2 (every function, exact names) and the storage + move routes of SPEC 16.3 (GET /api/storage, groups/slots CRUD, POST /api/spools/{id}/move). Spool dicts returned by the API gain 'place' (storage.place_of). moisture.update_spool does not exist yet: create spoolsync/moisture.py now with only a stub `def update_spool(conn, spool_id, now=None): return 0.0` that milestone 47 replaces. tests/test_storage.py: create group S4 with 4 slots -> labels 'S4 \u00b7 1'..'S4 \u00b7 4'; standalone 'TPU holder'; move into empty slot; move into occupied slot swaps (other spool goes to the mover's old slot, or unplaced); delete non-empty group/slot -> ValueError; effective protection slot > group > exposed; place_of for storage/printer(slot 0 row)/cfs/none. tests/test_api.py: the routes incl. 400/404.",
       "acceptance": "./check.sh passes; tests/test_storage.py exists.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 46,
