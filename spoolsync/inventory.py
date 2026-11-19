@@ -61,6 +61,7 @@ _PRESET_COLUMNS = (
     "cfs_material_code",
     "cfs_vendor_code",
     "cfs_verified",
+    "moisture_rate",
 )
 
 
@@ -169,7 +170,7 @@ def update_preset_codes(conn: sqlite3.Connection, preset_id: int, fields: dict) 
     if preset is None:
         raise ValueError("unknown preset")
 
-    invalid = set(fields) - {"cfs_material_code", "cfs_vendor_code", "cfs_verified"}
+    invalid = set(fields) - {"cfs_material_code", "cfs_vendor_code", "cfs_verified", "moisture_rate"}
     if invalid:
         raise ValueError(f"invalid field: {sorted(invalid)[0]}")
 
@@ -195,6 +196,15 @@ def update_preset_codes(conn: sqlite3.Connection, preset_id: int, fields: dict) 
             updates["cfs_verified"] = int(value)
         else:
             raise ValueError("cfs_verified")
+
+    if "moisture_rate" in fields:
+        value = fields["moisture_rate"]
+        if value is None:
+            updates["moisture_rate"] = None
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            updates["moisture_rate"] = float(value)
+        else:
+            raise ValueError("moisture_rate")
 
     if updates:
         set_parts = ", ".join(f"{key} = ?" for key in updates)

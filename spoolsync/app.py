@@ -67,6 +67,7 @@ def create_app(config_path=None) -> FastAPI:
     async def lifespan(app: FastAPI):
         conn = None
         task = None
+        moisture_task = None
         try:
             Path(app.state.db_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -83,6 +84,7 @@ def create_app(config_path=None) -> FastAPI:
 
                 seed_demo(conn, app.state.bus)
 
+            from .moisture import tick_all
             from .printer.adapter import make_adapter
             from .usage import UsageEngine
             from .watcher import Watcher
@@ -113,12 +115,29 @@ def create_app(config_path=None) -> FastAPI:
             task = asyncio.create_task(poll())
             app.state.poll_task = task
 
+            async def moisture_tick() -> None:
+                while True:
+                    await asyncio.sleep(3600)
+                    try:
+                        await asyncio.to_thread(tick_all, conn)
+                    except Exception as e:
+                        print("moisture tick error:", e)
+
+            moisture_task = asyncio.create_task(moisture_tick())
+            app.state.moisture_task = moisture_task
+
             yield
         finally:
             if task is not None:
                 task.cancel()
                 try:
                     await task
+                except asyncio.CancelledError:
+                    pass
+            if moisture_task is not None:
+                moisture_task.cancel()
+                try:
+                    await moisture_task
                 except asyncio.CancelledError:
                     pass
             proxy_router = getattr(app.state, "orca_proxy_router", None)

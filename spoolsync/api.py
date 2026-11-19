@@ -71,6 +71,7 @@ class PresetCodesPatch(BaseModel):
     cfs_material_code: Optional[str] = None
     cfs_vendor_code: Optional[str] = None
     cfs_verified: Optional[bool] = None
+    moisture_rate: Optional[float] = None
 
 
 class CheckBody(BaseModel):
@@ -137,9 +138,9 @@ def _spool_with_place(conn, spool: dict | None) -> dict | None:
 
     enriched = dict(spool)
     enriched["place"] = storage.place_of(conn, spool["id"])
-    moisture_value = moisture.current(conn, enriched)
+    moisture_value = round(moisture.current(conn, enriched), 2)
     enriched["moisture"] = moisture_value
-    enriched["moisture_status"] = moisture.status_for(moisture_value)
+    enriched["moisture_status"] = moisture.status(moisture_value)
     return enriched
 
 
@@ -297,7 +298,7 @@ def create_preset(data: dict, conn=Depends(get_conn)) -> dict:
 
 @router.patch("/presets/{preset_id}")
 def patch_preset_codes(preset_id: int, body: PresetCodesPatch, conn=Depends(get_conn)) -> dict:
-    fields = body.model_dump(exclude_none=True)
+    fields = body.model_dump(exclude_unset=True)
     try:
         return inventory.update_preset_codes(conn, preset_id, fields)
     except ValueError as e:
@@ -930,10 +931,7 @@ def unload_spool(spool_id: int, body: UnloadBody, conn=Depends(get_conn)) -> dic
 @router.post("/spools/{spool_id}/dried")
 def mark_spool_dried(spool_id: int, conn=Depends(get_conn)) -> dict:
     _spool_or_404(conn, spool_id)
-    now = datetime.now().isoformat(timespec="seconds")
-    with conn:
-        conn.execute(
-            "UPDATE spools SET moisture = 0, moisture_updated_at = ?, dried_at = ? WHERE id = ?",
-            (now, now, spool_id),
-        )
-    return _spool_or_404(conn, spool_id)
+    spool = moisture.mark_dried(conn, spool_id)
+    if spool is None:
+        raise HTTPException(404, "spool not found")
+    return _spool_with_place(conn, spool)

@@ -323,12 +323,17 @@ def _clear_spool_places(conn: sqlite3.Connection, spool_id: int) -> None:
     conn.execute("UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND spool_id = ?", (spool_id,))
 
 
-def move_spool(conn: sqlite3.Connection, spool_id: int, slot_id: int | None) -> dict:
+def move_spool(
+    conn: sqlite3.Connection,
+    spool_id: int,
+    slot_id: int | None,
+    now: datetime | None = None,
+) -> dict:
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise ValueError("spool not found")
 
-    moisture.update_spool(conn, spool_id)
+    moisture.update_spool(conn, spool_id, now)
 
     with conn:
         current_storage = conn.execute(
@@ -346,7 +351,7 @@ def move_spool(conn: sqlite3.Connection, spool_id: int, slot_id: int | None) -> 
 
         other_id = target["spool_id"] if target is not None else None
         if other_id is not None and other_id != spool_id:
-            moisture.update_spool(conn, other_id)
+            moisture.update_spool(conn, other_id, now)
 
         _clear_spool_places(conn, spool_id)
 
@@ -428,7 +433,7 @@ def _set_printer_slot_zero(conn: sqlite3.Connection, spool_id: int) -> None:
         )
 
 
-def load_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
+def load_spool(conn: sqlite3.Connection, spool_id: int, now: datetime | None = None) -> dict:
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise ValueError("spool not found")
@@ -438,9 +443,9 @@ def load_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
     ).fetchone()
     other_id = loaded["spool_id"] if loaded is not None and loaded["spool_id"] != spool_id else None
 
-    moisture.update_spool(conn, spool_id)
+    moisture.update_spool(conn, spool_id, now)
     if other_id is not None:
-        moisture.update_spool(conn, other_id)
+        moisture.update_spool(conn, other_id, now)
 
     with conn:
         if other_id is not None:
@@ -467,12 +472,17 @@ def load_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
     return inventory.get_spool(conn, spool_id)
 
 
-def unload_spool(conn: sqlite3.Connection, spool_id: int, slot_id: int | None = None) -> dict:
+def unload_spool(
+    conn: sqlite3.Connection,
+    spool_id: int,
+    slot_id: int | None = None,
+    now: datetime | None = None,
+) -> dict:
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise ValueError("spool not found")
 
-    moisture.update_spool(conn, spool_id)
+    moisture.update_spool(conn, spool_id, now)
 
     with conn:
         _unload_core(conn, spool_id, slot_id)

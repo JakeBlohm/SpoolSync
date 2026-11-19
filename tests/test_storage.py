@@ -182,7 +182,7 @@ def test_update_group(conn):
 def test_status_for():
     from spoolsync import moisture
 
-    assert moisture.status_for(0.0) == "ok"
+    assert moisture.status_for(0.0) == "dry"
 
 
 def test_load_remembers_home_slot(conn):

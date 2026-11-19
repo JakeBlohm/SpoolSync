@@ -819,3 +819,17 @@ Files changed: spoolsync/api.py, spoolsync/storage.py, spoolsync/usage.py, spool
 ![settings.html_390px.png](.agent/screens/m46/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m46/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m46/spools.html_390px.png)
+
+## [2026-11-19 10:14:43] Milestone 47 done (Qwen): Moisture estimate: spoolsync/moisture.py, hourly tick, dried endpoint, preset moisture_rate
+Implemented SPEC 16.5 moisture estimates, hourly app tick, dried endpoint, preset moisture_rate patching, and tests; fixed obsolete status_for assertion.
+Files changed: spoolsync/api.py, spoolsync/app.py, spoolsync/inventory.py, spoolsync/moisture.py, spoolsync/storage.py, tests/test_moisture.py, tests/test_storage.py
+![history.html_1280px.png](.agent/screens/m47/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m47/history.html_390px.png)
+![home_1280px.png](.agent/screens/m47/home_1280px.png)
+![home_390px.png](.agent/screens/m47/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m47/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m47/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m47/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m47/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m47/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m47/spools.html_390px.png)
