@@ -306,7 +306,7 @@
       "title": "Real K2 data: probe fixes, real no-CFS fixture test, box meta recorded per print",
       "details": "tools/probe_k2.py: gcode URL uses urllib.parse.quote(filename, safe='/') (real filename 'Jess/120 Pen Holder/120 Pen box main.gcode' failed); summary line for the box = 'box: disconnected' when box.state == 'disconnect', else 'box: N unit(s) connected' counting T1-T4 units whose state is not 'None'/'-1'. spoolsync/box.py: parse_box also returns 'meta' per SPEC 16.4. spoolsync/printer/adapter.py: PrinterSnapshot.box_meta; moonraker.py fills it. usage.py start(..., box_meta=None) stores json.dumps(box_meta or {}) in prints.box_meta; watcher passes snap.box_meta. Tests: tests/test_box.py loads tests/fixtures/real/k2_box_no_cfs.json (REAL data - already in the repo, do not edit, no INVENTED marker needed under tests/fixtures/real/) -> 0 slots, meta['state']=='disconnect', meta['map']['T1A']=='T1A'; tests/test_probe_k2.py: filename with spaces is requested URL-encoded; summary says 'box: disconnected' for the real fixture.",
       "acceptance": "./check.sh passes; new tests in tests/test_box.py, tests/test_probe_k2.py, tests/test_usage.py.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 45,
