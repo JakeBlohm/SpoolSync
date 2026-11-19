@@ -23,5 +23,11 @@ class CrealityWsAdapter(PrinterAdapter):
     def fetch_gcode(self, filename: str) -> str | None:
         return None
 
+    def run_gcode(self, script: str) -> bool:
+        return False
+
+    def query(self, objects: list[str]) -> dict | None:
+        return None
+
     def info(self) -> dict:
         return {"adapter": self.name, "host": self._host, "port": 0}

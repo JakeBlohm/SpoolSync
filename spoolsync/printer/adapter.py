@@ -23,6 +23,12 @@ class PrinterAdapter:
     def fetch_gcode(self, filename: str) -> str | None:
         raise NotImplementedError
 
+    def run_gcode(self, script: str) -> bool:
+        raise NotImplementedError
+
+    def query(self, objects: list[str]) -> dict | None:
+        raise NotImplementedError
+
     def info(self) -> dict:
         return {"adapter": self.name, "host": "", "port": 0}
 

@@ -9,6 +9,7 @@ from typing import Optional
 
 import spoolsync.box as box
 import spoolsync.config as config
+import spoolsync.control as control
 import spoolsync.db as db
 import spoolsync.inventory as inventory
 import spoolsync.moisture as moisture
@@ -109,6 +110,28 @@ class MoveBody(BaseModel):
 
 class UnloadBody(BaseModel):
     slot_id: Optional[int] = None
+
+
+class HomeBody(BaseModel):
+    axes: str
+
+
+class JogBody(BaseModel):
+    axis: str
+    distance: float
+
+
+class TempBody(BaseModel):
+    heater: str
+    target: float
+
+
+class LightBody(BaseModel):
+    on: bool
+
+
+class MacroBody(BaseModel):
+    name: str
 
 
 _CREATE_SPOOL_KEYS = {
@@ -935,3 +958,66 @@ def mark_spool_dried(spool_id: int, conn=Depends(get_conn)) -> dict:
     if spool is None:
         raise HTTPException(404, "spool not found")
     return _spool_with_place(conn, spool)
+
+
+def _control_adapter(request: Request):
+    if not request.app.state.cfg.get("control", {}).get("enabled", True):
+        raise HTTPException(404, "control disabled")
+    return request.app.state.adapter
+
+
+def _control_result(result) -> dict:
+    if result is False:
+        raise HTTPException(502, "printer command failed")
+    return {"ok": True}
+
+
+def _control_errors(func):
+    try:
+        return func()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except control.ControlError as e:
+        raise HTTPException(e.status, e.message)
+
+
+@router.get("/control/status")
+def control_status(request: Request) -> dict:
+    _control_adapter(request)
+    return control.status(request.app.state.adapter)
+
+
+@router.post("/control/home")
+def control_home(body: HomeBody, request: Request) -> dict:
+    adapter = _control_adapter(request)
+    result = _control_errors(lambda: control.home(adapter, body.axes))
+    return _control_result(result)
+
+
+@router.post("/control/jog")
+def control_jog(body: JogBody, request: Request) -> dict:
+    adapter = _control_adapter(request)
+    result = _control_errors(lambda: control.jog(adapter, body.axis, body.distance))
+    return _control_result(result)
+
+
+@router.post("/control/temp")
+def control_temp(body: TempBody, request: Request) -> dict:
+    adapter = _control_adapter(request)
+    result = _control_errors(lambda: control.set_temp(adapter, body.heater, body.target))
+    return _control_result(result)
+
+
+@router.post("/control/light")
+def control_light(body: LightBody, request: Request) -> dict:
+    adapter = _control_adapter(request)
+    result = _control_errors(lambda: control.set_light(adapter, body.on))
+    return _control_result(result)
+
+
+@router.post("/control/macro")
+def control_macro(body: MacroBody, request: Request) -> dict:
+    adapter = _control_adapter(request)
+    cfg = request.app.state.cfg
+    result = _control_errors(lambda: control.run_macro(adapter, cfg, body.name))
+    return _control_result(result)

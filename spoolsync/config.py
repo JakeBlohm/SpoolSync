@@ -31,6 +31,12 @@ DEFAULTS = {
     "orca_proxy": {
         "enabled": False,
     },
+    "control": {
+        "enabled": True,
+        "macros": [
+            {"name": "Motors off", "gcode": "M84"},
+        ],
+    },
 }
 
 

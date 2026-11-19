@@ -65,6 +65,31 @@ class MoonrakerAdapter(PrinterAdapter):
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return PrinterSnapshot(connected=False, state="offline")
 
+    def run_gcode(self, script: str) -> bool:
+        try:
+            response = self._client.post(
+                self._url("/printer/gcode/script"),
+                json={"script": script},
+            )
+            return response.status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    def query(self, objects: list[str]) -> dict | None:
+        path = "/printer/objects/query"
+        if objects:
+            path += "?" + "&".join(quote(object_name) for object_name in objects)
+
+        try:
+            response = self._client.get(self._url(path))
+            if response.status_code != 200:
+                return None
+
+            data = response.json()
+            return data["result"]["status"]
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            return None
+
     def fetch_gcode(self, filename: str) -> str | None:
         if not filename:
             return None

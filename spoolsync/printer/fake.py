@@ -14,6 +14,8 @@ class FakeAdapter(PrinterAdapter):
         self._snapshots = snapshots
         self._gcode = gcode or {}
         self._index = 0
+        self.gcode_log: list[str] = []
+        self.status: dict | None = None
 
     def get_snapshot(self) -> PrinterSnapshot:
         if not self._snapshots:
@@ -28,6 +30,13 @@ class FakeAdapter(PrinterAdapter):
 
     def fetch_gcode(self, filename: str) -> str | None:
         return self._gcode.get(filename)
+
+    def run_gcode(self, script: str) -> bool:
+        self.gcode_log.append(script)
+        return True
+
+    def query(self, objects: list[str]) -> dict | None:
+        return self.status
 
     @classmethod
     def demo(cls) -> FakeAdapter:

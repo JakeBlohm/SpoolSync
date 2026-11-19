@@ -15,3 +15,8 @@ api:
   token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
 orca_proxy:
   enabled: false
+control:
+  enabled: true
+  macros:
+    - name: Motors off
+      gcode: M84
