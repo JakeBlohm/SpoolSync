@@ -327,7 +327,7 @@
       "title": "Moisture estimate: spoolsync/moisture.py, hourly tick, dried endpoint, preset moisture_rate",
       "details": "Replace the stub with SPEC 16.5 (copy the constants verbatim). Wire: storage.move_spool/load/unload call update_spool for every spool whose place changes BEFORE changing it; app lifespan starts an hourly tick_all task (cancelled on shutdown like the poll task); POST /api/spools/{id}/dried; spool dicts gain 'moisture' (moisture.current, rounded to 2) and 'moisture_status'; PATCH /api/presets/{id} accepts moisture_rate (null allowed). tests/test_moisture.py: the SPEC 16.5 test list, using explicit `now` datetimes (never sleep).",
       "acceptance": "./check.sh passes; tests/test_moisture.py exists.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 48,
