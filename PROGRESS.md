@@ -978,3 +978,23 @@ Files changed: site/css/style.css, site/js/dashboard.js, spoolsync/api.py, spool
 ![spools.html_390px.png](.agent/screens/m501/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m501/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m501/storage.html_390px.png)
+
+- [2026-11-19 12:00:33] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 12:00:33] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 12:03:52] Milestone 51 done (Qwen): camera_parts(cfg) in spoolsync/config.py + /api/printer camera_base/camera_stream
+Added camera_parts to spoolsync/config.py and camera_base/camera_stream to /api/printer with tests
+Files changed: spoolsync/api.py, spoolsync/config.py, tests/test_api.py, tests/test_config.py
+![history.html_1280px.png](.agent/screens/m51/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m51/history.html_390px.png)
+![home_1280px.png](.agent/screens/m51/home_1280px.png)
+![home_390px.png](.agent/screens/m51/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m51/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m51/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m51/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m51/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m51/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m51/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m51/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m51/storage.html_390px.png)

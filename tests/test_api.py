@@ -307,6 +307,8 @@ def test_printer(client):
     assert "connected" in data
     assert "state" in data
     assert "current" in data
+    assert "camera_base" in data
+    assert "camera_stream" in data
 
 
 def test_patch_preset_codes(client):

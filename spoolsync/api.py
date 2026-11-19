@@ -794,6 +794,8 @@ def printer(request: Request) -> dict:
         progress = snap.progress
 
     camera = request.app.state.cfg.get("camera", {})
+    parts = config.camera_parts(request.app.state.cfg)
+    camera_base, camera_stream = parts if parts is not None else ("", "")
 
     return {
         "adapter": info.get("adapter", adapter.name),
@@ -804,6 +806,8 @@ def printer(request: Request) -> dict:
         "filename": filename,
         "progress": progress,
         "camera_url": camera.get("go2rtc_url", ""),
+        "camera_base": camera_base,
+        "camera_stream": camera_stream,
         "current": engine.status(),
     }
 

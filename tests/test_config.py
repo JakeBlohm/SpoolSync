@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from spoolsync.config import DEFAULTS, load_config
+from spoolsync.config import DEFAULTS, camera_parts, load_config
 
 
 def test_config_yaml_matches_defaults():
@@ -46,3 +46,28 @@ def test_load_config_missing_returns_copy(tmp_path):
     assert DEFAULTS["demo"] is True
     assert DEFAULTS["database"]["path"] == "data/spoolsync.db"
     assert DEFAULTS["printer"]["host"] == ""
+
+
+def test_camera_parts_derived_from_go2rtc_url():
+    cfg = {"camera": {"go2rtc_url": "/rtc/stream.html?src=k2&mode=mse"}}
+    assert camera_parts(cfg) == ("/rtc", "k2")
+
+
+def test_camera_parts_explicit_base_stream_win():
+    cfg = {
+        "camera": {
+            "go2rtc_base": "/base/",
+            "stream": "cam1",
+            "go2rtc_url": "/other/stream.html?src=other",
+        }
+    }
+    assert camera_parts(cfg) == ("/base", "cam1")
+
+
+def test_camera_parts_empty_camera_section():
+    assert camera_parts({"camera": {}}) is None
+
+
+def test_camera_parts_go2rtc_url_not_matching():
+    cfg = {"camera": {"go2rtc_url": "/rtc/stream.html?name=k2"}}
+    assert camera_parts(cfg) is None

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 
 import yaml
@@ -70,3 +71,22 @@ def save_config(path: str | Path, cfg: dict) -> None:
 
     with config_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(cfg, f, sort_keys=False)
+
+
+_GO2RTC_URL_RE = re.compile(r"^(.*)/stream\.html\?(?:.*&)?src=([^&]+)")
+
+
+def camera_parts(cfg: dict) -> tuple[str, str] | None:
+    cam = cfg.get("camera", {})
+    base = cam.get("go2rtc_base")
+    stream = cam.get("stream")
+    if base and stream:
+        return (str(base).rstrip("/"), str(stream))
+
+    url = cam.get("go2rtc_url")
+    if url:
+        match = _GO2RTC_URL_RE.match(url)
+        if match:
+            return (match.group(1), match.group(2))
+
+    return None

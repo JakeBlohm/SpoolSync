@@ -383,7 +383,7 @@
       "title": "camera_parts(cfg) in spoolsync/config.py + /api/printer camera_base/camera_stream",
       "details": "SPEC 16.8, backend only. Edit spoolsync/config.py: add def camera_parts(cfg) -> tuple[str, str] | None. Read cam = cfg.get('camera', {}). If cam.get('go2rtc_base') and cam.get('stream') are both non-empty, return (base.rstrip('/'), stream). Else if cam.get('go2rtc_url') matches r'^(.*)/stream\\.html\\?(?:.*&)?src=([^&]+)' return (group1, group2) - e.g. '/rtc/stream.html?src=k2&mode=mse' -> ('/rtc', 'k2'). Else return None. Edit spoolsync/api.py (the /api/printer handler near line 796 that returns camera_url): add 'camera_base' and 'camera_stream' keys from camera_parts(cfg), both '' when it returns None. Add tests in tests/test_config.py: derived from go2rtc_url; explicit go2rtc_base/stream win over go2rtc_url; empty camera section -> None; go2rtc_url not matching -> None. Add one assertion in tests/test_api.py that /api/printer has camera_base and camera_stream keys. Do NOT touch site/ in this step.",
       "acceptance": "./check.sh passes; tests/test_config.py has tests calling camera_parts for the 4 cases above.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 511,
