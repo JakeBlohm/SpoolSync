@@ -320,7 +320,7 @@
       "title": "Load on printer + charge the loaded spool when no CFS is connected",
       "details": "SPEC 16.2 load_spool/unload_spool + SPEC 16.3 routes /load and /unload; fix api _get_slot(0) and _list_slots so slot 0 returns the real row (with its spool). SPEC 16.4: UsageEngine.start(cfs_connected=...) charges slot 0 with the summed grams when False; Watcher passes cfs_connected=len(snap.slots) > 0; /api/check uses slot 0 when no CFS slot row is present. Tests: load puts the spool in slot 0 and remembers home_slot_id; loading a second spool sends the first home (or unplaced if home is taken); unload returns home; a print with grams [704.37, 0.0] and no CFS deducts 704.37 g from the loaded spool; with no spool loaded and no CFS nothing is deducted and usage_known stays 1; with CFS slots present the old filament_to_slot behaviour is unchanged (existing tests still pass).",
       "acceptance": "./check.sh passes; tests in tests/test_storage.py, tests/test_usage.py, tests/test_watcher.py, tests/test_api.py.",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 47,
