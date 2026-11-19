@@ -41,3 +41,5 @@ window.SS = {
   showError(msg) { const b = document.getElementById("error"); b.textContent = msg; },
   clearError() { document.getElementById("error").textContent = ""; },
 };
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(e => console.warn('sw', e));

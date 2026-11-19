@@ -1039,3 +1039,26 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_ca
 - Plan: split m52 (web PWA + Android + README in one) into 52 web PWA (exact files, SW must not cache /api/, register with console.warn), 521 Android place/moisture/Open in web app, 522 README sections + heading test.
 - Tuning unchanged (PARALLEL_ATTEMPTS 2, AUTO_SPLIT on, SPLIT_THRESHOLD 600) - runs are fast and first-try.
 - Risk: a cache-first service worker would serve stale JS to users after updates; m52 details demand network-first.
+
+- [2026-11-19 12:21:42] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 12:21:42] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 12:31:36] Milestone 52 done (Qwen): Installable web app: tools/make_icons.py, manifest, sw.js, every page links + registers
+Added the PWA manifest link to the remaining pages and ensured the generated PWA icons exist before the PWA tests run.
+Steps: Icon generator + PWA test | Manifest, service worker, SW registration | Add manifest link to first three pages | Add manifest link to remaining pages
+Files changed: site/history.html, site/icons/, site/index.html, site/js/api.js, site/manifest.webmanifest, site/presets.html, site/settings.html, site/spools.html, site/storage.html, site/sw.js, tests/test_pwa.py, tools/make_icons.py
+![camera.html_1280px.png](.agent/screens/m52/camera.html_1280px.png)
+![camera.html_390px.png](.agent/screens/m52/camera.html_390px.png)
+![history.html_1280px.png](.agent/screens/m52/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m52/history.html_390px.png)
+![home_1280px.png](.agent/screens/m52/home_1280px.png)
+![home_390px.png](.agent/screens/m52/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m52/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m52/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m52/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m52/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m52/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m52/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m52/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m52/storage.html_390px.png)
