@@ -418,7 +418,7 @@
       "title": "README: Storage and moisture, Printer control, Install the web app on your phone",
       "details": "Docs only. Add three sections to README.md with exactly these headings: '## Storage and moisture' (groups/slots on the Storage page, Move/Load/Unload on Spools, how the moisture estimate works and the Dried button - read spoolsync/moisture.py and spoolsync/storage.py for facts, don't invent), '## Printer control' (dashboard Control card: temps, presets PLA/PETG/Off, home, jog, motors off, light; config printer.adapter), '## Install the web app on your phone' (open the site in Chrome/Safari -> Add to Home Screen; behind a login proxy the manifest uses crossorigin=use-credentials). Add tests/test_readme.py asserting the three headings exist.",
       "acceptance": "./check.sh passes; README.md has the three headings.",
-      "status": "pending"
+      "status": "in_progress"
     }
   ]
 }
