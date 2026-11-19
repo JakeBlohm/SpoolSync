@@ -10,6 +10,8 @@ statically if there is no serve.sh. Pages come from .agent/screenshot_plan.json:
    "expect": {"/": ["Dashboard", "Sunlu PETG Black"]}}
 "expect" (optional, check mode): text each page's rendered body must contain after its
 scripts ran - catches pages that load without errors but render nothing / the wrong data.
+Check mode also loads every top-level *.html in site/ (or public/, or .) that the plan does not
+list, so a page a milestone just added can't hide a JS error until a manager notices it.
 """
 import json
 import os
@@ -34,6 +36,18 @@ def plan() -> dict:
         except Exception:
             pass
     return d
+
+
+def unlisted_pages(listed: list) -> list:
+    """Top-level static .html pages not in the plan (index.html == '/'), sorted, max 20."""
+    root = next((Path(d) for d in ("site", "public") if Path(d).is_dir()), Path("."))
+    have = {str(p).rstrip("/") or "/" for p in listed}
+    extra = []
+    for f in sorted(root.glob("*.html")):
+        path = "/" if f.name == "index.html" else "/" + f.name
+        if path not in have and "/" + f.name not in have:
+            extra.append(path)
+    return extra[:20]
 
 
 def start_server() -> subprocess.Popen:
@@ -93,6 +107,8 @@ def main() -> None:
     from playwright.sync_api import sync_playwright
 
     cfg = plan()
+    if mode == "check":
+        cfg["pages"] = list(cfg["pages"]) + unlisted_pages(cfg["pages"])
     proc = start_server()
     problems: list[str] = []
     texts: dict[str, str] = {}  # rendered text per page (first width) for the orchestrator's judge
