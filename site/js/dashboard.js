@@ -13,7 +13,272 @@
     assignRow,
     neededItems,
     debounce,
+    formatTemp,
+    isMotionLocked,
+    PRESET_TEMPS,
   } = DH;
+
+  let controlPollTimer = null;
+  let controlStatus = null;
+  let controlPollInFlight = false;
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function controlLocked(status) {
+    const s = status || {};
+    return isMotionLocked(s) || s.state === "printing" || s.state === "paused";
+  }
+
+  function heaterTemp(status, key) {
+    const s = status || {};
+    if (s[key] !== undefined && s[key] !== null) return s[key];
+    const heater = s[key === "nozzle_temp" ? "extruder" : "bed"];
+    if (heater && heater.temp !== undefined && heater.temp !== null) return heater.temp;
+    return null;
+  }
+
+  function heaterTarget(status, key) {
+    const s = status || {};
+    if (s[key] !== undefined && s[key] !== null) return s[key];
+    const heater = s[key === "nozzle_target" ? "extruder" : "bed"];
+    if (heater && heater.target !== undefined && heater.target !== null) return heater.target;
+    return 0;
+  }
+
+  function renderControlCard(status) {
+    const s = status || {};
+    if (!s.online) {
+      return "<h3>Control</h3><p>Printer offline</p>";
+    }
+
+    const locked = controlLocked(s);
+    const motionBtnClass = "btn" + (locked ? " disabled" : "");
+    const macroSource = s.macros || {};
+    const macroNames = Array.isArray(macroSource) ? macroSource : Object.keys(macroSource);
+    const macroButtons = macroNames
+      .map(
+        (name) =>
+          `<button type="button" class="${motionBtnClass}" data-macro="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+      )
+      .join("");
+
+    return [
+      "<h3>Control</h3>",
+      `<div class="control-row temps">Nozzle: ${formatTemp(heaterTemp(s, "nozzle_temp"))} / Bed: ${formatTemp(heaterTemp(s, "bed_temp"))}</div>`,
+      '<form class="control-form temp-form" autocomplete="off">',
+      '<label class="meta" for="nozzle-target">Nozzle target</label>',
+      `<input id="nozzle-target" class="temp-input" type="number" inputmode="numeric" min="0" max="300" step="1" value="${Number(heaterTarget(s, "nozzle_target")) || 0}" />`,
+      '<label class="meta" for="bed-target">Bed target</label>',
+      `<input id="bed-target" class="temp-input" type="number" inputmode="numeric" min="0" max="100" step="1" value="${Number(heaterTarget(s, "bed_target")) || 0}" />`,
+      "</form>",
+      '<div class="control-row presets">',
+      '<button type="button" class="btn" data-preset="PLA">PLA</button>',
+      '<button type="button" class="btn" data-preset="PETG">PETG</button>',
+      '<button type="button" class="btn" data-preset="Off">Off</button>',
+      "</div>",
+      '<div class="control-row home">',
+      `<button type="button" class="${motionBtnClass}" data-home="all">Home All</button>`,
+      `<button type="button" class="${motionBtnClass}" data-home="xy">XY</button>`,
+      `<button type="button" class="${motionBtnClass}" data-home="z">Z</button>`,
+      "</div>",
+      '<div class="jog-pad">',
+      '<select id="jog-step" class="jog-step">',
+      '<option value="0.1">0.1</option>',
+      '<option value="1" selected>1</option>',
+      '<option value="10">10</option>',
+      '<option value="50">50</option>',
+      "</select>",
+      '<div class="jog-grid">',
+      `<button type="button" class="${motionBtnClass}" data-jog="x-">X-</button>`,
+      `<button type="button" class="${motionBtnClass}" data-jog="x+">X+</button>`,
+      `<button type="button" class="${motionBtnClass}" data-jog="y-">Y-</button>`,
+      `<button type="button" class="${motionBtnClass}" data-jog="y+">Y+</button>`,
+      `<button type="button" class="${motionBtnClass}" data-jog="z-">Z-</button>`,
+      `<button type="button" class="${motionBtnClass}" data-jog="z+">Z+</button>`,
+      '<div class="jog-blank"></div>',
+      "</div>",
+      "</div>",
+      `<div class="control-row macros">${macroButtons}</div>`,
+      `<div class="control-row chamber">Chamber: ${formatTemp(s.chamber_temp)}</div>`,
+      locked ? '<p class="motion-locked-note">Printing - motion locked</p>' : "",
+    ].join("");
+  }
+
+  function appendControlCard(status) {
+    const target =
+      document.getElementById("control") || document.querySelector("aside") || document.body;
+    if (!target) return;
+
+    let card = target.querySelector("#control-card");
+    if (!card) {
+      card = document.createElement("div");
+      card.id = "control-card";
+      card.className = "card control-card";
+      card.addEventListener("click", onControlCardClick);
+      target.append(card);
+    }
+
+    const doc = new DOMParser().parseFromString(renderControlCard(status), "text/html");
+    card.textContent = "";
+    while (doc.body.firstElementChild) card.append(doc.body.firstElementChild);
+
+    const form = card.querySelector("form");
+    if (form) form.addEventListener("submit", (event) => event.preventDefault());
+  }
+
+  async function toggleLight() {
+    const button = document.getElementById("light-toggle");
+    if (!button || button.classList.contains("disabled")) return;
+    const turningOn = button.textContent === "Light on";
+    try {
+      await SS.api("/api/control/light", {
+        method: "POST",
+        body: { on: turningOn },
+      });
+      button.textContent = turningOn ? "Light off" : "Light on";
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  async function applyPreset(name) {
+    const preset = name === "Off" ? { nozzle: 0, bed: 0 } : PRESET_TEMPS[name];
+    if (!preset) {
+      SS.showError("Unknown preset");
+      return;
+    }
+
+    const nozzleInput = document.getElementById("nozzle-target");
+    const bedInput = document.getElementById("bed-target");
+    if (nozzleInput) nozzleInput.value = String(preset.nozzle);
+    if (bedInput) bedInput.value = String(preset.bed);
+
+    try {
+      await SS.api("/api/control/temp", {
+        method: "POST",
+        body: { heater: "extruder", target: preset.nozzle },
+      });
+      await SS.api("/api/control/temp", {
+        method: "POST",
+        body: { heater: "bed", target: preset.bed },
+      });
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  async function sendHome(value) {
+    const axes = { all: "XYZ", xy: "XY", z: "Z" }[value];
+    if (!axes) return;
+    try {
+      await SS.api("/api/control/home", {
+        method: "POST",
+        body: { axes },
+      });
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  async function sendJog(value) {
+    const select = document.getElementById("jog-step");
+    const step = Number(select ? select.value : 1);
+    const axis = String(value).slice(0, 1).toUpperCase();
+    const direction = String(value).includes("+") ? 1 : -1;
+    const distance = step * direction;
+
+    if (axis === "Z" && Math.abs(distance) > 10) {
+      SS.showError("Z jog max is 10");
+      return;
+    }
+
+    try {
+      await SS.api("/api/control/jog", {
+        method: "POST",
+        body: { axis, distance },
+      });
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  async function sendMacro(name) {
+    try {
+      await SS.api("/api/control/macro", {
+        method: "POST",
+        body: { name },
+      });
+    } catch (e) {
+      SS.showError(e.message);
+    }
+  }
+
+  function onControlCardClick(event) {
+    const button = event.target.closest("button");
+    if (!button || button.classList.contains("disabled")) return;
+
+    if (button.dataset.preset !== undefined) {
+      applyPreset(button.dataset.preset);
+      return;
+    }
+    if (button.dataset.home !== undefined) {
+      sendHome(button.dataset.home);
+      return;
+    }
+    if (button.dataset.jog !== undefined) {
+      sendJog(button.dataset.jog);
+      return;
+    }
+    if (button.dataset.macro !== undefined) {
+      sendMacro(button.dataset.macro);
+    }
+  }
+
+  function updateLightToggle(status) {
+    const button = document.getElementById("light-toggle");
+    if (!button) return;
+    button.textContent = status && status.light ? "Light off" : "Light on";
+  }
+
+  async function pollControl() {
+    if (document.visibilityState !== "visible" || controlPollInFlight) return;
+    controlPollInFlight = true;
+    try {
+      const status = await SS.api("/api/control/status");
+      controlStatus = status;
+      appendControlCard(status);
+      updateLightToggle(status);
+    } catch (e) {
+      SS.showError(e.message);
+    } finally {
+      controlPollInFlight = false;
+    }
+  }
+
+  function startControlPolling() {
+    if (controlPollTimer !== null || document.visibilityState !== "visible") return;
+    controlPollTimer = setInterval(pollControl, 2000);
+    pollControl();
+  }
+
+  function stopControlPolling() {
+    if (controlPollTimer !== null) {
+      clearInterval(controlPollTimer);
+      controlPollTimer = null;
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") startControlPolling();
+    else stopControlPolling();
+  });
 
   function externalCard(slot, spools) {
     const card = SS.el("div", { class: slot.present ? "card slot" : "card slot empty" });
@@ -245,11 +510,23 @@
     );
   }
 
-  function renderCamera(printer) {
+  function renderCamera(printer, status) {
     const card = document.getElementById("camera");
     if (!card) return;
     card.textContent = "";
     card.append(SS.el("h2", {}, "Camera"));
+    card.append(
+      SS.el(
+        "button",
+        {
+          id: "light-toggle",
+          class: "btn",
+          type: "button",
+          onclick: () => toggleLight(),
+        },
+        status && status.light ? "Light off" : "Light on"
+      )
+    );
 
     const url = printer && printer.camera_url;
     if (url) {
@@ -270,9 +547,19 @@
         SS.api("/api/slots"),
         SS.api("/api/printer"),
       ]);
+      let status = controlStatus;
+      try {
+        status = await SS.api("/api/control/status");
+        controlStatus = status;
+      } catch (e) {
+        status = controlStatus || { online: false };
+      }
       await renderSlots(slots);
       renderPrinter(printer);
-      renderCamera(printer);
+      renderCamera(printer, status);
+      appendControlCard(status);
+      updateLightToggle(status);
+      startControlPolling();
     } catch (e) {
       SS.showError(e.message);
     }

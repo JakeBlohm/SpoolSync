@@ -369,7 +369,7 @@
       "title": "Control panel card on the dashboard + light toggle on the camera card",
       "details": "SPEC 16.7 Control card and camera light button, site/js/dashboard.js (+ helpers in dashboard_helpers.js with tests in tests/test_dashboard_helpers.py for any pure logic, e.g. jogScript-free helpers like formatTemp/isMotionLocked). With the fake adapter /api/control/status returns {online: false}: the Control card then shows 'Printer offline' and no buttons - the browser check must stay clean (no console errors, no failed requests). Poll only while document.visibilityState == 'visible'.",
       "acceptance": "./check.sh passes.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 51,

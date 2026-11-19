@@ -933,3 +933,20 @@ Files changed: config.yaml, spoolsync/api.py, spoolsync/config.py, spoolsync/con
 ![spools.html_390px.png](.agent/screens/m49/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m49/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m49/storage.html_390px.png)
+
+## [2026-11-19 11:37:10] Milestone 50 done (Qwen): Control panel card on the dashboard + light toggle on the camera card
+Wired dashboard control card and camera light toggle with delegated handlers for presets, home, jog, macros, and light.
+Steps: Add pure helper functions and their tests | Add Control card rendering, light toggle, and polling to dashboard.js | Wire up event handlers for control card buttons and light toggle
+Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_dashboard_helpers.py
+![history.html_1280px.png](.agent/screens/m50/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m50/history.html_390px.png)
+![home_1280px.png](.agent/screens/m50/home_1280px.png)
+![home_390px.png](.agent/screens/m50/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m50/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m50/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m50/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m50/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m50/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m50/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m50/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m50/storage.html_390px.png)

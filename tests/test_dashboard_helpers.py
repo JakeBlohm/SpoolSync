@@ -228,3 +228,40 @@ if (row2.children[1].disabled !== true) throw new Error("button should be disabl
 console.log("OK");
 """)
     assert out == "OK"
+
+
+def test_formatTemp():
+    out = _run("""
+const DH = window.DH;
+if (DH.formatTemp(210) !== '210°C') throw new Error("210: " + DH.formatTemp(210));
+if (DH.formatTemp(null) !== '—') throw new Error("null: " + DH.formatTemp(null));
+if (DH.formatTemp(undefined) !== '—') throw new Error("undefined: " + DH.formatTemp(undefined));
+if (DH.formatTemp(0) !== '0°C') throw new Error("0: " + DH.formatTemp(0));
+console.log("OK");
+""")
+    assert out == "OK"
+
+
+def test_isMotionLocked():
+    out = _run("""
+const DH = window.DH;
+if (DH.isMotionLocked({printing: true}) !== true) throw new Error("true");
+if (DH.isMotionLocked({printing: false}) !== false) throw new Error("false");
+if (DH.isMotionLocked({}) !== false) throw new Error("empty");
+if (DH.isMotionLocked(null) !== false) throw new Error("null");
+console.log("OK");
+""")
+    assert out == "OK"
+
+
+def test_presetTemps():
+    out = _run("""
+const DH = window.DH;
+const pla = DH.PRESET_TEMPS.PLA;
+if (pla.nozzle !== 210 || pla.bed !== 60) throw new Error("PLA");
+const petg = DH.PRESET_TEMPS.PETG;
+if (petg.nozzle !== 240 || petg.bed !== 80) throw new Error("PETG");
+if (Object.isFrozen(DH.PRESET_TEMPS) !== true) throw new Error("not frozen");
+console.log("OK");
+""")
+    assert out == "OK"

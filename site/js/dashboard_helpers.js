@@ -173,6 +173,20 @@
     return row;
   }
 
+  function formatTemp(value) {
+    if (value === null || value === undefined) return "—";
+    return String(value) + "°C";
+  }
+
+  function isMotionLocked(status) {
+    return !!(status && status.printing);
+  }
+
+  const PRESET_TEMPS = Object.freeze({
+    PLA: Object.freeze({ nozzle: 210, bed: 60 }),
+    PETG: Object.freeze({ nozzle: 240, bed: 80 }),
+  });
+
   window.DH = {
     slotNumber,
     normalizeSlot,
@@ -187,5 +201,8 @@
     topRow,
     emptyCard,
     assignRow,
+    formatTemp,
+    isMotionLocked,
+    PRESET_TEMPS,
   };
 })();
