@@ -8,7 +8,6 @@ Curated by the manager. Read before every task.
 - Never hard-code Moonraker ports (7125/4408), box field names or CFS keys outside the one file SPEC 11 allows - check.sh greps for them.
 - Use the `conn` fixture from tests/conftest.py for DB tests; never open data/spoolsync.db in tests.
 - When SPEC says "first match wins" over a numbered list of patterns, loop the patterns in that order and `break` on the first hit (m5 first sorted all hits by file position - wrong).
-- tools/probe_k2.py is the Phase 0 probe (SPEC 8); don't move or rename it.
 - A `sqlite3.Row` never equals a tuple: compare `tuple(row) == (...)` or `row["col"] == x` (m8 lost a try on `row == (0, "complete")`).
 - Tests must never open network sockets: test MoonrakerAdapter with `httpx.MockTransport` or by testing its parse helpers on dicts, and test the app with FastAPI `TestClient` and the `client` fixture.
 - The browser check reads `expect` in .agent/screenshot_plan.json: each page must SHOW those exact texts after its JS runs. Render SPEC 7 wording literally (slot card: meta "Slot 1A" + bold spool label, not "Slot 1" + "1A").
@@ -31,3 +30,4 @@ Curated by the manager. Read before every task.
 - One malformed SEARCH/REPLACE block (missing `=======`) makes Aider reject the WHOLE reply - nothing is applied. Keep replies to a few small blocks, and check each has `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` (m48 lost 3 tries with zero edits landing).
 - When a task says "edit EVERY page/file", list the files it means and make one SEARCH/REPLACE block per file. If a file is not in your chat, ask for it by full path (e.g. site/index.html) - never skip it and report done.
 - A small helper used by more than one page (badges, colour swatches, `isLow`, labels) lives ONCE on `window.SS` in site/js/api.js. Before writing `function x()` in a page script, `grep -n "function x" site/js/*.js`; if it exists, move it to api.js and call `SS.x` (m481 re-wrote moistureBadge with different classes - Storage badges rendered unstyled).
+- New UI that needs printer data must SHOW on the demo: if it reads a FakeAdapter method/field (`query`, `status`), make `FakeAdapter.demo()` in spoolsync/printer/fake.py return realistic data too. Otherwise the page shows only an offline placeholder (m50's Control card said "Printer offline" next to "fake · connected").

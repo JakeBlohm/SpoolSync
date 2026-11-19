@@ -950,3 +950,10 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_da
 ![spools.html_390px.png](.agent/screens/m50/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m50/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m50/storage.html_390px.png)
+
+## [2026-11-19] Manager review (after m50)
+- Going well: m483, m49 and m50 all done (m49 needed 2 tries, m50 auto-split into 3 steps). check.sh verified honest: a syntax error injected into site/js/dashboard.js -> CHECK FAILED; restored -> PASSED (47 s).
+- Screenshot problem: the new dashboard Control card shows only "Printer offline" while the Printer card says "fake · connected". FakeAdapter.demo() never sets `status`, so `query()` returns None and the demo never shows the controls. The judge passed m50 from the diff alone. Inserted pending **501** (demo status + LED/G28 updates in FakeAdapter, a gap between the side cards, a test) before 51.
+- check.sh tightened: added "Home All", "Motors off" and "Chamber:" to the "/" expect list in .agent/screenshot_plan.json. **The browser check now fails until m501 lands**; this is intentional, since m501's job is to make the card render.
+- System upgrade (staged): ocd/web_check.py now saves each page's rendered text to .agent/logs/web_text.json, and the done-judge sees that text (nav lines dropped) with the instruction to say INCOMPLETE when a new card shows only an offline or empty placeholder. Tested on SpoolSync: the judge prompt now contains "Control / Printer offline".
+- LESSONS.md: +1 (demo adapter must feed new UI), dropped a stale probe_k2 line. Promoted to overnight-knowledge/web.md. No new tools. No tuning changes.

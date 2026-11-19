@@ -19,7 +19,10 @@
       "620 g",
       "LOW",
       "Camera not configured - set it in Settings.",
-      "620 g \u00b7 62%"
+      "620 g · 62%",
+      "Home All",
+      "Motors off",
+      "Chamber:"
     ],
     "/spools.html": [
       "Sunlu PETG Black",
