@@ -334,7 +334,7 @@
       "title": "Web UI: Storage page (storage.html + js/storage.js) and 'Storage' nav link",
       "details": "SPEC 16.7 first bullet ONLY. Create site/storage.html by copying site/spools.html's structure (SPEC 7.2 page template, same head/nav/error banner) and site/js/storage.js using SS.api/SS.el/SS.showError (DOM via SS.el/textContent only). Add <a href=\"/storage.html\" data-nav=\"storage\">Storage</a> right after the Spools link in the <nav> of EVERY html page (index, spools, presets, history, settings, storage). storage.js: GET the storage API, render one card per group (tile per slot: colour dot, label, grams, moisture badge), a card titled 'Standalone', and a card titled 'Unplaced' (spools with no place, each with a Move button). Add-group form (name, slot count, protection) and an 'Add group' button. Tile click -> <dialog> with Move to select, Load on printer, Unplace, Mark dried buttons. Rename/protection/add-slot/delete-empty may be simple buttons per card. Must render with an EMPTY storage (no groups) without JS errors. Do NOT touch spools.js, dashboard.js or presets.js in this milestone.",
       "acceptance": "./check.sh passes; site/storage.html and site/js/storage.js exist; browser check shows 'Standalone', 'Unplaced' and 'Add group' on /storage.html at 1280 and 390 px.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 481,

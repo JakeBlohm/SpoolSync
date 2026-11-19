@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpoolSync - Storage</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-page="storage">
+<header class="topbar">
+  <a class="brand" href="/">SpoolSync</a>
+  <nav class="nav">
+    <a href="/" data-nav="dashboard">Dashboard</a>
+    <a href="/spools.html" data-nav="spools">Spools</a>
+    <a href="/storage.html" data-nav="storage">Storage</a>
+    <a href="/presets.html" data-nav="presets">Presets</a>
+    <a href="/history.html" data-nav="history">History</a>
+    <a href="/settings.html" data-nav="settings">Settings</a>
+  </nav>
+</header>
+<main class="container">
+  <h1>Storage</h1>
+  <div class="error-banner" id="error"></div>
+  <div id="app"></div>
+
+  <dialog id="tile-dialog">
+    <form id="tile-form">
+      <h2>Move spool</h2>
+      <label>Move to <select id="move-select"></select></label>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="tile-load">Load on printer</button>
+        <button type="button" class="btn" id="tile-unplace">Unplace</button>
+        <button type="button" class="btn" id="tile-dried">Mark dried</button>
+        <button type="button" class="btn" id="tile-close">Cancel</button>
+        <button type="submit" class="btn primary">Move</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="card">
+    <h2>Add group</h2>
+    <form id="group-form">
+      <label>Name <input type="text" id="group-name" required></label>
+      <label>Slot count <input type="number" id="group-slots" min="1" max="32" value="4"></label>
+      <label>Protection
+        <select id="group-protection">
+          <option value="exposed">exposed</option>
+          <option value="drying">drying</option>
+          <option value="sealed">sealed</option>
+          <option value="container">container</option>
+        </select>
+      </label>
+      <div class="dialog-actions"><button type="submit" class="btn primary">Add group</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Add standalone slot</h2>
+    <form id="standalone-form">
+      <label>Name <input type="text" id="standalone-name" required></label>
+      <label>Protection
+        <select id="standalone-protection">
+          <option value="exposed">exposed</option>
+          <option value="drying">drying</option>
+          <option value="sealed">sealed</option>
+          <option value="container">container</option>
+        </select>
+      </label>
+      <div class="dialog-actions"><button type="submit" class="btn primary">Add slot</button></div>
+    </form>
+  </div>
+</main>
+<script src="/js/api.js"></script>
+<script src="/js/storage.js"></script>
+</body>
+</html>

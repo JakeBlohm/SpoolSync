@@ -833,3 +833,26 @@ Files changed: spoolsync/api.py, spoolsync/app.py, spoolsync/inventory.py, spool
 ![settings.html_390px.png](.agent/screens/m47/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m47/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m47/spools.html_390px.png)
+
+- [2026-11-19 10:24:21] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+- [2026-11-19 10:32:02] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 10:32:02] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 10:41:38] Milestone 48 done (Qwen): Web UI: Storage page (storage.html + js/storage.js) and 'Storage' nav link
+Added missing Storage nav link to storage.html. All 6 pages now have the Storage link. storage.js renders into #app and handles empty storage without errors.
+Steps: Create site/storage.html page template | Add Storage nav link to index, spools, presets pages | Add Storage nav link to history and settings pages | Create site/js/storage.js with full storage page logic
+Files changed: site/history.html, site/index.html, site/js/storage.js, site/presets.html, site/settings.html, site/spools.html, site/storage.html
+![history.html_1280px.png](.agent/screens/m48/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m48/history.html_390px.png)
+![home_1280px.png](.agent/screens/m48/home_1280px.png)
+![home_390px.png](.agent/screens/m48/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m48/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m48/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m48/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m48/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m48/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m48/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m48/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m48/storage.html_390px.png)
