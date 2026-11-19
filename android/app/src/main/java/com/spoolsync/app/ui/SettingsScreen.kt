@@ -23,6 +23,7 @@ import com.spoolsync.app.parseConnectLink
 @Composable
 fun SettingsScreen(context: Context) {
     val urlState = remember { mutableStateOf(Prefs.url(context)) }
+    val webUrlState = remember { mutableStateOf(Prefs.webUrl(context)) }
     val tokenState = remember { mutableStateOf(Prefs.token(context)) }
     val linkState = remember { mutableStateOf("") }
 
@@ -35,6 +36,19 @@ fun SettingsScreen(context: Context) {
             value = urlState.value,
             onValueChange = { urlState.value = it },
             label = { Text("Server URL") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedTextField(
+            value = webUrlState.value,
+            onValueChange = {
+                webUrlState.value = it
+                Prefs.saveWebUrl(context, it)
+            },
+            label = { Text("Web app URL") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

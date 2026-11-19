@@ -1062,3 +1062,22 @@ Files changed: site/history.html, site/icons/, site/index.html, site/js/api.js, 
 ![spools.html_390px.png](.agent/screens/m52/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m52/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m52/storage.html_390px.png)
+
+## [2026-11-19 12:40:10] Milestone 521 done (Qwen): Android: Place/moisture models, Spool detail place + 'Open in web app', Settings 'Web app URL'
+Accepted by judge: check passed and the diff meets the acceptance criteria.
+Steps: Add Place model, Spool fields, and webSpoolUrl helper | Add web_url Prefs key and SettingsScreen field | SpoolDetailScreen place/moisture display + Open in web app button + tests
+Files changed: android/app/src/main/java/com/spoolsync/app/Models.kt, android/app/src/main/java/com/spoolsync/app/Prefs.kt, android/app/src/main/java/com/spoolsync/app/WebLinks.kt, android/app/src/main/java/com/spoolsync/app/ui/SettingsScreen.kt, android/app/src/main/java/com/spoolsync/app/ui/SpoolDetailScreen.kt, android/app/src/test/java/com/spoolsync/app/RealApiJsonTest.kt, android/app/src/test/java/com/spoolsync/app/WebLinksTest.kt
+![camera.html_1280px.png](.agent/screens/m521/camera.html_1280px.png)
+![camera.html_390px.png](.agent/screens/m521/camera.html_390px.png)
+![history.html_1280px.png](.agent/screens/m521/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m521/history.html_390px.png)
+![home_1280px.png](.agent/screens/m521/home_1280px.png)
+![home_390px.png](.agent/screens/m521/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m521/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m521/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m521/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m521/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m521/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m521/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m521/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m521/storage.html_390px.png)

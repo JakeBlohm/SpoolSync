@@ -6,6 +6,12 @@ import kotlinx.serialization.json.Json
 val ApiJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
+data class Place(
+    @SerialName("kind") val kind: String = "",
+    @SerialName("label") val label: String = ""
+)
+
+@Serializable
 data class Spool(
     @SerialName("id") val id: Int,
     @SerialName("preset_id") val presetId: Int,
@@ -27,7 +33,9 @@ data class Spool(
     @SerialName("notes") val notes: String,
     @SerialName("archived") val archived: Boolean,
     @SerialName("opened_at") val openedAt: String?,
-    @SerialName("created_at") val createdAt: String?
+    @SerialName("created_at") val createdAt: String?,
+    @SerialName("place") val place: Place? = null,
+    @SerialName("moisture_status") val moisture_status: String? = null
 )
 
 @Serializable

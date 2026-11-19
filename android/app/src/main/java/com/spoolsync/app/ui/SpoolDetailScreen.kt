@@ -3,6 +3,8 @@
 package com.spoolsync.app.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import com.spoolsync.app.ApiClient
 import com.spoolsync.app.Prefs
 import com.spoolsync.app.Spool
 import com.spoolsync.app.UrlConnectionHttp
+import com.spoolsync.app.webSpoolUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -76,6 +79,8 @@ fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Un
             Text("Colour: ${s.colourHex}")
             Text("${s.remainingG?.toInt() ?: 0} g · ${s.percent}%")
             Text("Location: ${s.location.ifEmpty { "—" }}")
+            Text("Place: ${s.place?.label?.takeIf { it.isNotBlank() } ?: "—"}")
+            Text("Moisture: ${s.moisture_status?.takeIf { it.isNotBlank() } ?: "—"}")
             Text("Serial: ${s.serial.ifEmpty { "—" }}")
             Text("Tag: ${s.tagUid ?: "No tag"}")
 
@@ -86,6 +91,18 @@ fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Un
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Write tag")
+            }
+
+            Spacer(modifier = Modifier.size(8.dp))
+
+            Button(
+                onClick = {
+                    val url = webSpoolUrl(Prefs.webUrl(context), s.id.toString())
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open in web app")
             }
         }
     }

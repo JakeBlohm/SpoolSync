@@ -21,12 +21,20 @@ class RealApiJsonTest {
     fun spools_decode() {
         val list = ApiJson.decodeFromString<List<Spool>>(real("spools"))
         assertTrue(list.isNotEmpty())
+        list.forEach { spool ->
+            spool.place?.let { place ->
+                assertTrue(place.label.isNotEmpty())
+            }
+        }
     }
 
     @Test
     fun spool_decode() {
         val s = ApiJson.decodeFromString<Spool>(real("spool"))
         assertNotNull(s.id)
+        s.place?.let { place ->
+            assertTrue(place.label.isNotEmpty())
+        }
     }
 
     @Test
