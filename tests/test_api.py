@@ -5,21 +5,40 @@ from Crypto.Cipher import AES
 from spoolsync import inventory
 from spoolsync import tagcodec
 from spoolsync.api import (
+    MoveBody,
     PresetCodesPatch,
     SlotAssign,
+    StorageGroupCreate,
+    StorageGroupPatch,
+    StorageSlotCreate,
+    StorageSlotPatch,
     TagInspectBody,
+    UnloadBody,
+    add_storage_group_slot,
     assign_slot,
+    create_storage_group,
+    create_storage_slot,
     delete_spool,
+    delete_storage_group,
+    delete_storage_slot,
     export_presets,
     get_settings,
     get_slots,
     get_spool_by_tag,
+    get_storage,
     import_presets,
     inspect_tag,
     list_prints,
+    load_spool,
+    mark_spool_dried,
+    move_spool,
     patch_preset_codes,
     tag_key,
+    unload_spool,
+    update_storage_group,
+    update_storage_slot,
 )
+from spoolsync import storage
 from spoolsync.config import load_config
 
 
@@ -545,3 +564,235 @@ def test_decrypt_with_key_direct():
     encrypted = AES.new(tagcodec.PAYLOAD_KEY, AES.MODE_ECB).encrypt(plain.encode("ascii"))
     assert tagcodec.decrypt_with_key(encrypted, tagcodec.PAYLOAD_KEY) == plain
     assert tagcodec.decrypt_with_key(b"0" * 15, tagcodec.PAYLOAD_KEY) is None
+
+
+def test_spool_dict_has_place_and_moisture(client):
+    spool = _create_spool(client, label="Moisture")
+    r = client.get(f"/api/spools/{spool['id']}")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["place"]["kind"] == "none"
+    assert data["place"]["label"] == "Unplaced"
+    assert "moisture" in data
+    assert "moisture_status" in data
+
+
+def test_storage_group_crud(client):
+    r = client.post("/api/storage/groups", json={"name": "S4", "slots": 4})
+    assert r.status_code == 201
+    group = r.json()
+    assert group["name"] == "S4"
+    assert len(group["slots"]) == 4
+    assert [slot["label"] for slot in group["slots"]] == ["S4 · 1", "S4 · 2", "S4 · 3", "S4 · 4"]
+
+    r = client.patch(f"/api/storage/groups/{group['id']}", json={"protection": "sealed"})
+    assert r.status_code == 200
+    assert r.json()["protection"] == "sealed"
+
+    r = client.post(f"/api/storage/groups/{group['id']}/slots")
+    assert r.status_code == 201
+    added_slot = r.json()
+    assert added_slot["group_id"] == group["id"]
+
+    r = client.get("/api/storage")
+    assert r.status_code == 200
+    data = r.json()
+    assert any(item["name"] == "S4" for item in data["groups"])
+
+    r = client.delete(f"/api/storage/groups/{group['id']}")
+    assert r.status_code == 204
+    r = client.get("/api/storage")
+    assert not any(item["name"] == "S4" for item in r.json()["groups"])
+
+
+def test_storage_group_errors(client):
+    client.post("/api/storage/groups", json={"name": "Dup", "slots": 1})
+    assert client.post("/api/storage/groups", json={"name": "Dup", "slots": 1}).status_code == 400
+    assert client.post("/api/storage/groups", json={"name": "Bad", "slots": 0}).status_code == 400
+    assert client.patch("/api/storage/groups/999", json={"name": "Nope"}).status_code == 404
+
+
+def test_storage_slot_crud(client):
+    r = client.post("/api/storage/slots", json={"name": "TPU holder", "protection": "container"})
+    assert r.status_code == 201
+    slot = r.json()
+    assert slot["label"] == "TPU holder"
+    assert slot["protection"] == "container"
+
+    r = client.patch(f"/api/storage/slots/{slot['id']}", json={"name": "TPU home"})
+    assert r.status_code == 200
+    assert r.json()["label"] == "TPU home"
+
+    r = client.get("/api/storage")
+    assert any(item["id"] == slot["id"] for item in r.json()["standalone"])
+
+    r = client.delete(f"/api/storage/slots/{slot['id']}")
+    assert r.status_code == 204
+    r = client.get("/api/storage")
+    assert not any(item["id"] == slot["id"] for item in r.json()["standalone"])
+
+
+def test_storage_slot_errors(client):
+    assert client.patch("/api/storage/slots/999", json={"name": "Nope"}).status_code == 404
+    assert client.delete("/api/storage/slots/999").status_code == 404
+
+
+def test_move_spool_to_storage_slot(client):
+    group = client.post("/api/storage/groups", json={"name": "Move", "slots": 1}).json()
+    spool = _create_spool(client, label="Mover")
+
+    r = client.post(f"/api/spools/{spool['id']}/move", json={"slot_id": group["slots"][0]["id"]})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["spool"]["id"] == spool["id"]
+    assert data["spool"]["place"]["kind"] == "storage"
+    assert data["spool"]["place"]["label"] == "Move · 1"
+    assert data["swapped"] is None
+
+
+def test_move_spool_swap(client):
+    group = client.post("/api/storage/groups", json={"name": "Swap", "slots": 2}).json()
+    spool_a = _create_spool(client, label="A")
+    spool_b = _create_spool(client, label="B")
+    slot_1 = group["slots"][0]["id"]
+    slot_2 = group["slots"][1]["id"]
+
+    client.post(f"/api/spools/{spool_a['id']}/move", json={"slot_id": slot_1})
+    client.post(f"/api/spools/{spool_b['id']}/move", json={"slot_id": slot_2})
+
+    r = client.post(f"/api/spools/{spool_a['id']}/move", json={"slot_id": slot_2})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["spool"]["id"] == spool_a["id"]
+    assert data["swapped"]["id"] == spool_b["id"]
+
+    storage_data = client.get("/api/storage").json()
+    group_data = next(item for item in storage_data["groups"] if item["name"] == "Swap")
+    slots = {slot["id"]: slot for slot in group_data["slots"]}
+    assert slots[slot_1]["spool"]["id"] == spool_b["id"]
+    assert slots[slot_2]["spool"]["id"] == spool_a["id"]
+
+
+def test_move_spool_errors(client):
+    spool = _create_spool(client, label="Err")
+    assert client.post("/api/spools/999/move", json={"slot_id": None}).status_code == 404
+    assert client.post(f"/api/spools/{spool['id']}/move", json={"slot_id": 999}).status_code == 404
+
+
+def test_load_and_unload_spool(client):
+    spool = _create_spool(client, label="Loader")
+
+    r = client.post(f"/api/spools/{spool['id']}/load")
+    assert r.status_code == 200
+    assert r.json()["place"]["kind"] == "printer"
+    assert r.json()["place"]["label"] == "On printer"
+
+    slots = client.get("/api/slots").json()
+    slot_zero = next(slot for slot in slots if slot["slot_no"] == 0)
+    assert slot_zero["spool"] is not None
+    assert slot_zero["spool"]["id"] == spool["id"]
+
+    r = client.post(f"/api/spools/{spool['id']}/unload", json={})
+    assert r.status_code == 200
+    assert r.json()["place"]["kind"] == "none"
+
+    slots = client.get("/api/slots").json()
+    slot_zero = next(slot for slot in slots if slot["slot_no"] == 0)
+    assert slot_zero["spool"] is None
+
+
+def test_load_spool_errors(client):
+    assert client.post("/api/spools/999/load").status_code == 404
+
+
+def test_unload_spool_errors(client):
+    assert client.post("/api/spools/999/unload", json={}).status_code == 404
+
+
+def test_mark_spool_dried(client):
+    spool = _create_spool(client, label="Dry")
+    r = client.post(f"/api/spools/{spool['id']}/dried")
+    assert r.status_code == 200
+    assert r.json()["moisture"] == 0.0
+
+
+def test_mark_spool_dried_unknown(client):
+    assert client.post("/api/spools/999/dried").status_code == 404
+
+
+def test_get_storage_direct(conn):
+    data = get_storage(conn)
+    assert data == {"groups": [], "standalone": []}
+
+
+def test_create_storage_group_direct(conn):
+    body = StorageGroupCreate(name="Direct", slots=2)
+    group = create_storage_group(body, conn)
+    assert group["name"] == "Direct"
+    assert len(group["slots"]) == 2
+
+
+def test_update_storage_group_direct(conn):
+    group = storage.create_group(conn, "DirectUpdate", 1)
+    body = StorageGroupPatch(protection="sealed")
+    updated = update_storage_group(group["id"], body, conn)
+    assert updated["protection"] == "sealed"
+
+
+def test_add_storage_group_slot_direct(conn):
+    group = storage.create_group(conn, "DirectAdd", 1)
+    slot = add_storage_group_slot(group["id"], conn)
+    assert slot["group_id"] == group["id"]
+
+
+def test_delete_storage_group_direct(conn):
+    group = storage.create_group(conn, "DirectDelete", 1)
+    delete_storage_group(group["id"], conn)
+    assert not any(item["id"] == group["id"] for item in get_storage(conn)["groups"])
+
+
+def test_create_storage_slot_direct(conn):
+    body = StorageSlotCreate(name="DirectSlot", protection="sealed")
+    slot = create_storage_slot(body, conn)
+    assert slot["label"] == "DirectSlot"
+    assert slot["protection"] == "sealed"
+
+
+def test_update_storage_slot_direct(conn):
+    slot = storage.create_slot(conn, "DirectSlotUpdate")
+    body = StorageSlotPatch(name="Renamed")
+    updated = update_storage_slot(slot["id"], body, conn)
+    assert updated["label"] == "Renamed"
+
+
+def test_delete_storage_slot_direct(conn):
+    slot = storage.create_slot(conn, "DirectSlotDelete")
+    delete_storage_slot(slot["id"], conn)
+    assert not any(item["id"] == slot["id"] for item in get_storage(conn)["standalone"])
+
+
+def test_move_spool_direct(conn):
+    group = storage.create_group(conn, "DirectMove", 1)
+    spool = inventory.create_spool(conn, 3)
+    result = move_spool(spool["id"], MoveBody(slot_id=group["slots"][0]["id"]), conn)
+    assert result["spool"]["id"] == spool["id"]
+    assert result["spool"]["place"]["kind"] == "storage"
+
+
+def test_load_spool_direct(conn):
+    spool = inventory.create_spool(conn, 3)
+    loaded = load_spool(spool["id"], conn)
+    assert loaded["place"]["kind"] == "printer"
+
+
+def test_unload_spool_direct(conn):
+    spool = inventory.create_spool(conn, 3)
+    storage.load_spool(conn, spool["id"])
+    unloaded = unload_spool(spool["id"], UnloadBody(slot_id=None), conn)
+    assert unloaded["place"]["kind"] == "none"
+
+
+def test_mark_spool_dried_direct(conn):
+    spool = inventory.create_spool(conn, 3)
+    dried = mark_spool_dried(spool["id"], conn)
+    assert dried["moisture"] == 0.0

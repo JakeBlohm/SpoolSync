@@ -11,7 +11,9 @@ import spoolsync.box as box
 import spoolsync.config as config
 import spoolsync.db as db
 import spoolsync.inventory as inventory
+import spoolsync.moisture as moisture
 import spoolsync.qr as qr
+import spoolsync.storage as storage
 import spoolsync.tagcodec as tagcodec
 import spoolsync.usage as usage
 
@@ -79,6 +81,35 @@ class SlotAssign(BaseModel):
     spool_id: Optional[int] = None
 
 
+class StorageGroupCreate(BaseModel):
+    name: str
+    slots: int
+    protection: str = "exposed"
+
+
+class StorageGroupPatch(BaseModel):
+    name: Optional[str] = None
+    protection: Optional[str] = None
+
+
+class StorageSlotCreate(BaseModel):
+    name: str
+    protection: str = "exposed"
+
+
+class StorageSlotPatch(BaseModel):
+    name: Optional[str] = None
+    protection: Optional[str] = None
+
+
+class MoveBody(BaseModel):
+    slot_id: Optional[int] = None
+
+
+class UnloadBody(BaseModel):
+    slot_id: Optional[int] = None
+
+
 _CREATE_SPOOL_KEYS = {
     "colour_hex",
     "colour_name",
@@ -100,11 +131,30 @@ _UPDATE_SPOOL_KEYS = {
 }
 
 
+def _spool_with_place(conn, spool: dict | None) -> dict | None:
+    if spool is None:
+        return None
+
+    enriched = dict(spool)
+    enriched["place"] = storage.place_of(conn, spool["id"])
+    moisture_value = moisture.current(conn, enriched)
+    enriched["moisture"] = moisture_value
+    enriched["moisture_status"] = moisture.status_for(moisture_value)
+    return enriched
+
+
 def _spool_or_404(conn, spool_id: int) -> dict:
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise HTTPException(404, "spool not found")
-    return spool
+    return _spool_with_place(conn, spool)
+
+
+def _storage_http_error(exc: ValueError) -> HTTPException:
+    message = str(exc)
+    if message in {"group not found", "slot not found", "unknown slot", "spool not found"}:
+        return HTTPException(404, message)
+    return HTTPException(400, message)
 
 
 @router.get("/health")
@@ -134,14 +184,17 @@ def list_spools(
     q: str = Query(""),
     conn=Depends(get_conn),
 ) -> list[dict]:
-    return inventory.list_spools(
-        conn,
-        material=material or None,
-        brand=brand or None,
-        low=bool(low),
-        archived=bool(archived),
-        q=q or None,
-    )
+    return [
+        _spool_with_place(conn, spool)
+        for spool in inventory.list_spools(
+            conn,
+            material=material or None,
+            brand=brand or None,
+            low=bool(low),
+            archived=bool(archived),
+            q=q or None,
+        )
+    ]
 
 
 @router.post("/spools", status_code=201)
@@ -169,7 +222,7 @@ def create_spool(body: SpoolCreate, conn=Depends(get_conn)) -> dict:
         kwargs["colour_hex"] = None
 
     try:
-        return inventory.create_spool(conn, preset_id, **kwargs)
+        return _spool_with_place(conn, inventory.create_spool(conn, preset_id, **kwargs))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -186,7 +239,7 @@ def get_spool_by_uid(uid: str, conn=Depends(get_conn)) -> dict:
     spool = inventory.get_spool_by_uid(conn, uid)
     if spool is None:
         raise HTTPException(404, "spool not found")
-    return spool
+    return _spool_with_place(conn, spool)
 
 
 @router.get("/spools/{spool_id}")
@@ -215,7 +268,7 @@ def patch_spool(spool_id: int, body: SpoolPatch, conn=Depends(get_conn)) -> dict
         spool = inventory.update_spool(conn, spool_id, fields) if fields else _spool_or_404(conn, spool_id)
         if archived == 1:
             spool = inventory.archive_spool(conn, spool_id)
-        return spool
+        return _spool_with_place(conn, spool)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -224,7 +277,7 @@ def patch_spool(spool_id: int, body: SpoolPatch, conn=Depends(get_conn)) -> dict
 def delete_spool(spool_id: int, conn=Depends(get_conn)) -> dict:
     _spool_or_404(conn, spool_id)
     try:
-        return inventory.archive_spool(conn, spool_id)
+        return _spool_with_place(conn, inventory.archive_spool(conn, spool_id))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -290,7 +343,7 @@ def _empty_slot(slot_no: int) -> dict:
 def _slot_dict(conn, row) -> dict:
     slot_no = int(row["slot_no"] or 0)
     spool_id = row["spool_id"]
-    spool = inventory.get_spool(conn, spool_id) if spool_id is not None else None
+    spool = _spool_with_place(conn, inventory.get_spool(conn, spool_id)) if spool_id is not None else None
 
     present = spool is not None
     if row["present"] is not None:
@@ -328,9 +381,6 @@ def _list_slots(conn) -> list[dict]:
 
 
 def _get_slot(conn, slot_no: int) -> dict:
-    if slot_no == 0:
-        return _empty_slot(0)
-
     row = conn.execute(
         "SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?",
         (slot_no,),
@@ -538,7 +588,7 @@ def weigh_spool(spool_id: int, body: WeighBody, conn=Depends(get_conn)) -> dict:
         weigh = inventory.weigh_in
 
     try:
-        return weigh(conn, spool_id, body.gross_g)
+        return _spool_with_place(conn, weigh(conn, spool_id, body.gross_g))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -568,7 +618,7 @@ def tag_link(spool_id: int, body: TagBody, conn=Depends(get_conn)) -> dict:
         raise HTTPException(400, "uid required")
     _parse_uid(body.uid)
     inventory.update_spool(conn, spool_id, {"tag_uid": body.uid})
-    return inventory.get_spool(conn, spool_id)
+    return _spool_with_place(conn, inventory.get_spool(conn, spool_id))
 
 
 @router.get("/tags/key/{uid}")
@@ -734,3 +784,120 @@ def get_qr(request: Request, url: str = Query("")) -> dict:
     token = cfg.get("api", {}).get("token") or ""
     text = qr.app_link(url, token)
     return {"text": text, "matrix": qr.qr_matrix(text)}
+
+
+def _enrich_storage_spools(conn, data: dict) -> dict:
+    for group in data.get("groups", []):
+        for slot in group.get("slots", []):
+            if slot.get("spool") is not None:
+                slot["spool"] = _spool_with_place(conn, slot["spool"])
+
+    for slot in data.get("standalone", []):
+        if slot.get("spool") is not None:
+            slot["spool"] = _spool_with_place(conn, slot["spool"])
+
+    return data
+
+
+@router.get("/storage")
+def get_storage(conn=Depends(get_conn)) -> dict:
+    return _enrich_storage_spools(conn, storage.list_storage(conn))
+
+
+@router.post("/storage/groups", status_code=201)
+def create_storage_group(body: StorageGroupCreate, conn=Depends(get_conn)) -> dict:
+    try:
+        return storage.create_group(conn, body.name, body.slots, body.protection)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.patch("/storage/groups/{group_id}")
+def update_storage_group(group_id: int, body: StorageGroupPatch, conn=Depends(get_conn)) -> dict:
+    try:
+        return storage.update_group(conn, group_id, body.name, body.protection)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.post("/storage/groups/{group_id}/slots", status_code=201)
+def add_storage_group_slot(group_id: int, conn=Depends(get_conn)) -> dict:
+    try:
+        return storage.add_group_slot(conn, group_id)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.delete("/storage/groups/{group_id}", status_code=204)
+def delete_storage_group(group_id: int, conn=Depends(get_conn)) -> None:
+    try:
+        storage.delete_group(conn, group_id)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.post("/storage/slots", status_code=201)
+def create_storage_slot(body: StorageSlotCreate, conn=Depends(get_conn)) -> dict:
+    try:
+        return storage.create_slot(conn, body.name, body.protection)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.patch("/storage/slots/{slot_id}")
+def update_storage_slot(slot_id: int, body: StorageSlotPatch, conn=Depends(get_conn)) -> dict:
+    try:
+        return storage.update_slot(conn, slot_id, body.name, body.protection)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.delete("/storage/slots/{slot_id}", status_code=204)
+def delete_storage_slot(slot_id: int, conn=Depends(get_conn)) -> None:
+    try:
+        storage.delete_slot(conn, slot_id)
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.post("/spools/{spool_id}/move")
+def move_spool(spool_id: int, body: MoveBody, conn=Depends(get_conn)) -> dict:
+    _spool_or_404(conn, spool_id)
+    try:
+        result = storage.move_spool(conn, spool_id, body.slot_id)
+    except ValueError as e:
+        raise _storage_http_error(e)
+    return {
+        "spool": _spool_with_place(conn, result["spool"]),
+        "swapped": _spool_with_place(conn, result["swapped"]),
+    }
+
+
+@router.post("/spools/{spool_id}/load")
+def load_spool(spool_id: int, conn=Depends(get_conn)) -> dict:
+    _spool_or_404(conn, spool_id)
+    try:
+        return _spool_with_place(conn, storage.load_spool(conn, spool_id))
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.post("/spools/{spool_id}/unload")
+def unload_spool(spool_id: int, body: UnloadBody, conn=Depends(get_conn)) -> dict:
+    _spool_or_404(conn, spool_id)
+    try:
+        return _spool_with_place(conn, storage.unload_spool(conn, spool_id, body.slot_id))
+    except ValueError as e:
+        raise _storage_http_error(e)
+
+
+@router.post("/spools/{spool_id}/dried")
+def mark_spool_dried(spool_id: int, conn=Depends(get_conn)) -> dict:
+    _spool_or_404(conn, spool_id)
+    now = datetime.now().isoformat(timespec="seconds")
+    with conn:
+        conn.execute(
+            "UPDATE spools SET moisture = 0, moisture_updated_at = ?, dried_at = ? WHERE id = ?",
+            (now, now, spool_id),
+        )
+    return _spool_or_404(conn, spool_id)

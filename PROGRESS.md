@@ -776,3 +776,18 @@ Files changed: spoolsync/box.py, spoolsync/printer/adapter.py, spoolsync/printer
 ![settings.html_390px.png](.agent/screens/m44/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m44/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m44/spools.html_390px.png)
+
+## [2026-11-19 09:29:57] Milestone 45 done (Qwen): Storage backend: spoolsync/storage.py + /api/storage routes + spool place
+Fixed storage swap to clear the displaced spool before reassigning it, made the place_of test upsert existing printer slot rows, and kept storage API routes/tests in place. Follow-up: Added tests for add_group_slot, update_group, and status_for to cover all public functions
+Steps: Create moisture stub + storage module | Write storage unit tests | Add API routes + API tests
+Files changed: spoolsync/api.py, spoolsync/moisture.py, spoolsync/storage.py, tests/test_api.py, tests/test_storage.py
+![history.html_1280px.png](.agent/screens/m45/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m45/history.html_390px.png)
+![home_1280px.png](.agent/screens/m45/home_1280px.png)
+![home_390px.png](.agent/screens/m45/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m45/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m45/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m45/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m45/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m45/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m45/spools.html_390px.png)
