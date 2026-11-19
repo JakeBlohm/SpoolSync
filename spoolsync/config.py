@@ -18,6 +18,8 @@ DEFAULTS = {
         "host": "",
         "port": 0,
         "poll_seconds": 5,
+        "creality_link": "auto",   # auto = on with the moonraker adapter; true / false to force
+        "creality_port": 9999,
     },
     "camera": {
         "go2rtc_url": "",
@@ -29,11 +31,15 @@ DEFAULTS = {
     "api": {
         "token": "",
     },
+    "updates": {
+        "enabled": "auto",   # auto = on unless the fake printer adapter is in use (tests, demo)
+    },
     "orca_proxy": {
         "enabled": False,
     },
     "control": {
         "enabled": True,
+        "heater_timeout_min": 30,
         "macros": [
             {"name": "Motors off", "gcode": "M84"},
         ],

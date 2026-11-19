@@ -42,4 +42,21 @@ window.SS = {
   clearError() { document.getElementById("error").textContent = ""; },
 };
 
+// Small dot on the Settings tab when an update is waiting (from the server's last check).
+(function () {
+  function mark() {
+    SS.api("/api/system/version").then((v) => {
+      const n = v && v.enabled && v.last_check && v.last_check.available;
+      const link = document.querySelector('.nav a[data-nav="settings"]');
+      if (!n || !link || link.querySelector(".update-dot")) return;
+      const dot = document.createElement("span");
+      dot.className = "update-dot";
+      dot.title = n + " update(s) available";
+      link.append(dot);
+    }).catch(() => {});
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mark);
+  else mark();
+})();
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(e => console.warn('sw', e));

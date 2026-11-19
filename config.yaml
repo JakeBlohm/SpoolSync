@@ -6,6 +6,8 @@ printer:
   host: ""
   port: 0                  # 0 = auto-probe MOONRAKER_PORTS on first connect
   poll_seconds: 5
+  creality_link: auto      # the K2's own Creality link (port 9999): auto = on with moonraker
+  creality_port: 9999
 camera:
   go2rtc_url: ""           # e.g. http://192.168.1.20:1984/stream.html?src=k2 ; "" = not configured
 spools:
@@ -13,10 +15,13 @@ spools:
   archive_at_g: 5
 api:
   token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
+updates:
+  enabled: auto            # Update button in Settings: auto = on unless the fake adapter is used
 orca_proxy:
   enabled: false
 control:
   enabled: true
+  heater_timeout_min: 30   # heaters set from SpoolSync switch off if no print starts within this
   macros:
     - name: Motors off
       gcode: M84

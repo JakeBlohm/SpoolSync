@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 OBJECTS = [
     "print_stats",
     "toolhead",
@@ -150,3 +152,45 @@ def run_macro(adapter, cfg: dict, name: str) -> bool:
             return adapter.run_gcode(macro.get("gcode", ""))
 
     raise ValueError("unknown macro")
+
+
+class HeaterGuard:
+    """Turns heaters off again if they were switched on from SpoolSync and no print starts.
+
+    Heating the nozzle from work and forgetting would otherwise leave it hot for hours.
+    `arm()` on every temperature set above 0; `tick()` runs with the watcher poll. A print
+    starting disarms it (the print owns the heaters from then on)."""
+
+    def __init__(self, timeout_min: float = 30):
+        self.timeout = timedelta(minutes=float(timeout_min))
+        self.armed_at: datetime | None = None
+        self.message = ""
+
+    def arm(self, now: datetime | None = None) -> None:
+        self.armed_at = now or datetime.now()
+        self.message = ""
+
+    def tick(self, adapter, state: str, now: datetime | None = None) -> bool:
+        """Returns True when it switched the heaters off."""
+        if self.armed_at is None:
+            return False
+        if state in ("printing", "paused"):
+            self.armed_at = None
+            return False
+        now = now or datetime.now()
+        if now - self.armed_at < self.timeout:
+            return False
+        if not adapter.run_gcode("M104 S0\nM140 S0"):
+            return False  # printer unreachable - try again next tick
+        minutes = int(self.timeout.total_seconds() // 60)
+        self.armed_at = None
+        self.message = (f"Heaters switched off at {now:%H:%M} - no print started within "
+                        f"{minutes} min of setting them from SpoolSync.")
+        return True
+
+    def info(self) -> dict:
+        off_at = self.armed_at + self.timeout if self.armed_at else None
+        return {
+            "auto_off_at": off_at.isoformat(timespec="seconds") if off_at else None,
+            "message": self.message,
+        }

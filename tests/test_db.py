@@ -90,7 +90,7 @@ def test_deep_merge_empty_override():
 
 
 def test_migration_3_fresh_columns(conn):
-    assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 3
+    assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 4
 
     assert conn.execute(
         "SELECT id, name, protection, sort, created_at FROM storage_groups"
@@ -174,7 +174,7 @@ def test_v2_db_migrates_to_v3(tmp_path):
 
     migrate(conn)
 
-    assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 3
+    assert conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 4
 
     spool = conn.execute(
         "SELECT id, remaining_g, moisture, moisture_updated_at, dried_at, home_slot_id FROM spools WHERE id = 100"

@@ -12,6 +12,11 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+PROTECTIONS = ("drying", "sealed", "container", "exposed")
+_SLOT_COLS = ("id, name, position, group_id, protection, spool_id, print_from, materials, required_for")
+_GROUP_COLS = "id, name, protection, sort, slotless, print_from, materials, required_for"
+
+
 def _effective_protection(slot_row, group_protection=None) -> str:
     if slot_row["protection"] is not None:
         return slot_row["protection"]
@@ -20,46 +25,96 @@ def _effective_protection(slot_row, group_protection=None) -> str:
     return "exposed"
 
 
-def _slot_dict(conn: sqlite3.Connection, row, group_name=None, group_protection=None) -> dict:
-    spool = None
-    if row["spool_id"] is not None:
-        spool = inventory.get_spool(conn, row["spool_id"])
-
-    if row["group_id"] is None:
-        label = row["name"]
-        position = None
+def parse_materials(value) -> list[str]:
+    """'TPU, pla+' -> ['TPU', 'PLA+'] (upper-case, de-duplicated, order kept)."""
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        items = [str(v) for v in value]
     else:
-        if group_name is None:
-            group = conn.execute(
-                "SELECT name FROM storage_groups WHERE id = ?", (row["group_id"],)
-            ).fetchone()
-            group_name = group["name"] if group else ""
-        label = f"{group_name} · {row['position']}"
-        position = row["position"]
+        items = str(value).split(",")
+    out: list[str] = []
+    for item in items:
+        name = " ".join(item.split()).upper()
+        if name and name not in out:
+            out.append(name)
+    return out
 
+
+def _materials_text(value) -> str:
+    return ", ".join(parse_materials(value))
+
+
+def _check_protection(protection) -> None:
+    if protection is not None and protection not in PROTECTIONS:
+        raise ValueError("protection must be one of drying, sealed, container, exposed")
+
+
+def _rules(slot_row, group_row=None) -> dict:
+    """Effective print-from rules for a slot: its own value where set, else its group's."""
+    def pick(key, default):
+        own = slot_row[key] if key in slot_row.keys() else None
+        if own is not None:
+            return own
+        if group_row is not None and group_row[key] is not None:
+            return group_row[key]
+        return default
+
+    return {
+        "print_from": bool(pick("print_from", 0)),
+        "materials": parse_materials(pick("materials", "")),
+        "required_for": parse_materials(pick("required_for", "")),
+    }
+
+
+def _group_row(conn: sqlite3.Connection, group_id):
+    if group_id is None:
+        return None
+    return conn.execute(f"SELECT {_GROUP_COLS} FROM storage_groups WHERE id = ?", (group_id,)).fetchone()
+
+
+def _feeding_id(conn: sqlite3.Connection):
+    row = conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0"
+    ).fetchone()
+    return row["spool_id"] if row is not None else None
+
+
+def _slot_label(row, group_row) -> str:
+    if group_row is None:
+        return row["name"]
+    if group_row["slotless"]:
+        return group_row["name"]
+    return f"{group_row['name']} · {row['position']}"
+
+
+def _slot_dict(conn: sqlite3.Connection, row, group_row=None, feeding_id=None) -> dict:
+    if group_row is None and row["group_id"] is not None:
+        group_row = _group_row(conn, row["group_id"])
+    spool = inventory.get_spool(conn, row["spool_id"]) if row["spool_id"] is not None else None
+    rules = _rules(row, group_row)
     return {
         "id": row["id"],
         "name": row["name"],
-        "label": label,
-        "position": position,
+        "label": _slot_label(row, group_row),
+        "position": None if group_row is None or group_row["slotless"] else row["position"],
         "group_id": row["group_id"],
-        "protection": _effective_protection(row, group_protection),
+        "protection": _effective_protection(row, group_row["protection"] if group_row else None),
+        **rules,
+        "feeding": spool is not None and spool["id"] == feeding_id,
         "spool": spool,
     }
 
 
 def _group_dict(conn: sqlite3.Connection, group_id: int) -> dict:
-    group = conn.execute(
-        "SELECT id, name, protection, sort FROM storage_groups WHERE id = ?", (group_id,)
-    ).fetchone()
+    group = _group_row(conn, group_id)
     if group is None:
         raise ValueError("group not found")
-
+    feeding_id = _feeding_id(conn)
     slots = [
-        _slot_dict(conn, row, group["name"], group["protection"])
+        _slot_dict(conn, row, group, feeding_id)
         for row in conn.execute(
-            "SELECT id, name, position, group_id, protection, spool_id "
-            "FROM storage_slots WHERE group_id = ? ORDER BY position",
+            f"SELECT {_SLOT_COLS} FROM storage_slots WHERE group_id = ? ORDER BY position, id",
             (group_id,),
         )
     ]
@@ -67,60 +122,93 @@ def _group_dict(conn: sqlite3.Connection, group_id: int) -> dict:
         "id": group["id"],
         "name": group["name"],
         "protection": group["protection"],
+        "slotless": bool(group["slotless"]),
+        "print_from": bool(group["print_from"]) and not group["slotless"],
+        "materials": parse_materials(group["materials"]),
+        "required_for": parse_materials(group["required_for"]),
         "slots": slots,
     }
 
 
-def create_group(conn: sqlite3.Connection, name: str, slots: int, protection: str = "exposed") -> dict:
-    if not isinstance(slots, int) or isinstance(slots, bool) or slots < 1 or slots > 32:
+def create_group(
+    conn: sqlite3.Connection,
+    name: str,
+    slots: int = 0,
+    protection: str = "exposed",
+    slotless: bool = False,
+    print_from: bool = False,
+    materials=None,
+    required_for=None,
+) -> dict:
+    _check_protection(protection)
+    if not slotless and (not isinstance(slots, int) or isinstance(slots, bool) or slots < 1 or slots > 32):
         raise ValueError("slots must be between 1 and 32")
+    if slotless:
+        print_from = False  # an unsorted shelf can't feed the printer
 
     with conn:
         try:
             cursor = conn.execute(
-                "INSERT INTO storage_groups (name, protection, sort, created_at) VALUES (?, ?, 0, ?)",
-                (name, protection, _now()),
+                "INSERT INTO storage_groups (name, protection, sort, created_at, slotless, print_from, "
+                "materials, required_for) VALUES (?, ?, 0, ?, ?, ?, ?, ?)",
+                (name, protection, _now(), int(bool(slotless)), int(bool(print_from)),
+                 _materials_text(materials), _materials_text(required_for)),
             )
         except sqlite3.IntegrityError as exc:
             raise ValueError("duplicate group name") from exc
         group_id = cursor.lastrowid
 
-        for position in range(1, slots + 1):
-            conn.execute(
-                "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at) "
-                "VALUES (?, ?, ?, NULL, NULL, ?)",
-                (group_id, str(position), position, _now()),
-            )
+        if not slotless:
+            for position in range(1, slots + 1):
+                conn.execute(
+                    "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at) "
+                    "VALUES (?, ?, ?, NULL, NULL, ?)",
+                    (group_id, str(position), position, _now()),
+                )
 
     return _group_dict(conn, group_id)
 
 
-def add_group_slot(conn: sqlite3.Connection, group_id: int) -> dict:
-    group = conn.execute(
-        "SELECT id, name, protection FROM storage_groups WHERE id = ?", (group_id,)
-    ).fetchone()
-    if group is None:
-        raise ValueError("group not found")
-
+def _new_group_slot(conn: sqlite3.Connection, group_id: int) -> int:
     row = conn.execute(
         "SELECT MAX(position) AS max_position FROM storage_slots WHERE group_id = ?",
         (group_id,),
     ).fetchone()
     position = (row["max_position"] or 0) + 1
+    cursor = conn.execute(
+        "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at) "
+        "VALUES (?, ?, ?, NULL, NULL, ?)",
+        (group_id, str(position), position, _now()),
+    )
+    return cursor.lastrowid
+
+
+def add_group_slot(conn: sqlite3.Connection, group_id: int) -> dict:
+    group = _group_row(conn, group_id)
+    if group is None:
+        raise ValueError("group not found")
+    if group["slotless"]:
+        raise ValueError("this group has no slots - spools just go in it")
 
     with conn:
-        cursor = conn.execute(
-            "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at) "
-            "VALUES (?, ?, ?, NULL, NULL, ?)",
-            (group_id, str(position), position, _now()),
-        )
-        slot_id = cursor.lastrowid
+        slot_id = _new_group_slot(conn, group_id)
 
-    slot = conn.execute(
-        "SELECT id, name, position, group_id, protection, spool_id FROM storage_slots WHERE id = ?",
-        (slot_id,),
-    ).fetchone()
-    return _slot_dict(conn, slot, group["name"], group["protection"])
+    slot = conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots WHERE id = ?", (slot_id,)).fetchone()
+    return _slot_dict(conn, slot, group, _feeding_id(conn))
+
+
+def _rule_fields(protection=None, print_from=None, materials=None, required_for=None) -> dict:
+    fields = {}
+    if protection is not None:
+        _check_protection(protection)
+        fields["protection"] = protection
+    if print_from is not None:
+        fields["print_from"] = int(bool(print_from))
+    if materials is not None:
+        fields["materials"] = _materials_text(materials)
+    if required_for is not None:
+        fields["required_for"] = _materials_text(required_for)
+    return fields
 
 
 def update_group(
@@ -128,28 +216,31 @@ def update_group(
     group_id: int,
     name: str | None = None,
     protection: str | None = None,
+    print_from: bool | None = None,
+    materials=None,
+    required_for=None,
 ) -> dict:
-    fields = {}
+    fields = _rule_fields(protection, print_from, materials, required_for)
     if name is not None:
         fields["name"] = name
-    if protection is not None:
-        fields["protection"] = protection
 
     if not fields:
         return _group_dict(conn, group_id)
+
+    group = _group_row(conn, group_id)
+    if group is None:
+        raise ValueError("group not found")
+    if group["slotless"] and fields.get("print_from"):
+        raise ValueError("a group without slots can't be a print-from location")
 
     assignments = ", ".join(f"{key} = ?" for key in fields)
     values = list(fields.values()) + [group_id]
 
     with conn:
         try:
-            cursor = conn.execute(
-                f"UPDATE storage_groups SET {assignments} WHERE id = ?", values
-            )
+            conn.execute(f"UPDATE storage_groups SET {assignments} WHERE id = ?", values)
         except sqlite3.IntegrityError as exc:
             raise ValueError("duplicate group name") from exc
-        if cursor.rowcount == 0:
-            raise ValueError("group not found")
 
     return _group_dict(conn, group_id)
 
@@ -167,42 +258,32 @@ def delete_group(conn: sqlite3.Connection, group_id: int) -> None:
         conn.execute("DELETE FROM storage_groups WHERE id = ?", (group_id,))
 
 
-def create_slot(conn: sqlite3.Connection, name: str, protection: str = "exposed") -> dict:
+def create_slot(
+    conn: sqlite3.Connection,
+    name: str,
+    protection: str = "exposed",
+    print_from: bool = False,
+    materials=None,
+    required_for=None,
+) -> dict:
+    _check_protection(protection)
     with conn:
         cursor = conn.execute(
-            "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at) "
-            "VALUES (NULL, ?, 0, ?, NULL, ?)",
-            (name, protection, _now()),
+            "INSERT INTO storage_slots (group_id, name, position, protection, spool_id, created_at, "
+            "print_from, materials, required_for) VALUES (NULL, ?, 0, ?, NULL, ?, ?, ?, ?)",
+            (name, protection, _now(), int(bool(print_from)), _materials_text(materials),
+             _materials_text(required_for)),
         )
         slot_id = cursor.lastrowid
 
-    slot = conn.execute(
-        "SELECT id, name, position, group_id, protection, spool_id FROM storage_slots WHERE id = ?",
-        (slot_id,),
-    ).fetchone()
-    return _slot_dict(conn, slot)
+    return _slot_with_group_context(conn, slot_id)
 
 
 def _slot_with_group_context(conn: sqlite3.Connection, slot_id: int) -> dict:
-    slot = conn.execute(
-        "SELECT id, name, position, group_id, protection, spool_id FROM storage_slots WHERE id = ?",
-        (slot_id,),
-    ).fetchone()
+    slot = conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots WHERE id = ?", (slot_id,)).fetchone()
     if slot is None:
         raise ValueError("slot not found")
-
-    group_name = None
-    group_protection = None
-    if slot["group_id"] is not None:
-        group = conn.execute(
-            "SELECT name, protection FROM storage_groups WHERE id = ?",
-            (slot["group_id"],),
-        ).fetchone()
-        if group is not None:
-            group_name = group["name"]
-            group_protection = group["protection"]
-
-    return _slot_dict(conn, slot, group_name, group_protection)
+    return _slot_dict(conn, slot, _group_row(conn, slot["group_id"]), _feeding_id(conn))
 
 
 def update_slot(
@@ -210,12 +291,13 @@ def update_slot(
     slot_id: int,
     name: str | None = None,
     protection: str | None = None,
+    print_from: bool | None = None,
+    materials=None,
+    required_for=None,
 ) -> dict:
-    fields = {}
+    fields = _rule_fields(protection, print_from, materials, required_for)
     if name is not None:
         fields["name"] = name
-    if protection is not None:
-        fields["protection"] = protection
 
     if not fields:
         return _slot_with_group_context(conn, slot_id)
@@ -224,9 +306,7 @@ def update_slot(
     values = list(fields.values()) + [slot_id]
 
     with conn:
-        cursor = conn.execute(
-            f"UPDATE storage_slots SET {assignments} WHERE id = ?", values
-        )
+        cursor = conn.execute(f"UPDATE storage_slots SET {assignments} WHERE id = ?", values)
         if cursor.rowcount == 0:
             raise ValueError("slot not found")
 
@@ -247,80 +327,92 @@ def delete_slot(conn: sqlite3.Connection, slot_id: int) -> None:
 
 
 def list_storage(conn: sqlite3.Connection) -> dict:
-    groups = []
-    for group in conn.execute(
-        "SELECT id, name, protection, sort FROM storage_groups ORDER BY sort, name"
-    ):
-        groups.append(_group_dict(conn, group["id"]))
-
+    groups = [
+        _group_dict(conn, group["id"])
+        for group in conn.execute("SELECT id FROM storage_groups ORDER BY sort, name")
+    ]
+    feeding_id = _feeding_id(conn)
     standalone = [
-        _slot_dict(conn, row)
+        _slot_dict(conn, row, None, feeding_id)
         for row in conn.execute(
-            "SELECT id, name, position, group_id, protection, spool_id "
-            "FROM storage_slots WHERE group_id IS NULL ORDER BY name"
+            f"SELECT {_SLOT_COLS} FROM storage_slots WHERE group_id IS NULL ORDER BY name"
         )
     ]
-
-    return {"groups": groups, "standalone": standalone}
+    return {"groups": groups, "standalone": standalone, "feeding_spool_id": feeding_id}
 
 
 def _storage_place(conn: sqlite3.Connection, spool_id: int) -> dict | None:
-    row = conn.execute(
-        "SELECT s.id, s.name, s.position, s.group_id, s.protection, g.name AS group_name, g.protection AS group_protection "
-        "FROM storage_slots AS s LEFT JOIN storage_groups AS g ON g.id = s.group_id "
-        "WHERE s.spool_id = ?",
-        (spool_id,),
-    ).fetchone()
+    row = conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone()
     if row is None:
         return None
-
-    if row["group_id"] is None:
-        label = row["name"]
-    else:
-        label = f"{row['group_name']} · {row['position']}"
-
+    group = _group_row(conn, row["group_id"])
     return {
         "kind": "storage",
-        "label": label,
+        "label": _slot_label(row, group),
         "slot_id": row["id"],
-        "protection": _effective_protection(row, row["group_protection"]),
+        "protection": _effective_protection(row, group["protection"] if group else None),
     }
 
 
 def place_of(conn: sqlite3.Connection, spool_id: int) -> dict:
-    spool = inventory.get_spool(conn, spool_id)
-    if spool is None:
-        return {"kind": "none", "label": "Unplaced", "slot_id": None, "protection": "exposed"}
+    """Where a spool is. A spool fed to the printer from storage (e.g. straight out of the S4
+    dryer) keeps its storage place - `feeding` says it's the one on the printer."""
+    feeding = _feeding_id(conn) == spool_id
+    if inventory.get_spool(conn, spool_id) is None:
+        return {"kind": "none", "label": "Unplaced", "slot_id": None, "protection": "exposed", "feeding": False}
 
-    storage = _storage_place(conn, spool_id)
-    if storage is not None:
-        return storage
+    place = _storage_place(conn, spool_id)
+    if place is not None:
+        place["feeding"] = feeding
+        if feeding:
+            place["label"] += " · feeding"
+        return place
 
-    loaded = conn.execute(
-        "SELECT 1 FROM slots WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
-        (spool_id,),
-    ).fetchone()
-    if loaded is not None:
-        return {"kind": "printer", "label": "On printer", "slot_id": None, "protection": "exposed"}
+    if feeding:
+        return {"kind": "printer", "label": "On printer", "slot_id": None, "protection": "exposed", "feeding": True}
 
     cfs = conn.execute(
         "SELECT slot_no FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16 AND spool_id = ?",
         (spool_id,),
     ).fetchone()
     if cfs is not None:
-        return {
-            "kind": "cfs",
-            "label": slot_label(cfs["slot_no"]),
-            "slot_id": None,
-            "protection": "sealed",
-        }
+        return {"kind": "cfs", "label": slot_label(cfs["slot_no"]), "slot_id": None,
+                "protection": "sealed", "feeding": False}
 
-    return {"kind": "none", "label": "Unplaced", "slot_id": None, "protection": "exposed"}
+    return {"kind": "none", "label": "Unplaced", "slot_id": None, "protection": "exposed", "feeding": False}
 
 
-def _clear_spool_places(conn: sqlite3.Connection, spool_id: int) -> None:
-    conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
-    conn.execute("UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND spool_id = ?", (spool_id,))
+def _cleanup_slotless(conn: sqlite3.Connection) -> None:
+    """Slotless groups (a shelf) keep one hidden slot row per spool - drop the empty ones."""
+    conn.execute(
+        "DELETE FROM storage_slots WHERE spool_id IS NULL AND group_id IN "
+        "(SELECT id FROM storage_groups WHERE slotless = 1)"
+    )
+
+
+def _resolve_destination(conn: sqlite3.Connection, slot_id=None, group_id=None):
+    """A storage slot id to put a spool in: an existing slot, or a new row in a slotless group."""
+    if group_id is not None:
+        group = _group_row(conn, group_id)
+        if group is None:
+            raise ValueError("group not found")
+        if not group["slotless"]:
+            raise ValueError("choose a slot in that group")
+        return _new_group_slot(conn, group_id)
+    if slot_id is not None:
+        row = conn.execute("SELECT id FROM storage_slots WHERE id = ?", (slot_id,)).fetchone()
+        if row is None:
+            raise ValueError("unknown slot")
+        return slot_id
+    return None
+
+
+def _set_feeding(conn: sqlite3.Connection, spool_id) -> None:
+    cursor = conn.execute(
+        "UPDATE slots SET spool_id = ? WHERE printer_id = 1 AND slot_no = 0", (spool_id,)
+    )
+    if cursor.rowcount == 0:
+        conn.execute("INSERT INTO slots (printer_id, slot_no, spool_id) VALUES (1, 0, ?)", (spool_id,))
 
 
 def move_spool(
@@ -328,148 +420,175 @@ def move_spool(
     spool_id: int,
     slot_id: int | None,
     now: datetime | None = None,
+    group_id: int | None = None,
 ) -> dict:
-    spool = inventory.get_spool(conn, spool_id)
-    if spool is None:
+    """Move a spool to a storage slot (or a slotless group, or nowhere). Moving into an
+    occupied slot swaps: the other spool goes to this spool's old slot (or unplaced).
+    A feeding spool keeps feeding - it was fed from wherever it physically is."""
+    if inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
 
     moisture.update_spool(conn, spool_id, now)
 
     with conn:
-        current_storage = conn.execute(
-            "SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)
-        ).fetchone()
-        previous_storage_id = current_storage["id"] if current_storage is not None else None
+        current = conn.execute("SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone()
+        previous_id = current["id"] if current is not None else None
 
-        target = None
-        if slot_id is not None:
-            target = conn.execute(
-                "SELECT id, spool_id FROM storage_slots WHERE id = ?", (slot_id,)
-            ).fetchone()
-            if target is None:
-                raise ValueError("unknown slot")
-
-        other_id = target["spool_id"] if target is not None else None
-        if other_id is not None and other_id != spool_id:
+        target_id = _resolve_destination(conn, slot_id, group_id)
+        other_id = None
+        if target_id is not None:
+            target = conn.execute("SELECT spool_id FROM storage_slots WHERE id = ?", (target_id,)).fetchone()
+            other_id = target["spool_id"] if target["spool_id"] != spool_id else None
+        if other_id is not None:
             moisture.update_spool(conn, other_id, now)
 
-        _clear_spool_places(conn, spool_id)
-
-        if other_id is not None and other_id != spool_id:
-            conn.execute(
-                "UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?",
-                (other_id,),
-            )
-            if previous_storage_id is not None:
-                conn.execute(
-                    "UPDATE storage_slots SET spool_id = ? WHERE id = ?",
-                    (other_id, previous_storage_id),
-                )
-
-        if slot_id is not None:
-            conn.execute(
-                "UPDATE storage_slots SET spool_id = ? WHERE id = ?",
-                (spool_id, slot_id),
-            )
+        conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+        if other_id is not None:
+            conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (other_id,))
+            if previous_id is not None:
+                conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (other_id, previous_id))
+        if target_id is not None:
+            conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (spool_id, target_id))
+        _cleanup_slotless(conn)
 
     return {
         "spool": inventory.get_spool(conn, spool_id),
-        "swapped": inventory.get_spool(conn, other_id) if other_id is not None and other_id != spool_id else None,
+        "swapped": inventory.get_spool(conn, other_id) if other_id is not None else None,
     }
 
 
-def _home_destination(conn: sqlite3.Connection, spool_id: int, requested: int | None = None) -> int | None:
-    if requested is not None:
-        return requested
-
-    row = conn.execute(
-        "SELECT home_slot_id FROM spools WHERE id = ?", (spool_id,)
-    ).fetchone()
-    home_slot_id = row["home_slot_id"] if row is not None else None
-    if home_slot_id is None:
-        return None
-
-    slot = conn.execute(
-        "SELECT id, spool_id FROM storage_slots WHERE id = ?", (home_slot_id,)
-    ).fetchone()
-    if slot is not None and slot["spool_id"] is None:
-        return home_slot_id
-    return None
+def _all_slot_rows(conn: sqlite3.Connection):
+    rows = []
+    for row in conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots ORDER BY group_id, position, id"):
+        rows.append((row, _group_row(conn, row["group_id"])))
+    return rows
 
 
-def _unload_core(conn: sqlite3.Connection, spool_id: int, slot_id: int | None = None) -> None:
-    conn.execute(
-        "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
-        (spool_id,),
+def print_targets(conn: sqlite3.Connection, material: str) -> list[dict]:
+    """Print-from slots a spool of this material may feed from. If any print-from location
+    lists the material under 'required for', only those count (e.g. TPU -> TPU holder)."""
+    material = " ".join(str(material or "").split()).upper()
+    feeding_id = _feeding_id(conn)
+    allowed, required = [], []
+    for row, group in _all_slot_rows(conn):
+        if group is not None and group["slotless"]:
+            continue
+        rules = _rules(row, group)
+        if not rules["print_from"]:
+            continue
+        if material in rules["required_for"]:
+            required.append(_slot_dict(conn, row, group, feeding_id))
+        if not rules["materials"] or material in rules["materials"]:
+            allowed.append(_slot_dict(conn, row, group, feeding_id))
+    if required:
+        return required
+    return allowed
+
+
+def any_print_from(conn: sqlite3.Connection) -> bool:
+    return any(
+        _rules(row, group)["print_from"]
+        for row, group in _all_slot_rows(conn)
+        if not (group is not None and group["slotless"])
     )
 
-    destination = _home_destination(conn, spool_id, slot_id)
-    if destination is not None:
-        target = conn.execute(
-            "SELECT id, spool_id FROM storage_slots WHERE id = ?", (destination,)
-        ).fetchone()
-        if target is None:
-            raise ValueError("unknown slot")
-        if target["spool_id"] is not None and target["spool_id"] != spool_id:
-            raise ValueError("slot not empty")
 
-    conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
-    if destination is not None:
-        conn.execute(
-            "UPDATE storage_slots SET spool_id = ? WHERE id = ?",
-            (spool_id, destination),
-        )
+def place_options(conn: sqlite3.Connection) -> dict:
+    """Everything the place picker shows: groups (with slots, or slotless) and standalone slots."""
+    return list_storage(conn)
 
 
-def _set_printer_slot_zero(conn: sqlite3.Connection, spool_id: int) -> None:
-    cursor = conn.execute(
-        "UPDATE slots SET spool_id = ? WHERE printer_id = 1 AND slot_no = 0",
-        (spool_id,),
-    )
-    if cursor.rowcount == 0:
-        conn.execute(
-            "INSERT INTO slots (printer_id, slot_no, spool_id) VALUES (1, 0, ?)",
-            (spool_id,),
-        )
+def load_spool(
+    conn: sqlite3.Connection,
+    spool_id: int,
+    target_slot_id: int | None = None,
+    displaced: dict | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Make this spool the one feeding the printer (only one at a time without a CFS).
 
-
-def load_spool(conn: sqlite3.Connection, spool_id: int, now: datetime | None = None) -> dict:
+    - In a print-from slot that allows its material (PLA in the S4): stays put, now feeding.
+    - Otherwise it moves to an allowed print-from slot. More than one allowed -> returns
+      status 'choose_target'. The target holds another spool -> returns 'choose_displaced'
+      unless `displaced` says where that one goes: {"mode": "swap"} (to this spool's old
+      place), {"mode": "slot", "id": n}, {"mode": "group", "id": n} (slotless group) or
+      {"mode": "unplace"}.
+    - No print-from locations set up at all: it just becomes the feeding spool, wherever it is.
+    """
     spool = inventory.get_spool(conn, spool_id)
     if spool is None:
         raise ValueError("spool not found")
+    material = spool.get("material") or ""
 
-    loaded = conn.execute(
-        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0 AND spool_id IS NOT NULL"
-    ).fetchone()
-    other_id = loaded["spool_id"] if loaded is not None and loaded["spool_id"] != spool_id else None
+    def loaded(moved: bool, displaced_spool=None) -> dict:
+        return {"status": "loaded", "moved": moved, "spool": inventory.get_spool(conn, spool_id),
+                "displaced": displaced_spool}
+
+    if not any_print_from(conn):
+        with conn:
+            _set_feeding(conn, spool_id)
+        return loaded(False)
+
+    targets = print_targets(conn, material)
+    if not targets:
+        raise ValueError(f"no print-from location accepts {material or 'this material'} - "
+                         "tick 'Print from here' and its materials on the Storage page")
+
+    current = _storage_place(conn, spool_id)
+    if target_slot_id is None and current is not None and any(t["id"] == current["slot_id"] for t in targets):
+        moisture.update_spool(conn, spool_id, now)
+        with conn:
+            _set_feeding(conn, spool_id)
+        return loaded(False)
+
+    if target_slot_id is None:
+        if len(targets) == 1:
+            target_slot_id = targets[0]["id"]
+        else:
+            targets.sort(key=lambda t: t["spool"] is not None)  # empty slots first
+            return {"status": "choose_target", "spool": spool, "options": targets}
+
+    target = next((t for t in targets if t["id"] == target_slot_id), None)
+    if target is None:
+        raise ValueError(f"that slot can't feed {material or 'this material'}")
+
+    occupant = target["spool"] if target["spool"] and target["spool"]["id"] != spool_id else None
+    if occupant is not None and not displaced:
+        return {"status": "choose_displaced", "spool": spool, "target": target, "occupant": occupant,
+                "can_swap": current is not None, "places": place_options(conn)}
 
     moisture.update_spool(conn, spool_id, now)
-    if other_id is not None:
-        moisture.update_spool(conn, other_id, now)
+    if occupant is not None:
+        moisture.update_spool(conn, occupant["id"], now)
 
     with conn:
-        if other_id is not None:
-            _unload_core(conn, other_id)
-
-        current_storage = conn.execute(
-            "SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)
-        ).fetchone()
-        if current_storage is not None:
-            home_slot_id = current_storage["id"]
+        if occupant is not None:
+            mode = (displaced or {}).get("mode")
+            dest = None
+            if mode == "swap":
+                if current is None:
+                    raise ValueError("this spool has no place to swap into - choose where the other goes")
+                dest = current["slot_id"]
+            elif mode == "slot":
+                dest = _resolve_destination(conn, slot_id=(displaced or {}).get("id"))
+                busy = conn.execute("SELECT spool_id FROM storage_slots WHERE id = ?", (dest,)).fetchone()
+                if busy["spool_id"] is not None and busy["spool_id"] not in (spool_id, occupant["id"]):
+                    raise ValueError("that slot is taken")
+            elif mode == "group":
+                dest = _resolve_destination(conn, group_id=(displaced or {}).get("id"))
+            elif mode != "unplace":
+                raise ValueError("say where the spool being replaced goes")
+            conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (occupant["id"],))
+            conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+            if dest is not None:
+                conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (occupant["id"], dest))
         else:
-            home_row = conn.execute(
-                "SELECT home_slot_id FROM spools WHERE id = ?", (spool_id,)
-            ).fetchone()
-            home_slot_id = home_row["home_slot_id"] if home_row is not None else None
+            conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+        conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (spool_id, target_slot_id))
+        _cleanup_slotless(conn)
+        _set_feeding(conn, spool_id)
 
-        conn.execute(
-            "UPDATE spools SET home_slot_id = ? WHERE id = ?",
-            (home_slot_id, spool_id),
-        )
-        conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
-        _set_printer_slot_zero(conn, spool_id)
-
-    return inventory.get_spool(conn, spool_id)
+    return loaded(True, inventory.get_spool(conn, occupant["id"]) if occupant else None)
 
 
 def unload_spool(
@@ -478,13 +597,13 @@ def unload_spool(
     slot_id: int | None = None,
     now: datetime | None = None,
 ) -> dict:
-    spool = inventory.get_spool(conn, spool_id)
-    if spool is None:
+    """Stop feeding. The spool stays where it physically is (slot_id is ignored - use move)."""
+    if inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
-
     moisture.update_spool(conn, spool_id, now)
-
     with conn:
-        _unload_core(conn, spool_id, slot_id)
-
+        conn.execute(
+            "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
+            (spool_id,),
+        )
     return inventory.get_spool(conn, spool_id)

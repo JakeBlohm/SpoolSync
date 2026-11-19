@@ -50,6 +50,16 @@ MIGRATIONS = [
     ALTER TABLE presets ADD COLUMN moisture_rate REAL;
     ALTER TABLE prints ADD COLUMN box_meta TEXT NOT NULL DEFAULT '';
     """
+    ,
+    """
+    ALTER TABLE storage_groups ADD COLUMN slotless INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE storage_groups ADD COLUMN print_from INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE storage_groups ADD COLUMN materials TEXT NOT NULL DEFAULT '';
+    ALTER TABLE storage_groups ADD COLUMN required_for TEXT NOT NULL DEFAULT '';
+    ALTER TABLE storage_slots ADD COLUMN print_from INTEGER;
+    ALTER TABLE storage_slots ADD COLUMN materials TEXT;
+    ALTER TABLE storage_slots ADD COLUMN required_for TEXT;
+    """
 ]
 
 

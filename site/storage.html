@@ -27,10 +27,12 @@
 
   <dialog id="tile-dialog">
     <form id="tile-form">
-      <h2>Move spool</h2>
+      <h2 id="tile-title">Spool</h2>
+      <p class="meta" id="tile-place"></p>
       <label>Move to <select id="move-select"></select></label>
       <div class="dialog-actions">
         <button type="button" class="btn" id="tile-load">Load on printer</button>
+        <button type="button" class="btn" id="tile-unload">Stop feeding</button>
         <button type="button" class="btn" id="tile-unplace">Unplace</button>
         <button type="button" class="btn" id="tile-dried">Mark dried</button>
         <button type="button" class="btn" id="tile-close">Cancel</button>
@@ -39,19 +41,54 @@
     </form>
   </dialog>
 
+  <dialog id="edit-dialog">
+    <form id="edit-form">
+      <h2 id="edit-title">Edit</h2>
+      <label>Name <input type="text" id="edit-name" required></label>
+      <label>Protection
+        <select id="edit-protection">
+          <option value="exposed">exposed - open to the room</option>
+          <option value="container">container - sealed box</option>
+          <option value="sealed">sealed - dry box / CFS</option>
+          <option value="drying">drying - dryer running (e.g. S4)</option>
+        </select>
+      </label>
+      <div id="edit-print-box">
+      <label class="check-row"><input type="checkbox" id="edit-print-from"> Print from here (it feeds the printer)</label>
+      <div id="edit-rules">
+        <label>Materials allowed here <input type="text" id="edit-materials" placeholder="e.g. PLA, PETG - empty = any"></label>
+        <label>Materials that must print from here <input type="text" id="edit-required" placeholder="e.g. TPU"></label>
+      </div>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="edit-delete">Delete</button>
+        <button type="button" class="btn" id="edit-close">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="card">
     <h2>Add group</h2>
     <form id="group-form">
-      <label>Name <input type="text" id="group-name" required></label>
-      <label>Slot count <input type="number" id="group-slots" min="1" max="32" value="4"></label>
+      <label>Name <input type="text" id="group-name" required placeholder="e.g. S4, Shelf"></label>
+      <label class="check-row"><input type="checkbox" id="group-slotless"> No slots - just a place to put spools (e.g. a shelf)</label>
+      <label id="group-slots-label">Slot count <input type="number" id="group-slots" min="1" max="32" value="4"></label>
       <label>Protection
         <select id="group-protection">
-          <option value="exposed">exposed</option>
-          <option value="drying">drying</option>
-          <option value="sealed">sealed</option>
-          <option value="container">container</option>
+          <option value="exposed">exposed - open to the room</option>
+          <option value="container">container - sealed box</option>
+          <option value="sealed">sealed - dry box / CFS</option>
+          <option value="drying">drying - dryer running (e.g. S4)</option>
         </select>
       </label>
+      <div id="group-print-box">
+      <label class="check-row"><input type="checkbox" id="group-print-from"> Print from here (it feeds the printer)</label>
+      <div id="group-rules">
+        <label>Materials allowed here <input type="text" id="group-materials" placeholder="e.g. PLA, PETG - empty = any"></label>
+        <label>Materials that must print from here <input type="text" id="group-required" placeholder="e.g. TPU"></label>
+      </div>
+      </div>
       <div class="dialog-actions"><button type="submit" class="btn primary">Add group</button></div>
     </form>
   </div>
@@ -59,20 +96,26 @@
   <div class="card">
     <h2>Add standalone slot</h2>
     <form id="standalone-form">
-      <label>Name <input type="text" id="standalone-name" required></label>
+      <label>Name <input type="text" id="standalone-name" required placeholder="e.g. TPU holder"></label>
       <label>Protection
         <select id="standalone-protection">
-          <option value="exposed">exposed</option>
-          <option value="drying">drying</option>
-          <option value="sealed">sealed</option>
-          <option value="container">container</option>
+          <option value="exposed">exposed - open to the room</option>
+          <option value="container">container - sealed box</option>
+          <option value="sealed">sealed - dry box / CFS</option>
+          <option value="drying">drying - dryer running (e.g. S4)</option>
         </select>
       </label>
+      <label class="check-row"><input type="checkbox" id="standalone-print-from"> Print from here (it feeds the printer)</label>
+      <div id="standalone-rules">
+        <label>Materials allowed here <input type="text" id="standalone-materials" placeholder="e.g. PLA, PETG - empty = any"></label>
+        <label>Materials that must print from here <input type="text" id="standalone-required" placeholder="e.g. TPU"></label>
+      </div>
       <div class="dialog-actions"><button type="submit" class="btn primary">Add slot</button></div>
     </form>
   </div>
 </main>
 <script src="/js/api.js"></script>
+<script src="/js/places.js"></script>
 <script src="/js/storage.js"></script>
 </body>
 </html>

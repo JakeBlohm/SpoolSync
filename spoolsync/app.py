@@ -108,7 +108,9 @@ def create_app(config_path=None) -> FastAPI:
                 while True:
                     await asyncio.sleep(app.state.cfg["printer"]["poll_seconds"])
                     try:
-                        await asyncio.to_thread(watcher.tick)
+                        snap = await asyncio.to_thread(watcher.tick)
+                        state = getattr(snap, "state", "") if snap is not None else ""
+                        await asyncio.to_thread(app.state.heater_guard.tick, adapter, state)
                     except Exception as e:
                         print("watcher error:", e)
 
@@ -123,6 +125,18 @@ def create_app(config_path=None) -> FastAPI:
                     except Exception as e:
                         print("moisture tick error:", e)
 
+            async def update_check() -> None:
+                await asyncio.sleep(60)
+                while True:
+                    if app.state.updater is not None:
+                        try:
+                            await asyncio.to_thread(app.state.updater.check)
+                        except Exception as e:
+                            print("update check error:", e)
+                    await asyncio.sleep(6 * 3600)
+
+            app.state.update_task = asyncio.create_task(update_check())
+
             moisture_task = asyncio.create_task(moisture_tick())
             app.state.moisture_task = moisture_task
 
@@ -134,6 +148,9 @@ def create_app(config_path=None) -> FastAPI:
                     await task
                 except asyncio.CancelledError:
                     pass
+            update_task = getattr(app.state, "update_task", None)
+            if update_task is not None:
+                update_task.cancel()
             if moisture_task is not None:
                 moisture_task.cancel()
                 try:
@@ -148,6 +165,30 @@ def create_app(config_path=None) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan)
     app.state.cfg = cfg
+    from .control import HeaterGuard
+
+    app.state.heater_guard = HeaterGuard(cfg.get("control", {}).get("heater_timeout_min", 30))
+    app.state.updater = None
+    upd = cfg.get("updates", {}).get("enabled", "auto")
+    if upd == "auto":
+        upd_on = cfg.get("printer", {}).get("adapter") != "fake"
+    else:
+        upd_on = bool(upd)
+    if upd_on:
+        from .updater import Updater
+
+        updater = Updater()
+        if updater.enabled:
+            app.state.updater = updater
+    app.state.creality = None
+    printer_cfg = cfg.get("printer", {})
+    link_setting = printer_cfg.get("creality_link", "auto")
+    link_on = (printer_cfg.get("adapter") == "moonraker" and bool(printer_cfg.get("host"))) \
+        if link_setting == "auto" else bool(link_setting)
+    if link_on and printer_cfg.get("host"):
+        from .creality_link import CrealityLink
+
+        app.state.creality = CrealityLink(printer_cfg["host"], int(printer_cfg.get("creality_port") or 9999))
     app.state.config_path = config_path
     app.state.db_path = db_path
     app.state.bus = bus

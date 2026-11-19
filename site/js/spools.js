@@ -360,7 +360,7 @@
 
   async function loadSpool(spool) {
     try {
-      await SS.api("/api/spools/" + spool.id + "/load", { method: "POST" });
+      await SS.loadSpool(spool.id);
       await loadSpools();
     } catch (err) {
       SS.showError(err.message);

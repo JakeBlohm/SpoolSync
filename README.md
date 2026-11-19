@@ -188,3 +188,27 @@ The dashboard Control card shows the printer state and the current hotend and be
 1. Open the SpoolSync site in Chrome or Safari on your phone.
 2. Use the browser menu to choose **Add to Home Screen** (in Safari, use Share, then **Add to Home Screen**).
 3. Behind a login proxy, the web app manifest uses `crossorigin=use-credentials`, so the service worker and manifest fetches carry the auth cookie.
+
+
+## Updating
+
+Settings → **Updates** shows the version that's running. **Check for updates** lists new work on GitHub,
+**Update now** pulls it, installs requirements and restarts SpoolSync (a few seconds), and **Roll back**
+returns to the version from before the last update. It only fast-forwards, and refuses while printing or if
+files in the install were edited by hand. The first time, update the old way once:
+`cd /opt/spoolsync && git pull --ff-only && systemctl restart spoolsync`.
+
+## Where spools live and what feeds the printer
+
+On the Storage page, make groups (with numbered slots, or "No slots" for a shelf) and standalone slots.
+Tick **Print from here** on anything that feeds the printer, and set which materials may print from it, and
+which materials *must* print from it (e.g. the TPU holder: TPU only, required for TPU). **Load** then:
+keeps a spool where it is if it may print from there (PLA in the S4), otherwise moves it to the right place,
+asking which slot if there's a choice and where the spool it replaces should go. Only one spool feeds at a time
+without a CFS. With the K2's Creality link (on automatically with the moonraker adapter), Load also sets the
+printer's external filament type, colour and temperatures - no touching the printer screen.
+
+## Heater safety
+
+Heaters switched on from the Control card turn themselves off after 30 minutes if no print starts
+(`control.heater_timeout_min`).

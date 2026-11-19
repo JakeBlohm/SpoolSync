@@ -86,6 +86,16 @@
     <button id="save-btn" class="btn primary" type="submit">Save</button>
     <p id="save-message"></p>
   </form>
+  <div class="card" id="updates-card">
+    <h2>Updates</h2>
+    <div id="updates-body" class="meta">Checking…</div>
+    <div class="control-row">
+      <button id="update-check" class="btn" type="button">Check for updates</button>
+      <button id="update-now" class="btn primary" type="button" hidden>Update now</button>
+      <button id="update-rollback" class="btn" type="button" hidden>Roll back</button>
+    </div>
+    <ul id="updates-list" class="updates-list"></ul>
+  </div>
   <div class="card" id="status-card">
     <h2>Status</h2>
     <div id="status-body"></div>
@@ -93,5 +103,6 @@
 </main>
 <script src="/js/api.js"></script>
 <script src="/js/settings.js"></script>
+<script src="/js/updates.js"></script>
 </body>
 </html>

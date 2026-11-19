@@ -23,6 +23,8 @@ def test_defaults_match_spec():
         "host": "",
         "port": 0,
         "poll_seconds": 5,
+        "creality_link": "auto",
+        "creality_port": 9999,
     }
     assert DEFAULTS["spools"] == {
         "low_threshold_g": 100,

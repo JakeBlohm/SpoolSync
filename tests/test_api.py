@@ -706,8 +706,10 @@ def test_load_and_unload_spool(client):
 
     r = client.post(f"/api/spools/{spool['id']}/load")
     assert r.status_code == 200
-    assert r.json()["place"]["kind"] == "printer"
-    assert r.json()["place"]["label"] == "On printer"
+    assert r.json()["status"] == "loaded"
+    assert r.json()["spool"]["place"]["kind"] == "printer"
+    assert r.json()["spool"]["place"]["label"] == "On printer"
+    assert r.json()["printer"]["ok"] is False   # fake adapter: no Creality link
 
     slots = client.get("/api/slots").json()
     slot_zero = next(slot for slot in slots if slot["slot_no"] == 0)
@@ -744,7 +746,7 @@ def test_mark_spool_dried_unknown(client):
 
 def test_get_storage_direct(conn):
     data = get_storage(conn)
-    assert data == {"groups": [], "standalone": []}
+    assert data == {"groups": [], "standalone": [], "feeding_spool_id": None}
 
 
 def test_create_storage_group_direct(conn):
@@ -801,10 +803,10 @@ def test_move_spool_direct(conn):
     assert result["spool"]["place"]["kind"] == "storage"
 
 
-def test_load_spool_direct(conn):
-    spool = inventory.create_spool(conn, 3)
-    loaded = load_spool(spool["id"], conn)
-    assert loaded["place"]["kind"] == "printer"
+def test_load_spool_direct(client):
+    spool = _create_spool(client, label="Direct")
+    r = client.post(f"/api/spools/{spool['id']}/load", json={})
+    assert r.json()["spool"]["place"]["kind"] == "printer"
 
 
 def test_unload_spool_direct(conn):
@@ -818,3 +820,26 @@ def test_mark_spool_dried_direct(conn):
     spool = inventory.create_spool(conn, 3)
     dried = mark_spool_dried(spool["id"], conn)
     assert dried["moisture"] == 0.0
+
+
+def test_load_flow_over_the_api(client):
+    s4 = client.post("/api/storage/groups", json={"name": "S4", "slots": 4, "protection": "drying",
+                                                  "print_from": True, "materials": "PLA, PETG"}).json()
+    holder = client.post("/api/storage/slots", json={"name": "TPU holder", "print_from": True,
+                                                     "materials": "TPU", "required_for": "TPU"}).json()
+    assert holder["print_from"] is True and holder["required_for"] == ["TPU"]
+    tpu = client.post("/api/spools", json={"preset_id": 5, "colour_hex": "#FF0000", "remaining_g": 500}).json()
+    client.post(f"/api/spools/{tpu['id']}/move", json={"slot_id": s4["slots"][0]["id"]})
+
+    r = client.post(f"/api/spools/{tpu['id']}/load").json()
+    assert r["status"] == "loaded" and r["moved"] is True
+    assert r["spool"]["place"]["label"] == "TPU holder · feeding"
+
+    other = client.post("/api/spools", json={"preset_id": 16, "colour_hex": "#000000", "remaining_g": 500}).json()
+    ask = client.post(f"/api/spools/{other['id']}/load").json()
+    assert ask["status"] == "choose_displaced" and ask["occupant"]["id"] == tpu["id"]
+    assert "groups" in ask["places"]
+    done = client.post(f"/api/spools/{other['id']}/load",
+                       json={"target_slot_id": holder["id"], "displaced": {"mode": "slot", "id": s4["slots"][1]["id"]}}).json()
+    assert done["status"] == "loaded"
+    assert client.get(f"/api/spools/{tpu['id']}").json()["place"]["label"] == "S4 · 2"

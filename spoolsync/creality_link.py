@@ -1,0 +1,184 @@
+"""Read-mostly link to the K2's own Creality WebSocket (port 9999).
+
+This is what Creality's app and Home Assistant's ha_creality_ws use. Confirmed on the
+owner's K2 (19 Nov 2026):
+- send {"method":"get","params":{"ReqPrinterPara":1}} and {"method":"get","params":{"boxsInfo":1}};
+  boxsInfo is ONLY sent when asked for.
+- boxsInfo.materialBoxs[]: type 0 = a CFS unit, type 1 = the external spool holder; each has
+  materials[] with vendor/type/name/color ("#0RRGGBB")/percent/rfid/selected/state.
+- writing a slot's filament: {"method":"set","params":{"modifyMaterial":{"boxId","id","type",...}}}
+  - the printer merges the keys it gets, so only send what should change (an empty rfid would
+  wipe a tag link). Never while printing.
+
+Reference implementation: github.com/3dg1luk43/ha_creality_ws (ws_client.py, utils.py).
+"""
+from __future__ import annotations
+
+import json
+import time
+
+EXTERNAL_TYPE = 1
+
+# Creality's own material type names; anything else is sent as typed.
+_BASE_TYPES = {
+    "PLA+": "PLA",
+    "SILK PLA": "PLA",
+    "PLA-SILK": "PLA",
+    "NYLON": "PA",
+}
+
+
+def creality_type(material: str) -> str:
+    name = " ".join(str(material or "").split()).upper()
+    return _BASE_TYPES.get(name, name) or "PLA"
+
+
+def to_creality_colour(hex_colour: str) -> str:
+    """'#9EA7AE' -> '#09ea7ae' (Creality's 0RRGGBB form)."""
+    value = str(hex_colour or "").lstrip("#")
+    if len(value) != 6:
+        raise ValueError("colour must be #RRGGBB")
+    int(value, 16)
+    return "#0" + value.lower()
+
+
+def from_creality_colour(value: str) -> str:
+    """'#09ea7ae' / '09ea7ae' / '#9ea7ae' -> '#9EA7AE' ('' if unreadable)."""
+    text = str(value or "").lstrip("#")
+    if len(text) == 7 and text[0] == "0":
+        text = text[1:]
+    if len(text) != 6:
+        return ""
+    try:
+        int(text, 16)
+    except ValueError:
+        return ""
+    return "#" + text.upper()
+
+
+def external_material(state: dict | None) -> dict | None:
+    """The external holder's filament as the printer reports it, or None."""
+    boxes = ((state or {}).get("boxsInfo") or {}).get("materialBoxs") or []
+    for box in boxes:
+        if isinstance(box, dict) and box.get("type") == EXTERNAL_TYPE:
+            materials = box.get("materials") or []
+            mat = materials[0] if materials and isinstance(materials[0], dict) else {}
+            return {
+                "box_id": box.get("id", 0),
+                "slot_id": mat.get("id", 0),
+                "type": mat.get("type", ""),
+                "name": mat.get("name", ""),
+                "vendor": mat.get("vendor", ""),
+                "colour_hex": from_creality_colour(mat.get("color", "")),
+                "percent": mat.get("percent"),
+                "selected": bool(mat.get("selected")),
+                "min_temp": mat.get("minTemp"),
+                "max_temp": mat.get("maxTemp"),
+            }
+    return None
+
+
+def material_payload(spool: dict, preset: dict | None, box_id: int = 0, slot_id: int = 0) -> dict:
+    """modifyMaterial payload for a SpoolSync spool. Only keys we mean to set (no rfid)."""
+    preset = preset or {}
+    payload = {
+        "boxId": int(box_id),
+        "id": int(slot_id),
+        "type": creality_type(spool.get("material") or preset.get("material") or ""),
+        "name": str(spool.get("label") or preset.get("name") or "")[:40],
+        "vendor": str(spool.get("brand") or preset.get("brand") or "Generic")[:20],
+        "color": to_creality_colour(spool.get("colour_hex") or "#FFFFFF"),
+    }
+    nozzle = preset.get("nozzle_temp")
+    if isinstance(nozzle, (int, float)) and nozzle > 0:
+        payload["minTemp"] = int(nozzle) - 20
+        payload["maxTemp"] = int(nozzle) + 20
+    return payload
+
+
+def _default_connect(uri: str, timeout: float):
+    from websockets.sync.client import connect
+
+    return connect(uri, open_timeout=timeout, close_timeout=1)
+
+
+class CrealityLink:
+    """Short-lived connections (connect, ask, close) - nothing stays open, so a printer
+    reboot or Wi-Fi blip can't wedge anything. `connect` is injectable for tests."""
+
+    def __init__(self, host: str, port: int = 9999, timeout: float = 4.0, connect=None):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self._connect = connect or _default_connect
+        self._cache: dict | None = None
+        self._cache_at = 0.0
+
+    @property
+    def uri(self) -> str:
+        return f"ws://{self.host}:{self.port}"
+
+    def _exchange(self, messages: list[dict], wait_for: str | None, seconds: float) -> dict:
+        state: dict = {}
+        with self._connect(self.uri, self.timeout) as ws:
+            for message in messages:
+                ws.send(json.dumps(message))
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                try:
+                    raw = ws.recv(timeout=max(0.05, end - time.monotonic()))
+                except TimeoutError:
+                    break
+                try:
+                    data = json.loads(raw)
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(data, dict):
+                    state.update(data)
+                    if wait_for and wait_for in data:
+                        # got what we came for - read a moment longer for the rest, then stop
+                        end = min(end, time.monotonic() + 0.5)
+        return state
+
+    def fetch(self) -> dict | None:
+        """Printer params + boxsInfo, or None if the printer can't be reached."""
+        try:
+            state = self._exchange(
+                [{"method": "get", "params": {"ReqPrinterPara": 1}},
+                 {"method": "get", "params": {"boxsInfo": 1}}],
+                wait_for="boxsInfo",
+                seconds=self.timeout,
+            )
+        except Exception:
+            return None
+        if state:
+            self._cache, self._cache_at = state, time.monotonic()
+        return state or None
+
+    def state(self, max_age: float = 20.0) -> dict | None:
+        if self._cache is not None and time.monotonic() - self._cache_at < max_age:
+            return self._cache
+        return self.fetch()
+
+    def external(self, max_age: float = 20.0) -> dict | None:
+        return external_material(self.state(max_age))
+
+    def set_external_material(self, spool: dict, preset: dict | None) -> dict:
+        """Write the spool's filament to the external holder and read it back."""
+        current = external_material(self.fetch())
+        if current is None:
+            return {"ok": False, "message": "printer's Creality link (port 9999) not reachable"}
+        payload = material_payload(spool, preset, current["box_id"], current["slot_id"])
+        try:
+            self._exchange([{"method": "set", "params": {"modifyMaterial": payload}}], None, 0.5)
+        except Exception as exc:
+            return {"ok": False, "message": f"write failed: {type(exc).__name__}"}
+        after = external_material(self.fetch())
+        ok = bool(after) and after["type"] == payload["type"] and \
+            after["colour_hex"] == from_creality_colour(payload["color"])
+        return {
+            "ok": ok,
+            "message": "" if ok else "printer didn't confirm the new filament",
+            "sent": payload,
+            "printer_reports": after,
+        }

@@ -111,7 +111,18 @@
       `<div class="control-row macros">${macroButtons}</div>`,
       `<div class="control-row chamber">Chamber: ${formatTemp(s.chamber_temp)}</div>`,
       locked ? '<p class="motion-locked-note">Printing - motion locked</p>' : "",
+      heaterNote(s.heater_auto_off),
     ].join("");
+  }
+
+  function heaterNote(info) {
+    if (!info) return "";
+    if (info.auto_off_at) {
+      const at = String(info.auto_off_at).slice(11, 16);
+      return `<p class="meta heater-note">Heaters turn off at ${escapeHtml(at)} unless a print starts.</p>`;
+    }
+    if (info.message) return `<p class="meta heater-note">${escapeHtml(info.message)}</p>`;
+    return "";
   }
 
   function appendControlCard(status) {
@@ -303,7 +314,11 @@
       info.style.display = "flex";
       info.style.alignItems = "center";
       info.style.gap = "8px";
-      info.append(SS.el("span", {}, spoolText(slot) || ""));
+      info.style.flexWrap = "wrap";
+      info.append(SS.el("span", {}, spoolText(spool) || ""));
+      if (spool.place && spool.place.kind === "storage") {
+        info.append(SS.el("span", { class: "meta" }, "from " + spool.place.label.replace(/ · feeding$/, "")));
+      }
       info.append(
         SS.el(
           "button",
@@ -325,6 +340,8 @@
         )
       );
       card.append(info);
+      const pl = printerExternalLine();
+      if (pl) card.append(pl);
       return card;
     }
 
@@ -350,7 +367,7 @@
             const id = Number(select.value);
             if (!id) return;
             try {
-              await SS.api(`/api/spools/${id}/load`, { method: "POST" });
+              await SS.loadSpool(id);
               await load();
             } catch (err) {
               SS.showError(err.message);
@@ -361,6 +378,8 @@
       )
     );
     card.append(info);
+    const pl2 = printerExternalLine();
+    if (pl2) card.append(pl2);
     return card;
   }
 
@@ -543,6 +562,24 @@
     }
   }
 
+  let lastPrinter = null;
+
+  function printerExternalLine() {
+    const ext = lastPrinter && lastPrinter.external;
+    if (!ext) return null;
+    const line = SS.el("div", { class: "meta printer-external" });
+    const dot = SS.el("span", {});
+    dot.style.display = "inline-block";
+    dot.style.width = "10px";
+    dot.style.height = "10px";
+    dot.style.borderRadius = "50%";
+    dot.style.marginRight = "6px";
+    dot.style.verticalAlign = "middle";
+    dot.style.background = /^#[0-9A-Fa-f]{6}$/.test(ext.colour_hex || "") ? ext.colour_hex : "transparent";
+    line.append("Printer set to: ", dot, (ext.vendor ? ext.vendor + " " : "") + (ext.type || ext.name || "?"));
+    return line;
+  }
+
   async function load() {
     try {
       SS.clearError();
@@ -557,6 +594,7 @@
       } catch (e) {
         status = controlStatus || { online: false };
       }
+      lastPrinter = printer || null;
       await renderSlots(slots);
       renderPrinter(printer);
       renderCamera(printer, status);

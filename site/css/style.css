@@ -228,3 +228,19 @@ dialog {
 .control-card .control-form { display: grid; gap: 4px; }
 .control-card .jog-pad { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 8px 0; }
 .control-card .jog-grid { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 8px; }
+
+.place-list { display: grid; gap: 8px; margin: 12px 0; }
+.place-choice { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; }
+.place-choice .meta { font-size: 0.85em; }
+.place-choice:disabled { opacity: 0.45; cursor: default; }
+.badge-feeding { background: var(--accent, #26c6da); color: #000; }
+.rules { font-size: 0.85em; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+.check-row input { width: auto; }
+
+.updates-list { margin: 8px 0 0; padding-left: 18px; }
+.updates-list li { margin: 2px 0; }
+.nav a .update-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--warn); margin-left: 4px; vertical-align: super; }
+
+[hidden] { display: none !important; }

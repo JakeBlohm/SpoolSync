@@ -1148,3 +1148,44 @@ with ws/wss. Not configured -> text "Camera not configured - set it in Settings.
   (Intent ACTION_VIEW to `<web url>/spools.html#spool-<id>`). Settings gains "Web app URL" (Prefs key `web_url`,
   default = the server URL). Models: `Spool.place` is optional (`Place? = null`, fields kind/label all defaulted) and
   `moisture_status` optional - decode `real_api/*.json` in tests as before.
+
+## 17. v5 (19 Nov 2026, written by Claude in chat, not ONC) - beats older sections where they differ
+
+### 17.1 Locations, print-from rules and Load (replaces the v4 "Load moves the spool to the printer")
+Owner prints straight FROM the S4 dryer, so Load must never move a spool that is already in a place it may
+print from. Everything is user-defined on the Storage page; nothing is hard-coded per material.
+- Migration 4: `storage_groups.slotless`, `.print_from`, `.materials`, `.required_for`; `storage_slots.print_from`,
+  `.materials`, `.required_for` (NULL = inherit the group). Materials are comma lists, compared upper-case.
+- **Slotless group** (e.g. "Shelf"): no positions; each spool in it gets a hidden slot row, empty rows are deleted
+  (`storage._cleanup_slotless`). Can't be print-from. `move_spool(..., group_id=)` puts a spool in one.
+- **Feeding** = `slots` printer 1 `slot_no 0` points at the spool. The spool KEEPS its storage place (moisture keeps
+  that place's protection, e.g. drying in the S4). Only one spool feeds at a time. `place_of` adds `feeding`.
+- `storage.load_spool(conn, id, target_slot_id=None, displaced=None)` returns `{"status": ...}`:
+  `loaded` (stays put if its slot allows its material, else moved to the only allowed slot),
+  `choose_target` (several allowed slots -> `options`), `choose_displaced` (target holds a spool -> `occupant`,
+  `can_swap`, `places`; answer with `displaced` = `{"mode":"swap"}` / `{"mode":"slot","id"}` / `{"mode":"group","id"}` /
+  `{"mode":"unplace"}`). A material listed in any print-from slot's `required_for` may ONLY load there (TPU -> TPU holder).
+  No print-from locations defined -> the spool just feeds where it is. `unload_spool` only stops feeding.
+- UI: `site/js/places.js` (`SS.loadSpool`, `SS.pickSlot`, `SS.pickPlace`) drives the questions on every page.
+  Storage page: Edit dialog (name, protection, Print from here, allowed materials, required-for), slotless groups.
+
+### 17.2 Creality link (port 9999) - `spoolsync/creality_link.py`
+Short-lived WebSocket to the K2's own Creality service (what Creality's app and ha_creality_ws use). On with the
+moonraker adapter (`printer.creality_link: auto`, `printer.creality_port: 9999`). Load writes the spool's filament to the
+external holder with `{"method":"set","params":{"modifyMaterial":{boxId,id,type,name,vendor,color "#0RRGGBB",minTemp,maxTemp}}}`
+(never `rfid`; skipped while printing) and reads boxsInfo back to confirm -> the load response has `printer: {ok,...}`.
+`/api/printer` has `external` = what the printer says is on the external holder. Tests use an injected fake connect -
+never the network. NOT built yet (needs a capture of a real load/unload, owner runs it 20 Nov): detecting the printer's
+own Load/Unload to show "Ready to load" -> "Loaded" and auto-unfeed.
+
+### 17.3 Heater auto-off - `control.HeaterGuard`
+`POST /api/control/temp` with target > 0 arms it; the watcher poll turns both heaters off (`M104 S0\nM140 S0`) after
+`control.heater_timeout_min` (30) if no print started; a print starting disarms it. `/api/control/status` has
+`heater_auto_off: {auto_off_at, message}`, shown on the Control card.
+
+### 17.4 Update button - `spoolsync/updater.py`, Settings > Updates
+`GET /api/system/version`, `POST /api/system/check|update|rollback`. Fast-forward only from origin/<current branch>,
+refuses if tracked files were edited by hand or while printing, pip install -r requirements.txt, then restarts
+(`systemd-run ... systemctl restart spoolsync` under systemd, else exit 75). Remembers the previous commit in
+`.git/spoolsync-previous` for one Roll back. Background check every 6 h; nav shows a dot on Settings when updates wait.
+`updates.enabled: auto` = on unless the fake adapter is used (so tests and the demo never run git).

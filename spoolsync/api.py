@@ -85,27 +85,46 @@ class SlotAssign(BaseModel):
 
 class StorageGroupCreate(BaseModel):
     name: str
-    slots: int
+    slots: int = 0
     protection: str = "exposed"
+    slotless: bool = False
+    print_from: bool = False
+    materials: Optional[str] = None
+    required_for: Optional[str] = None
 
 
 class StorageGroupPatch(BaseModel):
     name: Optional[str] = None
     protection: Optional[str] = None
+    print_from: Optional[bool] = None
+    materials: Optional[str] = None
+    required_for: Optional[str] = None
 
 
 class StorageSlotCreate(BaseModel):
     name: str
     protection: str = "exposed"
+    print_from: bool = False
+    materials: Optional[str] = None
+    required_for: Optional[str] = None
 
 
 class StorageSlotPatch(BaseModel):
     name: Optional[str] = None
     protection: Optional[str] = None
+    print_from: Optional[bool] = None
+    materials: Optional[str] = None
+    required_for: Optional[str] = None
 
 
 class MoveBody(BaseModel):
     slot_id: Optional[int] = None
+    group_id: Optional[int] = None
+
+
+class LoadBody(BaseModel):
+    target_slot_id: Optional[int] = None
+    displaced: Optional[dict] = None
 
 
 class UnloadBody(BaseModel):
@@ -809,7 +828,19 @@ def printer(request: Request) -> dict:
         "camera_base": camera_base,
         "camera_stream": camera_stream,
         "current": engine.status(),
+        "external": _printer_external(request),
     }
+
+
+def _printer_external(request: Request) -> dict | None:
+    """What the printer itself says is on the external holder (cached ~20 s)."""
+    link = getattr(request.app.state, "creality", None)
+    if link is None:
+        return None
+    try:
+        return link.external()
+    except Exception:
+        return None
 
 
 @router.get("/settings")
@@ -871,7 +902,8 @@ def get_storage(conn=Depends(get_conn)) -> dict:
 @router.post("/storage/groups", status_code=201)
 def create_storage_group(body: StorageGroupCreate, conn=Depends(get_conn)) -> dict:
     try:
-        return storage.create_group(conn, body.name, body.slots, body.protection)
+        return storage.create_group(conn, body.name, body.slots, body.protection, body.slotless,
+                                    body.print_from, body.materials, body.required_for)
     except ValueError as e:
         raise _storage_http_error(e)
 
@@ -879,7 +911,8 @@ def create_storage_group(body: StorageGroupCreate, conn=Depends(get_conn)) -> di
 @router.patch("/storage/groups/{group_id}")
 def update_storage_group(group_id: int, body: StorageGroupPatch, conn=Depends(get_conn)) -> dict:
     try:
-        return storage.update_group(conn, group_id, body.name, body.protection)
+        return storage.update_group(conn, group_id, body.name, body.protection, body.print_from,
+                                    body.materials, body.required_for)
     except ValueError as e:
         raise _storage_http_error(e)
 
@@ -903,7 +936,8 @@ def delete_storage_group(group_id: int, conn=Depends(get_conn)) -> None:
 @router.post("/storage/slots", status_code=201)
 def create_storage_slot(body: StorageSlotCreate, conn=Depends(get_conn)) -> dict:
     try:
-        return storage.create_slot(conn, body.name, body.protection)
+        return storage.create_slot(conn, body.name, body.protection, body.print_from,
+                                   body.materials, body.required_for)
     except ValueError as e:
         raise _storage_http_error(e)
 
@@ -911,7 +945,8 @@ def create_storage_slot(body: StorageSlotCreate, conn=Depends(get_conn)) -> dict
 @router.patch("/storage/slots/{slot_id}")
 def update_storage_slot(slot_id: int, body: StorageSlotPatch, conn=Depends(get_conn)) -> dict:
     try:
-        return storage.update_slot(conn, slot_id, body.name, body.protection)
+        return storage.update_slot(conn, slot_id, body.name, body.protection, body.print_from,
+                                   body.materials, body.required_for)
     except ValueError as e:
         raise _storage_http_error(e)
 
@@ -928,7 +963,7 @@ def delete_storage_slot(slot_id: int, conn=Depends(get_conn)) -> None:
 def move_spool(spool_id: int, body: MoveBody, conn=Depends(get_conn)) -> dict:
     _spool_or_404(conn, spool_id)
     try:
-        result = storage.move_spool(conn, spool_id, body.slot_id)
+        result = storage.move_spool(conn, spool_id, body.slot_id, group_id=body.group_id)
     except ValueError as e:
         raise _storage_http_error(e)
     return {
@@ -937,13 +972,52 @@ def move_spool(spool_id: int, body: MoveBody, conn=Depends(get_conn)) -> dict:
     }
 
 
+def _enrich_load_result(conn, result: dict) -> dict:
+    out = dict(result)
+    for key in ("spool", "displaced", "occupant"):
+        if out.get(key) is not None:
+            out[key] = _spool_with_place(conn, out[key])
+    if out.get("target") is not None:
+        out["target"] = _enrich_storage_spools(conn, {"groups": [], "standalone": [dict(out["target"])]})["standalone"][0]
+    if out.get("options") is not None:
+        out["options"] = _enrich_storage_spools(conn, {"groups": [], "standalone": [dict(o) for o in out["options"]]})["standalone"]
+    if out.get("places") is not None:
+        out["places"] = _enrich_storage_spools(conn, out["places"])
+    return out
+
+
 @router.post("/spools/{spool_id}/load")
-def load_spool(spool_id: int, conn=Depends(get_conn)) -> dict:
+def load_spool(spool_id: int, request: Request, body: Optional[LoadBody] = None,
+               conn=Depends(get_conn)) -> dict:
+    """Make this spool the one feeding the printer. May answer status 'choose_target' or
+    'choose_displaced' - the client asks the user and posts again with the answer."""
     _spool_or_404(conn, spool_id)
+    body = body or LoadBody()
     try:
-        return _spool_with_place(conn, storage.load_spool(conn, spool_id))
+        result = storage.load_spool(conn, spool_id, body.target_slot_id, body.displaced)
     except ValueError as e:
         raise _storage_http_error(e)
+    if result.get("status") == "loaded":
+        result["printer"] = _write_printer_material(request, conn, spool_id)
+    return _enrich_load_result(conn, result)
+
+
+def _write_printer_material(request: Request, conn, spool_id: int) -> dict:
+    """Set the K2's external-spool filament to this spool, so nothing has to be touched on
+    the printer's screen. Skipped (not an error) when there's no Creality link, and never
+    while printing."""
+    link = getattr(request.app.state, "creality", None)
+    if link is None:
+        return {"ok": False, "skipped": True, "message": "no Creality link configured"}
+    snap = getattr(request.app.state.watcher, "last_snapshot", None)
+    if snap is not None and snap.state in ("printing", "paused"):
+        return {"ok": False, "skipped": True, "message": "printing - set the filament after the print"}
+    spool = inventory.get_spool(conn, spool_id)
+    preset = inventory.get_preset(conn, spool["preset_id"]) if spool else None
+    try:
+        return link.set_external_material(spool, preset)
+    except Exception as exc:
+        return {"ok": False, "message": f"printer link error: {type(exc).__name__}"}
 
 
 @router.post("/spools/{spool_id}/unload")
@@ -995,6 +1069,7 @@ def control_status(request: Request) -> dict:
         for macro in macros
         if isinstance(macro, dict) and macro.get("name")
     ]
+    status["heater_auto_off"] = request.app.state.heater_guard.info()
     return status
 
 
@@ -1016,7 +1091,13 @@ def control_jog(body: JogBody, request: Request) -> dict:
 def control_temp(body: TempBody, request: Request) -> dict:
     adapter = _control_adapter(request)
     result = _control_errors(lambda: control.set_temp(adapter, body.heater, body.target))
-    return _control_result(result)
+    out = _control_result(result)
+    try:
+        if float(body.target) > 0:
+            request.app.state.heater_guard.arm()
+    except (TypeError, ValueError):
+        pass
+    return out
 
 
 @router.post("/control/light")
@@ -1032,3 +1113,45 @@ def control_macro(body: MacroBody, request: Request) -> dict:
     cfg = request.app.state.cfg
     result = _control_errors(lambda: control.run_macro(adapter, cfg, body.name))
     return _control_result(result)
+
+
+# ---- self-update (Settings page)
+def _updater(request: Request):
+    return getattr(request.app.state, "updater", None)
+
+
+_UPDATES_OFF = {"enabled": False, "reason": "updates are off (fake printer adapter, or not a git copy)"}
+
+
+@router.get("/system/version")
+def system_version(request: Request) -> dict:
+    u = _updater(request)
+    return u.version() if u is not None else dict(_UPDATES_OFF)
+
+
+@router.post("/system/check")
+def system_check(request: Request) -> dict:
+    u = _updater(request)
+    return u.check() if u is not None else dict(_UPDATES_OFF)
+
+
+@router.post("/system/update")
+def system_update(request: Request) -> dict:
+    u = _updater(request)
+    if u is None:
+        raise HTTPException(404, _UPDATES_OFF["reason"])
+    snap = getattr(request.app.state.watcher, "last_snapshot", None)
+    if snap is not None and snap.state in ("printing", "paused"):
+        raise HTTPException(409, "printing - update after the print so usage isn't missed")
+    return u.update()
+
+
+@router.post("/system/rollback")
+def system_rollback(request: Request) -> dict:
+    u = _updater(request)
+    if u is None:
+        raise HTTPException(404, _UPDATES_OFF["reason"])
+    snap = getattr(request.app.state.watcher, "last_snapshot", None)
+    if snap is not None and snap.state in ("printing", "paused"):
+        raise HTTPException(409, "printing - roll back after the print")
+    return u.rollback()
