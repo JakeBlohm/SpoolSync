@@ -890,3 +890,10 @@ Files changed: site/js/dashboard.js, site/js/presets.js, site/presets.html
 ![spools.html_390px.png](.agent/screens/m482/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m482/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m482/storage.html_390px.png)
+
+## [2026-11-19] Manager review (after m482)
+- Going well: m47-m482 all done first try with auto-split; 266 tests pass. check.sh verified honest (syntax error injected into site/js/storage.js -> CHECK FAILED; restored -> PASSED, 46 s).
+- Screenshots: Storage page's moisture badges are unstyled (storage.js has its own moistureBadge using `badge`/`badge muted` classes; spools.js uses badge-dry/badge-ok) and the dashboard External card's Load button overflows the card. Inserted pending milestone **483** (one shared `SS.moistureBadge` in api.js + flex-wrap the External select/Load row) before 49.
+- Risk: more copy-pasted page helpers already exist (safeColour x3, isLow, remainingG, spoolLabel) - harmless for now, watch for drift.
+- System upgrade (staged): new deterministic `js_duplicate_helpers()` in the review step - a new JS function already defined in another page script is handed to the review-fix round with "move it to window.SS" instructions. Tested on history: flags moistureBadge for m481, nothing for m482.
+- LESSONS.md: +1 rule (shared helpers on window.SS); promoted to overnight-knowledge/web.md. No tools changed; no tuning changed.

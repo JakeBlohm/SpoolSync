@@ -351,6 +351,13 @@
       "status": "done"
     },
     {
+      "id": 483,
+      "title": "Fix: one shared moisture badge (Storage badges unstyled) + External card Load button overflow",
+      "details": "(1) site/js/api.js: add SS.moistureBadge(spool) to window.SS - returns SS.el('span',{class:'badge badge-dry'|'badge badge-ok'|'badge badge-needs-drying', title:'Estimate'}, text) where text is spool.moisture_status ('dry','ok','needs drying'); missing/unknown status -> class 'badge badge-ok', text 'ok'. (2) site/js/spools.js: delete the local function moistureBadge and call SS.moistureBadge instead. (3) site/js/storage.js: delete the local function moistureBadge (it uses classes 'badge'/'badge muted'/'badge warn' that render with no background) and call SS.moistureBadge instead. (4) site/js/dashboard.js externalCard(): the <select> + Load button row must stay inside the card at 1280px and 390px: put them in a div with style display:flex; gap:8px; flex-wrap:wrap; give the select style min-width:0; flex:1 1 120px. Change nothing else.",
+      "acceptance": "./check.sh passes; `grep -c 'function moistureBadge' site/js/*.js` is 0 for spools.js and storage.js; api.js contains 'moistureBadge'; storage.js and spools.js both call SS.moistureBadge.",
+      "status": "pending"
+    },
+    {
       "id": 49,
       "title": "Printer control backend: run_gcode/query on adapters + spoolsync/control.py + /api/control routes",
       "details": "SPEC 16.6 exactly (OBJECTS list, scripts, limits, 409 rules, config DEFAULTS 'control'). MoonrakerAdapter tests with httpx.MockTransport: query URL contains 'output_pin%20LED' and 'temperature_sensor%20chamber_temp'; run_gcode POSTs JSON {'script': ...}. tests/test_control.py with FakeAdapter: home XY -> 'G28 X Y'; jog X 10 when homed -> 'G91\\nG1 X10 F6000\\nG90'; jog before homing -> 409; jog/home/macro while printing -> 409; set_temp extruder 310 -> 400; bed 60 -> 'M140 S60'; light on -> 'SET_PIN PIN=LED VALUE=1' allowed while printing; macro 'Motors off' -> 'M84'; control.enabled false -> routes 404.",
