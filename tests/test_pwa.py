@@ -65,7 +65,8 @@ def test_manifest_fields(client):
     assert manifest["display"] == "standalone"
 
     icons = manifest.get("icons", [])
-    assert len(icons) == 2
+    sizes = {icon.get("sizes") for icon in icons}
+    assert {"192x192", "512x512"} <= sizes
 
     site_dir = ROOT / "site"
     for icon in icons:
