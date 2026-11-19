@@ -1,1 +1,1 @@
-{"status": "done", "summary": "Accepted by judge: check passed and the diff meets the acceptance criteria."}
+{"status": "done", "milestone": 522, "summary": "Added the Install the web app on your phone section to README.md and created tests/test_readme.py asserting the three required README headings.", "problem": "", "tried": []}

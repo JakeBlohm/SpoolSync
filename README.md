@@ -157,3 +157,34 @@ webrtc:http://<K2>:8000/call/webrtc_local#format=creality
 | G-code usage lines | `; filament used [g] =` / `; total filament weight [g] :` | gcode.parse_gcode_usage |
 | filament i -> CFS slot | slot i+1 (or loaded slot if 1 filament) | usage.filament_to_slot |
 | Camera URL | config camera.go2rtc_url | config |
+
+## Storage and moisture
+
+The Storage page organises spools into named groups and standalone slots. A group is created with a name and a slot count from 1 to 32; its slots are named `1` through `N` in position order. A spool is assigned to one storage slot, or left unplaced. Each slot can have its own protection; otherwise it inherits the group protection, and if the group has none the effective protection is `exposed`. Groups and slots can be renamed, have their protection changed, have slots added, or be deleted only when they do not hold a spool.
+
+On the Spools page:
+
+- **Move** sends a spool to a chosen storage slot, or unplaces it when no slot is chosen. If the target slot already holds another spool, the two spools swap: the other spool goes to the moved spool's previous storage slot, or becomes unplaced if the moved spool had no previous storage slot.
+- **Load** puts the spool in printer slot 0. If another spool is already loaded, it is unloaded first to its home slot if that slot is free, otherwise it becomes unplaced. Loading also records the spool's current storage slot as its home slot when it has one.
+- **Unload** removes the spool from printer slot 0 and returns it to a chosen slot, its home slot if that slot is free, or unplaced.
+
+Moisture is an estimate, not a measurement. For each spool, SpoolSync starts from the stored moisture value and the `moisture_updated_at` timestamp, or the spool creation time if no moisture timestamp exists, then advances the estimate to the current time. The rate comes from the preset's `moisture_rate` when set, otherwise from the material table, for example PLA `1/30` per day, PETG `1/14` per day, and TPU `1/5` per day, otherwise the default `1/14` per day. The rate is multiplied by the effective protection: `exposed` 1.0, `container` 0.25, and `sealed` 0.1. The estimate is clamped between 0 and 1.5. The status is `dry` below 0.5, `ok` below 1.0, and `needs drying` at 1.0 or above. When the protection is `drying`, the estimate decreases by 0.25 per hour instead of increasing.
+
+The Dried button uses `mark_dried`, which sets the spool's moisture to 0 and sets both `dried_at` and `moisture_updated_at` to the current time, restarting the moisture estimate from zero.
+
+## Printer control
+
+The dashboard Control card shows the printer state and the current hotend and bed temperatures, along with their target values. It uses the control status returned by the active printer adapter.
+
+- Temperature presets: PLA sets the hotend to 210 °C and the bed to 60 °C. PETG sets the hotend to 240 °C and the bed to 80 °C. Off sets both targets to 0 °C.
+- Home: Home All sends `G28` to home all axes. The control API also supports `XY` (`G28 X Y`) and `Z` (`G28 Z`).
+- Jog: move X, Y, or Z by 0.1, 1, 10, or 50 mm; Z is limited to 0.1, 1, or 10 mm. The axis must already be homed.
+- Motors off: runs the configured macro named `Motors off`, which disables the stepper motors.
+- Light: toggles the printer light with `SET_PIN PIN=LED VALUE=1` or `SET_PIN PIN=LED VALUE=0`.
+- Backend: `printer.adapter` in `config.yaml` selects the printer backend: `moonraker`, `creality_ws`, or `fake`.
+
+## Install the web app on your phone
+
+1. Open the SpoolSync site in Chrome or Safari on your phone.
+2. Use the browser menu to choose **Add to Home Screen** (in Safari, use Share, then **Add to Home Screen**).
+3. Behind a login proxy, the web app manifest uses `crossorigin=use-credentials`, so the service worker and manifest fetches carry the auth cookie.

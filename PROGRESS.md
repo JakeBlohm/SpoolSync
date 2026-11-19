@@ -1081,3 +1081,22 @@ Files changed: android/app/src/main/java/com/spoolsync/app/Models.kt, android/ap
 ![spools.html_390px.png](.agent/screens/m521/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m521/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m521/storage.html_390px.png)
+
+## [2026-11-19 12:45:04] Milestone 522 done (Qwen): README: Storage and moisture, Printer control, Install the web app on your phone
+Added the Install the web app on your phone section to README.md and created tests/test_readme.py asserting the three required README headings.
+Steps: Add '## Storage and moisture' section to README.md | Add '## Printer control' section to README.md | Add '## Install the web app on your phone' section and create test
+Files changed: README.md, tests/test_readme.py
+![camera.html_1280px.png](.agent/screens/m522/camera.html_1280px.png)
+![camera.html_390px.png](.agent/screens/m522/camera.html_390px.png)
+![history.html_1280px.png](.agent/screens/m522/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m522/history.html_390px.png)
+![home_1280px.png](.agent/screens/m522/home_1280px.png)
+![home_390px.png](.agent/screens/m522/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m522/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m522/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m522/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m522/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m522/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m522/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m522/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m522/storage.html_390px.png)
