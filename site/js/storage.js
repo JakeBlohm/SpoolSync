@@ -20,17 +20,6 @@
     return "Spool " + spool.id;
   }
 
-  function moistureBadge(spool) {
-    const status = spool && spool.moisture_status ? spool.moisture_status : "";
-    if (!status) {
-      return SS.el("span", { class: "badge muted", title: "Estimate" }, "no data");
-    }
-    let cls = "badge muted";
-    if (status === "dry") cls = "badge";
-    else if (status === "needs drying") cls = "badge warn";
-    return SS.el("span", { class: cls, title: "Estimate" }, status);
-  }
-
   function actionRow(...buttons) {
     const row = SS.el("div", {});
     row.style.display = "flex";
@@ -81,7 +70,7 @@
       info.style.alignItems = "center";
       info.style.gap = "8px";
       info.style.flexWrap = "wrap";
-      info.append(SS.el("span", {}, SS.grams(slot.spool.remaining_g)), moistureBadge(slot.spool));
+      info.append(SS.el("span", {}, SS.grams(slot.spool.remaining_g)), SS.moistureBadge(slot.spool));
       tile.append(info);
 
       if (onClick) {
@@ -173,7 +162,7 @@
       info.append(
         SS.el("span", {}, spoolLabel(spool)),
         SS.el("span", { class: "meta" }, SS.grams(spool.remaining_g)),
-        moistureBadge(spool)
+        SS.moistureBadge(spool)
       );
 
       row.append(info, SS.el("button", { class: "btn", type: "button", onclick: () => openTileDialog(spool) }, "Move"));

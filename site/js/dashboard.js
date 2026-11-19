@@ -61,7 +61,8 @@
     }
 
     const select = SS.el("select", {});
-    select.style.flex = "1";
+    select.style.minWidth = "0";
+    select.style.flex = "1 1 120px";
     (Array.isArray(spools) ? spools : []).forEach((s) => {
       select.append(SS.el("option", { value: String(s.id) }, s.label || "Spool " + s.id));
     });
@@ -70,6 +71,7 @@
     info.style.display = "flex";
     info.style.alignItems = "center";
     info.style.gap = "8px";
+    info.style.flexWrap = "wrap";
     info.append(
       select,
       SS.el(

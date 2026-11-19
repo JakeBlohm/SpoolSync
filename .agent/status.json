@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 482, "summary": "Added Moisture/day column and code-dialog field to presets; PATCH sends moisture_rate null when blank.", "problem": "", "tried": ["Edited site/presets.html and site/js/presets.js"]}
+{"status": "done", "milestone": 483, "summary": "Added shared SS.moistureBadge, removed local badge helpers from spools.js and storage.js, and made the dashboard External card select/Load row wrap without overflow.", "problem": "", "tried": ["Implemented the milestone edits exactly as specified."]}

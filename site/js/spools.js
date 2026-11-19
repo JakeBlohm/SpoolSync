@@ -59,17 +59,6 @@
     return Math.max(0, Math.min(100, value));
   }
 
-  function moistureBadge(spool) {
-    const status = spool && spool.moisture_status ? spool.moisture_status : "ok";
-    if (status === "dry") {
-      return SS.el("span", { class: "badge badge-dry", title: "Estimate" }, "dry");
-    }
-    if (status === "needs drying") {
-      return SS.el("span", { class: "badge badge-needs-drying", title: "Estimate" }, "needs drying");
-    }
-    return SS.el("span", { class: "badge badge-ok", title: "Estimate" }, "ok");
-  }
-
   function ensureTableHeaders() {
     const table = document.querySelector(".table-wrap table");
     if (!table || !table.tHead || !table.tHead.rows.length) return;
@@ -204,7 +193,7 @@
           SS.el("td", {}, SS.el("div", {}, SS.grams(remainingG(spool)), bar)),
           SS.el("td", {}, Math.round(pct) + "%"),
           locationCell,
-          SS.el("td", {}, moistureBadge(spool)),
+          SS.el("td", {}, SS.moistureBadge(spool)),
           SS.el("td", {}, actions)
         )
       );

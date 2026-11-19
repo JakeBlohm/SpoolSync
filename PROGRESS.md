@@ -897,3 +897,23 @@ Files changed: site/js/dashboard.js, site/js/presets.js, site/presets.html
 - Risk: more copy-pasted page helpers already exist (safeColour x3, isLow, remainingG, spoolLabel) - harmless for now, watch for drift.
 - System upgrade (staged): new deterministic `js_duplicate_helpers()` in the review step - a new JS function already defined in another page script is handed to the review-fix round with "move it to window.SS" instructions. Tested on history: flags moistureBadge for m481, nothing for m482.
 - LESSONS.md: +1 rule (shared helpers on window.SS); promoted to overnight-knowledge/web.md. No tools changed; no tuning changed.
+
+- [2026-11-19 11:09:36] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 11:09:36] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 11:13:08] Milestone 483 done (Qwen): Fix: one shared moisture badge (Storage badges unstyled) + External card Load button overflow
+Added shared SS.moistureBadge, removed local badge helpers from spools.js and storage.js, and made the dashboard External card select/Load row wrap without overflow.
+Files changed: site/js/api.js, site/js/dashboard.js, site/js/spools.js, site/js/storage.js
+![history.html_1280px.png](.agent/screens/m483/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m483/history.html_390px.png)
+![home_1280px.png](.agent/screens/m483/home_1280px.png)
+![home_390px.png](.agent/screens/m483/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m483/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m483/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m483/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m483/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m483/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m483/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m483/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m483/storage.html_390px.png)
