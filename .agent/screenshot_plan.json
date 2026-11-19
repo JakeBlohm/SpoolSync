@@ -5,7 +5,8 @@
     "/storage.html",
     "/presets.html",
     "/history.html",
-    "/settings.html"
+    "/settings.html",
+    "/camera.html"
   ],
   "widths": [
     1280,
@@ -19,7 +20,7 @@
       "620 g",
       "LOW",
       "Camera not configured - set it in Settings.",
-      "620 g · 62%",
+      "620 g \u00b7 62%",
       "Home All",
       "Motors off",
       "Chamber:"
@@ -56,6 +57,9 @@
       "Standalone",
       "Unplaced",
       "Add group"
+    ],
+    "/camera.html": [
+      "Camera not configured - set it in Settings."
     ]
   }
 }

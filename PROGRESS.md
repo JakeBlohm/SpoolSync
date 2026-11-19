@@ -1031,3 +1031,11 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_ca
 ![spools.html_390px.png](.agent/screens/m512/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m512/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m512/storage.html_390px.png)
+
+## [2026-11-19 12:20] Manager review (after m512)
+- Going well: m51-m512 (camera player split into 3 small milestones) all passed on Qwen's first try; screenshots look right at 1280/390.
+- Test honesty: check.sh fails on a Python syntax error, but a syntax error in the new site/js/camera.js PASSED - camera.html was never loaded by the browser check. Fixed: added /camera.html to screenshot_plan pages + expect "Camera not configured - set it in Settings."; verified it now fails, restored, passes.
+- System upgrade (staged): web_check.py check mode auto-loads every unlisted top-level site/*.html, so a new page can't hide JS errors again.
+- Plan: split m52 (web PWA + Android + README in one) into 52 web PWA (exact files, SW must not cache /api/, register with console.warn), 521 Android place/moisture/Open in web app, 522 README sections + heading test.
+- Tuning unchanged (PARALLEL_ATTEMPTS 2, AUTO_SPLIT on, SPLIT_THRESHOLD 600) - runs are fast and first-try.
+- Risk: a cache-first service worker would serve stale JS to users after updates; m52 details demand network-first.
