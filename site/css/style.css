@@ -223,3 +223,8 @@ dialog {
 .badge-dry { background: #4caf50; color: #fff; }
 .badge-ok { background: #9e9e9e; color: #fff; }
 .badge-needs-drying { background: #ff9800; color: #fff; }
+
+.control-card .control-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.control-card .control-form { display: grid; gap: 4px; }
+.control-card .jog-pad { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.control-card .jog-grid { display: grid; grid-template-columns: repeat(3, minmax(48px, 1fr)); gap: 8px; }

@@ -1109,3 +1109,25 @@ Files changed: README.md, tests/test_readme.py
 - **System upgrade (staging orchestrator):** in m521 every split step "left files uncreated" and retried (~6 min wasted, ended with status 'missing'). Cause: the planner's file list filtered with FILE_RE, which has no .kt/.java, so it never saw an Android file and guessed `com/spoolsync/X.kt` instead of `com/spoolsync/app/X.kt`. Fix: the planner list now includes .kt/.kts/.java/.sh/.gradle and skips .agent/ noise, and new `resolve_step_paths()` maps any nonexistent planned path to the one tracked file with that basename (and moves new sibling files to the corrected directory).
 - **Lessons:** +2 (CSS for every new class, the Android package path); the CSS rule was promoted to the shared web.md.
 - **Tuning:** no change.
+
+- [2026-11-19 12:51:22] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 12:51:22] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 12:54:36] Milestone 523 done (Qwen): Fix: Control card button spacing (control-row, jog-pad, jog-grid CSS)
+Added CSS spacing rules for the dashboard control card and a test asserting the control-row, jog-pad, and jog-grid rules set gap.
+Files changed: site/css/style.css, tests/test_control_css.py
+![camera.html_1280px.png](.agent/screens/m523/camera.html_1280px.png)
+![camera.html_390px.png](.agent/screens/m523/camera.html_390px.png)
+![history.html_1280px.png](.agent/screens/m523/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m523/history.html_390px.png)
+![home_1280px.png](.agent/screens/m523/home_1280px.png)
+![home_390px.png](.agent/screens/m523/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m523/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m523/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m523/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m523/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m523/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m523/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m523/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m523/storage.html_390px.png)
