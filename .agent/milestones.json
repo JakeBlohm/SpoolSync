@@ -334,7 +334,7 @@
       "title": "Web UI: Storage page, Spools location/moves/moisture, External card, presets moisture column",
       "details": "SPEC 16.7 except the Control card and the light button (milestone 50). New site/storage.html + site/js/storage.js using the page template (SPEC 7.2) and SS helpers; add 'Storage' to the nav of every page after Spools. Build DOM with SS.el/textContent only. Spools page: Location = spool.place.label, Move/Load/Unload actions, moisture badge with title 'Estimate', #spool-<id> opens the edit dialog. Dashboard: slot 0 card titled 'External' with Unload or select+Load. Presets: Moisture/day column + edit field. Pages must render with an empty storage (the browser check DB has none).",
       "acceptance": "./check.sh passes (browser check incl. storage.html at 1280 and 390 px).",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "id": 49,
