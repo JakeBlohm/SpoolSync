@@ -103,6 +103,8 @@ body[data-page="settings"] [data-nav="settings"] {
   padding: 16px;
 }
 
+aside > .card + .card { margin-top: 16px; }
+
 .btn {
   display: inline-block;
   background: var(--surface-2);

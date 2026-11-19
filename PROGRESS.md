@@ -957,3 +957,24 @@ Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_da
 - check.sh tightened: added "Home All", "Motors off" and "Chamber:" to the "/" expect list in .agent/screenshot_plan.json. **The browser check now fails until m501 lands**; this is intentional, since m501's job is to make the card render.
 - System upgrade (staged): ocd/web_check.py now saves each page's rendered text to .agent/logs/web_text.json, and the done-judge sees that text (nav lines dropped) with the instruction to say INCOMPLETE when a new card shows only an offline or empty placeholder. Tested on SpoolSync: the judge prompt now contains "Control / Printer offline".
 - LESSONS.md: +1 (demo adapter must feed new UI), dropped a stale probe_k2 line. Promoted to overnight-knowledge/web.md. No new tools. No tuning changes.
+
+- [2026-11-19 11:44:20] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 11:44:20] Manager tuning: SPLIT_THRESHOLD_CHARS = 600
+
+## [2026-11-19 11:52:46] Milestone 501 done (Qwen): Fix: demo FakeAdapter answers query() so the dashboard Control card shows (not 'Printer offline') + gap between side cards
+Made /api/control/status include configured macro names and made the dashboard macro button rendering handle string or object macro entries so the demo Control card shows Motors off.
+Steps: Fix FakeAdapter.demo() status and run_gcode updates | Add CSS gap between dashboard side cards | Add test_demo_adapter_status_online
+Files changed: site/css/style.css, site/js/dashboard.js, spoolsync/api.py, spoolsync/printer/fake.py, tests/test_control.py
+![history.html_1280px.png](.agent/screens/m501/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m501/history.html_390px.png)
+![home_1280px.png](.agent/screens/m501/home_1280px.png)
+![home_390px.png](.agent/screens/m501/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m501/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m501/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m501/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m501/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m501/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m501/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m501/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m501/storage.html_390px.png)

@@ -984,7 +984,14 @@ def _control_errors(func):
 @router.get("/control/status")
 def control_status(request: Request) -> dict:
     _control_adapter(request)
-    return control.status(request.app.state.adapter)
+    status = control.status(request.app.state.adapter)
+    macros = request.app.state.cfg.get("control", {}).get("macros") or []
+    status["macros"] = [
+        macro.get("name")
+        for macro in macros
+        if isinstance(macro, dict) and macro.get("name")
+    ]
+    return status
 
 
 @router.post("/control/home")

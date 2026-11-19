@@ -60,8 +60,10 @@
 
     const locked = controlLocked(s);
     const motionBtnClass = "btn" + (locked ? " disabled" : "");
-    const macroSource = s.macros || {};
-    const macroNames = Array.isArray(macroSource) ? macroSource : Object.keys(macroSource);
+    const macroSource = s.macros || [];
+    const macroNames = (Array.isArray(macroSource) ? macroSource : Object.keys(macroSource))
+      .map((macro) => (typeof macro === "string" ? macro : macro && macro.name))
+      .filter(Boolean);
     const macroButtons = macroNames
       .map(
         (name) =>

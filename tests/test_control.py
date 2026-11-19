@@ -84,6 +84,19 @@ def test_status_online():
     assert result["part_fan"] == 0.5
 
 
+def test_demo_adapter_status_online():
+    from spoolsync.printer.fake import FakeAdapter
+    from spoolsync import control
+
+    adapter = FakeAdapter.demo()
+    s = control.status(adapter)
+    assert s["online"] is True
+    assert s["light"] is False
+    control.set_light(adapter, True)
+    s2 = control.status(adapter)
+    assert s2["light"] is True
+
+
 def test_home_xy_script():
     adapter = _fake_adapter(_printer_status())
     assert home(adapter, "XY") is True
@@ -261,13 +274,16 @@ def test_control_status_route(tmp_path):
     with _control_app(tmp_path) as client:
         resp = client.get("/api/control/status")
         assert resp.status_code == 200
-        assert resp.json()["online"] is False
+        data = resp.json()
+        assert data["online"] is True
+        assert data["state"] == "standby"
+        assert data["light"] is False
 
 
 def test_control_home_route(tmp_path):
     with _control_app(tmp_path) as client:
         resp = client.post("/api/control/home", json={"axes": "XY"})
-        assert resp.status_code == 502
+        assert resp.status_code == 200
 
 
 def test_control_jog_route(tmp_path):
@@ -275,7 +291,7 @@ def test_control_jog_route(tmp_path):
         resp = client.post(
             "/api/control/jog", json={"axis": "X", "distance": 10}
         )
-        assert resp.status_code == 502
+        assert resp.status_code == 409
 
 
 def test_control_temp_route(tmp_path):
@@ -303,4 +319,4 @@ def test_control_light_route(tmp_path):
 def test_control_macro_route(tmp_path):
     with _control_app(tmp_path) as client:
         resp = client.post("/api/control/macro", json={"name": "Motors off"})
-        assert resp.status_code == 502
+        assert resp.status_code == 200

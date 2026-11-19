@@ -33,6 +33,13 @@ class FakeAdapter(PrinterAdapter):
 
     def run_gcode(self, script: str) -> bool:
         self.gcode_log.append(script)
+        if isinstance(self.status, dict):
+            if script.startswith("SET_PIN PIN=LED VALUE="):
+                self.status["output_pin LED"] = {
+                    "value": float(script.rsplit("=", 1)[1])
+                }
+            if script.startswith("G28") and "toolhead" in self.status:
+                self.status["toolhead"]["homed_axes"] = "xyz"
         return True
 
     def query(self, objects: list[str]) -> dict | None:
@@ -51,4 +58,15 @@ class FakeAdapter(PrinterAdapter):
             slots=parsed["slots"],
             loaded_slot=parsed["loaded_slot"],
         )
-        return cls([snapshot])
+        status = {
+            "print_stats": {"state": "standby"},
+            "toolhead": {"homed_axes": "", "position": [0, 0, 0, 0]},
+            "extruder": {"temp": 24.5, "target": 0},
+            "heater_bed": {"temp": 23.8, "target": 0},
+            "temperature_sensor chamber_temp": {"temp": 25.1},
+            "output_pin LED": {"value": 0},
+            "output_pin fan0": {"value": 0},
+        }
+        adapter = cls([snapshot])
+        adapter.status = status
+        return adapter
