@@ -2,6 +2,7 @@
   "pages": [
     "/",
     "/spools.html",
+    "/storage.html",
     "/presets.html",
     "/history.html",
     "/settings.html"
@@ -47,6 +48,11 @@
       "Host: not set",
       "Connect the app",
       "Scan with the phone camera"
+    ],
+    "/storage.html": [
+      "Standalone",
+      "Unplaced",
+      "Add group"
     ]
   }
 }

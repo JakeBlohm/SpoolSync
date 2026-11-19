@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 fail=0
 
 echo "== Required files =="
-for f in serve.sh requirements.txt spoolsync/app.py site/index.html; do
+for f in serve.sh requirements.txt spoolsync/app.py site/index.html site/storage.html site/js/storage.js; do
   [[ -f $f ]] || { echo "FAIL: missing $f"; fail=1; }
 done
 ls tests/test_*.py >/dev/null 2>&1 || { echo "FAIL: no tests/test_*.py files"; fail=1; }
