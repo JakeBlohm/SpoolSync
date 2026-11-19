@@ -15,6 +15,85 @@
     debounce,
   } = DH;
 
+  function externalCard(slot, spools) {
+    const card = SS.el("div", { class: slot.present ? "card slot" : "card slot empty" });
+    if (!slot.present) card.style.border = "1px dashed var(--border)";
+
+    const row = topRow(slot);
+    const spans = row.querySelectorAll("span");
+    if (spans.length) {
+      spans[0].textContent = "External";
+      for (let i = 1; i < spans.length; i += 1) spans[i].remove();
+    } else {
+      row.append(SS.el("span", { class: "meta" }, "External"));
+    }
+    card.append(row);
+
+    const spool = slot.spool;
+    if (spool) {
+      const info = SS.el("div", { class: "slot-info" });
+      info.style.display = "flex";
+      info.style.alignItems = "center";
+      info.style.gap = "8px";
+      info.append(SS.el("span", {}, spoolText(slot) || ""));
+      info.append(
+        SS.el(
+          "button",
+          {
+            class: "btn",
+            onclick: async () => {
+              try {
+                await SS.api(`/api/spools/${spool.id}/unload`, {
+                  method: "POST",
+                  body: { slot_id: null },
+                });
+                await load();
+              } catch (err) {
+                SS.showError(err.message);
+              }
+            },
+          },
+          "Unload"
+        )
+      );
+      card.append(info);
+      return card;
+    }
+
+    const select = SS.el("select", {});
+    select.style.flex = "1";
+    (Array.isArray(spools) ? spools : []).forEach((s) => {
+      select.append(SS.el("option", { value: String(s.id) }, s.label || "Spool " + s.id));
+    });
+
+    const info = SS.el("div", { class: "slot-info" });
+    info.style.display = "flex";
+    info.style.alignItems = "center";
+    info.style.gap = "8px";
+    info.append(
+      select,
+      SS.el(
+        "button",
+        {
+          class: "btn",
+          onclick: async () => {
+            const id = Number(select.value);
+            if (!id) return;
+            try {
+              await SS.api(`/api/spools/${id}/load`, { method: "POST" });
+              await load();
+            } catch (err) {
+              SS.showError(err.message);
+            }
+          },
+        },
+        "Load"
+      )
+    );
+    card.append(info);
+    return card;
+  }
+
   function spoolCard(slot, spools) {
     const card = SS.el("div", { class: slot.present ? "card slot" : "card slot empty" });
     if (!slot.present) card.style.border = "1px dashed var(--border)";
@@ -65,8 +144,10 @@
 
     const numbers = collectSlotNumbers(slots);
     const needsMatch = normalized.some((slot) => slot.needs_match);
+    const slot0 = byNumber.get(0) || null;
+    const needsExternalSpools = !slot0 || !slot0.spool;
     let spools = [];
-    if (needsMatch) {
+    if (needsMatch || needsExternalSpools) {
       try {
         spools = await SS.api("/api/spools?archived=0");
       } catch (e) {
@@ -78,13 +159,15 @@
     numbers.forEach((n) => {
       const slot = byNumber.get(n) || {
         n,
-        label: n === 0 ? "Side" : null,
+        label: n === 0 ? "External" : null,
         present: false,
         spool: null,
         needs_match: false,
         colour_hex: "",
       };
-      if (!slot.present && !slot.needs_match) {
+      if (n === 0) {
+        grid.append(externalCard(slot, spools));
+      } else if (!slot.present && !slot.needs_match) {
         grid.append(emptyCard(n, slot.label));
       } else {
         grid.append(spoolCard(slot, spools));

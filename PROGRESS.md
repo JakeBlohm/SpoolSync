@@ -873,3 +873,20 @@ Files changed: site/css/style.css, site/js/spools.js, site/spools.html
 ![spools.html_390px.png](.agent/screens/m481/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m481/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m481/storage.html_390px.png)
+
+## [2026-11-19 11:02:34] Milestone 482 done (Qwen): Web UI: Dashboard 'External' card + Presets Moisture/day column
+Added Moisture/day column and code-dialog field to presets; PATCH sends moisture_rate null when blank.
+Steps: Dashboard: rename side card to 'External' with spool/Load UI | Presets: add 'Moisture/day' column and dialog field
+Files changed: site/js/dashboard.js, site/js/presets.js, site/presets.html
+![history.html_1280px.png](.agent/screens/m482/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m482/history.html_390px.png)
+![home_1280px.png](.agent/screens/m482/home_1280px.png)
+![home_390px.png](.agent/screens/m482/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m482/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m482/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m482/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m482/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m482/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m482/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m482/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m482/storage.html_390px.png)

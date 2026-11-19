@@ -348,7 +348,7 @@
       "title": "Web UI: Dashboard 'External' card + Presets Moisture/day column",
       "details": "SPEC 16.7 dashboard 'External' part (NOT the Control card, NOT the light button - milestone 50) and the Presets bullet. site/js/dashboard.js: the slot 0 / side card title becomes 'External'; if a spool is loaded show it with an Unload button, else a <select> of spools + Load button. site/presets.html: add an <input id=\"code-moisture\" type=\"number\" step=\"0.01\"> labelled 'Moisture/day' in the existing code-dialog. site/js/presets.js: add a 'Moisture/day' <th> and <td> (blank when moisture_rate is null), bump the empty-row colspan, fill code-moisture in openCodeDialog and send moisture_rate (null when blank, else Number) in the PATCH body.",
       "acceptance": "./check.sh passes; /presets.html shows 'Moisture/day'; / shows 'External'.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 49,

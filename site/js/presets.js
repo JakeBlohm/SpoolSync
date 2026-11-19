@@ -49,18 +49,22 @@
     $("code-material").value = preset.cfs_material_code || "";
     $("code-vendor").value = preset.cfs_vendor_code || "";
     $("code-verified").checked = Boolean(preset.cfs_verified);
+    $("code-moisture").value =
+      preset.moisture_rate === null || preset.moisture_rate === undefined ? "" : String(preset.moisture_rate);
     $("code-dialog").showModal();
   }
 
   async function submitCode(event) {
     event.preventDefault();
     try {
+      const moistureValue = $("code-moisture").value.trim();
       await SS.api(`/api/presets/${editingPresetId}`, {
         method: "PATCH",
         body: {
           cfs_material_code: $("code-material").value.trim().toUpperCase(),
           cfs_vendor_code: $("code-vendor").value.trim().toUpperCase(),
           cfs_verified: $("code-verified").checked,
+          moisture_rate: moistureValue === "" ? null : Number(moistureValue),
         },
       });
       $("code-dialog").close();
@@ -90,7 +94,7 @@
     while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
 
     if (!presets.length) {
-      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "10" }, "No presets found")));
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "11" }, "No presets found")));
       return;
     }
 
@@ -111,6 +115,7 @@
           SS.el("td", {}, tempText(preset)),
           SS.el("td", {}, cfsText(preset), " ", cfsBadge(preset)),
           SS.el("td", {}, swatch),
+          SS.el("td", {}, numberText(preset.moisture_rate)),
           SS.el(
             "td",
             {},

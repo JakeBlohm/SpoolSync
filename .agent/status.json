@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 481, "summary": "Added #spool-<id> hash handling and made the Spools Location cell show both the storage place and legacy location note when present so demo Shelf is shown.", "problem": "", "tried": []}
+{"status": "done", "milestone": 482, "summary": "Added Moisture/day column and code-dialog field to presets; PATCH sends moisture_rate null when blank.", "problem": "", "tried": ["Edited site/presets.html and site/js/presets.js"]}
