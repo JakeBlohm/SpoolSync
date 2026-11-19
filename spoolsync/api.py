@@ -681,6 +681,42 @@ def list_prints(limit: int = Query(50), conn=Depends(get_conn)) -> list[dict]:
 
 @router.post("/check")
 def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
+    positive_grams = [grams for grams in body.grams if grams > 0]
+    if not positive_grams:
+        return {"ok": True, "slots": []}
+
+    cfs_present = conn.execute(
+        "SELECT 1 FROM slots WHERE printer_id = 1 AND slot_no > 0 AND (present = 1 OR spool_id IS NOT NULL) LIMIT 1"
+    ).fetchone() is not None
+
+    if not cfs_present:
+        total = sum(positive_grams)
+        slot = _get_slot(conn, 0)
+        spool = slot.get("spool")
+
+        if spool is None:
+            remaining = 0.0
+            spool_label = "Empty slot"
+            enough = False
+        else:
+            remaining = spool["remaining_g"]
+            spool_label = spool["label"]
+            enough = remaining >= total
+
+        return {
+            "ok": enough,
+            "slots": [
+                {
+                    "slot_no": 0,
+                    "label": slot.get("label", box.slot_label(0)),
+                    "needed_g": total,
+                    "remaining_g": remaining,
+                    "enough": enough,
+                    "spool_label": spool_label,
+                }
+            ],
+        }
+
     entries = []
 
     for index, grams in enumerate(body.grams):

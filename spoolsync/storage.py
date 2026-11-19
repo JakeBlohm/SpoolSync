@@ -373,6 +373,49 @@ def move_spool(conn: sqlite3.Connection, spool_id: int, slot_id: int | None) -> 
     }
 
 
+def _home_destination(conn: sqlite3.Connection, spool_id: int, requested: int | None = None) -> int | None:
+    if requested is not None:
+        return requested
+
+    row = conn.execute(
+        "SELECT home_slot_id FROM spools WHERE id = ?", (spool_id,)
+    ).fetchone()
+    home_slot_id = row["home_slot_id"] if row is not None else None
+    if home_slot_id is None:
+        return None
+
+    slot = conn.execute(
+        "SELECT id, spool_id FROM storage_slots WHERE id = ?", (home_slot_id,)
+    ).fetchone()
+    if slot is not None and slot["spool_id"] is None:
+        return home_slot_id
+    return None
+
+
+def _unload_core(conn: sqlite3.Connection, spool_id: int, slot_id: int | None = None) -> None:
+    conn.execute(
+        "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
+        (spool_id,),
+    )
+
+    destination = _home_destination(conn, spool_id, slot_id)
+    if destination is not None:
+        target = conn.execute(
+            "SELECT id, spool_id FROM storage_slots WHERE id = ?", (destination,)
+        ).fetchone()
+        if target is None:
+            raise ValueError("unknown slot")
+        if target["spool_id"] is not None and target["spool_id"] != spool_id:
+            raise ValueError("slot not empty")
+
+    conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+    if destination is not None:
+        conn.execute(
+            "UPDATE storage_slots SET spool_id = ? WHERE id = ?",
+            (spool_id, destination),
+        )
+
+
 def _set_printer_slot_zero(conn: sqlite3.Connection, spool_id: int) -> None:
     cursor = conn.execute(
         "UPDATE slots SET spool_id = ? WHERE printer_id = 1 AND slot_no = 0",
@@ -390,14 +433,18 @@ def load_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
     if spool is None:
         raise ValueError("spool not found")
 
+    loaded = conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0 AND spool_id IS NOT NULL"
+    ).fetchone()
+    other_id = loaded["spool_id"] if loaded is not None and loaded["spool_id"] != spool_id else None
+
     moisture.update_spool(conn, spool_id)
+    if other_id is not None:
+        moisture.update_spool(conn, other_id)
 
     with conn:
-        loaded = conn.execute(
-            "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0 AND spool_id IS NOT NULL"
-        ).fetchone()
-        if loaded is not None and loaded["spool_id"] != spool_id:
-            unload_spool(conn, loaded["spool_id"])
+        if other_id is not None:
+            _unload_core(conn, other_id)
 
         current_storage = conn.execute(
             "SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)
@@ -428,38 +475,6 @@ def unload_spool(conn: sqlite3.Connection, spool_id: int, slot_id: int | None = 
     moisture.update_spool(conn, spool_id)
 
     with conn:
-        conn.execute(
-            "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
-            (spool_id,),
-        )
-        conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
-
-        destination = slot_id
-        if destination is None:
-            home_row = conn.execute(
-                "SELECT home_slot_id FROM spools WHERE id = ?", (spool_id,)
-            ).fetchone()
-            home_slot_id = home_row["home_slot_id"] if home_row is not None else None
-            if home_slot_id is not None:
-                home_slot = conn.execute(
-                    "SELECT id, spool_id FROM storage_slots WHERE id = ?",
-                    (home_slot_id,),
-                ).fetchone()
-                if home_slot is not None and home_slot["spool_id"] is None:
-                    destination = home_slot_id
-
-        if destination is not None:
-            target = conn.execute(
-                "SELECT id, spool_id FROM storage_slots WHERE id = ?",
-                (destination,),
-            ).fetchone()
-            if target is None:
-                raise ValueError("unknown slot")
-            if target["spool_id"] is not None and target["spool_id"] != spool_id:
-                raise ValueError("slot not empty")
-            conn.execute(
-                "UPDATE storage_slots SET spool_id = ? WHERE id = ?",
-                (spool_id, destination),
-            )
+        _unload_core(conn, spool_id, slot_id)
 
     return inventory.get_spool(conn, spool_id)

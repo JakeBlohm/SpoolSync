@@ -24,6 +24,7 @@ class Watcher:
 
     def tick(self):
         snap = self.adapter.get_snapshot()
+        snap.box_meta = getattr(snap, "box_meta", None) or {}
         self.last_snapshot = snap
 
         if not snap.connected:
@@ -109,6 +110,7 @@ class Watcher:
                 slot_spools,
                 snap.progress,
                 snap.loaded_slot,
+                cfs_connected=len(snap.slots) > 0,
                 box_meta=snap.box_meta,
             )
             self._last_published_progress = snap.progress

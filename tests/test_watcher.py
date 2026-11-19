@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from spoolsync import db, inventory
+from spoolsync import db, inventory, storage
 from spoolsync.box import parse_box
 from spoolsync.events import EventBus
 from spoolsync.printer.adapter import PrinterSnapshot
@@ -329,6 +329,60 @@ def test_watcher_give_up_after_five_failed_gcode_retries(conn, bus, engine):
         "SELECT COUNT(*) FROM usage WHERE print_id = ?",
         (print_row[0],),
     ).fetchone()[0]
+    assert usage_count == 0
+
+
+def test_no_cfs_print_charges_loaded_spool(conn, bus, engine):
+    spool = inventory.create_spool(
+        conn,
+        6,
+        colour_hex="#FFFFFF",
+        colour_name="White",
+        remaining_g=1000.0,
+    )
+    storage.load_spool(conn, spool["id"])
+    conn.commit()
+
+    adapter = FakeAdapter(
+        [
+            PrinterSnapshot(connected=True, state="standby", filename="no_cfs.gcode", progress=0.0, slots=[], loaded_slot=0),
+            PrinterSnapshot(connected=True, state="printing", filename="no_cfs.gcode", progress=0.0, slots=[], loaded_slot=0),
+            PrinterSnapshot(connected=True, state="complete", filename="no_cfs.gcode", progress=1.0, slots=[], loaded_slot=0),
+        ],
+        gcode="; filament used [g] = 704.37, 0.0",
+    )
+    watcher = Watcher(adapter, conn, bus, engine)
+
+    watcher.tick()
+    watcher.tick()
+    assert engine.active is not None
+    watcher.tick()
+
+    assert engine.active is None
+    assert inventory.get_spool(conn, spool["id"])["remaining_g"] == 295.6
+
+
+def test_no_cfs_print_without_loaded_spool_deducts_nothing(conn, bus, engine):
+    adapter = FakeAdapter(
+        [
+            PrinterSnapshot(connected=True, state="standby", filename="empty.gcode", progress=0.0, slots=[], loaded_slot=None),
+            PrinterSnapshot(connected=True, state="printing", filename="empty.gcode", progress=0.0, slots=[], loaded_slot=None),
+            PrinterSnapshot(connected=True, state="complete", filename="empty.gcode", progress=1.0, slots=[], loaded_slot=None),
+        ],
+        gcode="; filament used [g] = 10.0, 20.0",
+    )
+    watcher = Watcher(adapter, conn, bus, engine)
+
+    watcher.tick()
+    watcher.tick()
+    assert engine.active is not None
+    watcher.tick()
+
+    assert engine.active is None
+    print_row = conn.execute("SELECT usage_known FROM prints ORDER BY id DESC LIMIT 1").fetchone()
+    assert print_row is not None
+    assert print_row[0] == 1
+    usage_count = conn.execute("SELECT COUNT(*) FROM usage").fetchone()[0]
     assert usage_count == 0
 
 

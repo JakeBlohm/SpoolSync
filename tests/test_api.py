@@ -279,6 +279,26 @@ def test_check_empty_slot(client):
     assert any(slot["spool_label"] == "Empty slot" for slot in data["slots"])
 
 
+def test_check_no_cfs_uses_loaded_spool(client):
+    spool = _create_spool(client, remaining_g=1000)
+    r = client.post(f"/api/spools/{spool['id']}/load")
+    assert r.status_code == 200
+
+    conn = client.app.state.conn
+    with conn:
+        conn.execute(
+            "UPDATE slots SET present = 0, spool_id = NULL WHERE printer_id = 1 AND slot_no > 0"
+        )
+
+    r = client.post("/api/check", json={"grams": [10]})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["ok"] is True
+    assert data["slots"][0]["slot_no"] == 0
+    assert data["slots"][0]["remaining_g"] == 1000
+    assert data["slots"][0]["enough"] is True
+
+
 def test_printer(client):
     r = client.get("/api/printer")
     assert r.status_code == 200

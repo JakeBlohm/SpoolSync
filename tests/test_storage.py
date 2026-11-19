@@ -185,6 +185,99 @@ def test_status_for():
     assert moisture.status_for(0.0) == "ok"
 
 
+def test_load_remembers_home_slot(conn):
+    group = storage.create_group(conn, "Home", 1)
+    slot_id = group["slots"][0]["id"]
+    spool = inventory.create_spool(conn, 3)
+    storage.move_spool(conn, spool["id"], slot_id)
+
+    storage.load_spool(conn, spool["id"])
+
+    assert storage.place_of(conn, spool["id"])["kind"] == "printer"
+    row = conn.execute(
+        "SELECT home_slot_id FROM spools WHERE id = ?", (spool["id"],)
+    ).fetchone()
+    assert row["home_slot_id"] == slot_id
+
+    slot_zero = conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0"
+    ).fetchone()
+    assert slot_zero["spool_id"] == spool["id"]
+
+
+def test_load_second_spool_sends_first_home(conn):
+    group = storage.create_group(conn, "Two", 2)
+    slot_1 = group["slots"][0]["id"]
+    slot_2 = group["slots"][1]["id"]
+    spool_a = inventory.create_spool(conn, 3)
+    spool_b = inventory.create_spool(conn, 3)
+
+    storage.move_spool(conn, spool_a["id"], slot_1)
+    storage.load_spool(conn, spool_a["id"])
+    storage.move_spool(conn, spool_b["id"], slot_2)
+    storage.load_spool(conn, spool_b["id"])
+
+    place_a = storage.place_of(conn, spool_a["id"])
+    assert place_a["kind"] == "storage"
+    assert place_a["label"] == "Two · 1"
+
+    place_b = storage.place_of(conn, spool_b["id"])
+    assert place_b["kind"] == "printer"
+
+    slot_zero = conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0"
+    ).fetchone()
+    assert slot_zero["spool_id"] == spool_b["id"]
+
+
+def test_load_second_spool_unplaces_first_when_home_taken(conn):
+    group = storage.create_group(conn, "One", 1)
+    slot_id = group["slots"][0]["id"]
+    spool_a = inventory.create_spool(conn, 3)
+    spool_b = inventory.create_spool(conn, 3)
+
+    storage.move_spool(conn, spool_a["id"], slot_id)
+    storage.load_spool(conn, spool_a["id"])
+    storage.move_spool(conn, spool_b["id"], slot_id)
+    storage.load_spool(conn, spool_b["id"])
+
+    assert storage.place_of(conn, spool_a["id"])["kind"] == "none"
+    assert storage.place_of(conn, spool_b["id"])["kind"] == "printer"
+
+
+def test_unload_returns_home(conn):
+    group = storage.create_group(conn, "Return", 1)
+    slot_id = group["slots"][0]["id"]
+    spool = inventory.create_spool(conn, 3)
+
+    storage.move_spool(conn, spool["id"], slot_id)
+    storage.load_spool(conn, spool["id"])
+    storage.unload_spool(conn, spool["id"])
+
+    place = storage.place_of(conn, spool["id"])
+    assert place["kind"] == "storage"
+    assert place["label"] == "Return · 1"
+    slot_zero = conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0"
+    ).fetchone()
+    assert slot_zero["spool_id"] is None
+
+
+def test_unload_to_occupied_slot_raises(conn):
+    group = storage.create_group(conn, "Occupied", 2)
+    slot_1 = group["slots"][0]["id"]
+    slot_2 = group["slots"][1]["id"]
+    spool_a = inventory.create_spool(conn, 3)
+    spool_b = inventory.create_spool(conn, 3)
+
+    storage.move_spool(conn, spool_a["id"], slot_1)
+    storage.load_spool(conn, spool_a["id"])
+    storage.move_spool(conn, spool_b["id"], slot_2)
+
+    with pytest.raises(ValueError, match="slot not empty"):
+        storage.unload_spool(conn, spool_a["id"], slot_2)
+
+
 def test_place_of_printer_and_cfs(conn):
     printer_spool = inventory.create_spool(conn, 3)
     with conn:

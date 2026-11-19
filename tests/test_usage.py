@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from spoolsync import inventory
+from spoolsync import storage
 from spoolsync.events import EventBus
 from spoolsync.gcode import parse_gcode_usage
 from spoolsync.usage import UsageEngine, filament_to_slot
@@ -218,6 +219,52 @@ def test_retry_plan_rejects_when_not_needed(conn):
 def test_filament_to_slot():
     assert filament_to_slot(0, 1, 3) == 3
     assert filament_to_slot(2, 4) == 3
+
+
+def test_no_cfs_charges_loaded_spool(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    storage.load_spool(conn, spool["id"])
+
+    engine = make_engine(conn)
+    print_id = engine.start(
+        "no_cfs.gcode",
+        "; filament used [g] = 704.37, 0.0\n",
+        {0: spool["id"]},
+        cfs_connected=False,
+    )
+    results = engine.finish("complete", 1.0)
+
+    assert results[0]["remaining_g"] == 295.6
+    usage_row = conn.execute(
+        "SELECT source FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_row is not None
+    assert usage_row[0] == "gcode"
+
+
+def test_no_cfs_without_loaded_spool_deducts_nothing(conn):
+    engine = make_engine(conn)
+    print_id = engine.start(
+        "no_cfs_empty.gcode",
+        "; filament used [g] = 10.0, 20.0\n",
+        {},
+        cfs_connected=False,
+    )
+    results = engine.finish("complete", 1.0)
+
+    assert results == []
+    usage_count = conn.execute(
+        "SELECT COUNT(*) FROM usage WHERE print_id = ?",
+        (print_id,),
+    ).fetchone()
+    assert usage_count[0] == 0
+
+    print_row = conn.execute(
+        "SELECT usage_known FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert print_row[0] == 1
 
 
 def test_start_stores_box_meta(conn):

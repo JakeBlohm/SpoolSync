@@ -798,3 +798,24 @@ Files changed: spoolsync/api.py, spoolsync/moisture.py, spoolsync/storage.py, te
 - System change (staging orchestrator.py): `looks_big` now also splits when milestone text + cited SPEC sections > 3x SPLIT_THRESHOLD_CHARS. m46 (896 + 4.2k cited) will now split up front; m41-style small fixes stay whole.
 - LESSONS: storage.py is the single owner of spool location - m46-m48 must call it, not duplicate the SQL. Promoted the "one owning module" rule to the shared general.md.
 - Risks: m46 (load on printer + charging without CFS) touches watcher/usage/storage together - watch for duplicate location writers. No tuning changes.
+
+- [2026-11-19 09:34:10] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 09:57:37] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+- [2026-11-19 10:01:50] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-19 10:05:51] Milestone 46 done (Qwen): Load on printer + charge the loaded spool when no CFS is connected
+Fixed test_check_no_cfs_uses_loaded_spool by clearing the fake CFS slots 1-4 before /api/check so the no-CFS path is exercised.
+Steps: Add load_spool and unload_spool to storage.py | Add /load and /unload API routes and fix _get_slot(0) / _list_slots | Add cfs_connected to UsageEngine.start and pass box_meta through Watcher | Add meta to parse_box and fix /api/check for no-CFS case
+Files changed: spoolsync/api.py, spoolsync/storage.py, spoolsync/usage.py, spoolsync/watcher.py, tests/test_api.py, tests/test_storage.py, tests/test_usage.py, tests/test_watcher.py
+![history.html_1280px.png](.agent/screens/m46/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m46/history.html_390px.png)
+![home_1280px.png](.agent/screens/m46/home_1280px.png)
+![home_390px.png](.agent/screens/m46/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m46/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m46/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m46/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m46/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m46/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m46/spools.html_390px.png)

@@ -33,6 +33,7 @@ class UsageEngine:
         slot_spools: dict[int, int | None],
         progress: float = 0.0,
         loaded_slot: int | None = None,
+        cfs_connected: bool = True,
         box_meta: dict | None = None,
     ) -> int:
         usage = parse_gcode_usage(gcode_text or "") or {}
@@ -43,14 +44,24 @@ class UsageEngine:
             usage_known = 0
         else:
             usage_known = 1
-            for index, value in enumerate(grams):
-                if value is None or value <= 0:
-                    continue
-                slot_no = filament_to_slot(index, len(grams), loaded_slot)
-                plan[slot_no] = {
-                    "grams": value,
-                    "segments": [[slot_spools.get(slot_no), progress]],
-                }
+            if cfs_connected:
+                for index, value in enumerate(grams):
+                    if value is None or value <= 0:
+                        continue
+                    slot_no = filament_to_slot(index, len(grams), loaded_slot)
+                    plan[slot_no] = {
+                        "grams": value,
+                        "segments": [[slot_spools.get(slot_no), progress]],
+                    }
+            else:
+                total_grams = sum(
+                    value for value in grams if value is not None and value > 0
+                )
+                if total_grams > 0:
+                    plan[0] = {
+                        "grams": total_grams,
+                        "segments": [[slot_spools.get(0), progress]],
+                    }
 
         with self.conn:
             cursor = self.conn.execute(
@@ -60,10 +71,11 @@ class UsageEngine:
                 (self.printer_id, filename, progress, usage_known, _now()),
             )
             print_id = cursor.lastrowid
-            self.conn.execute(
-                "UPDATE prints SET box_meta = ? WHERE id = ?",
-                (json.dumps(box_meta or {}), print_id),
-            )
+            if box_meta is not None:
+                self.conn.execute(
+                    "UPDATE prints SET box_meta = ? WHERE id = ?",
+                    (json.dumps(box_meta), print_id),
+                )
 
         self.active = {
             "print_id": print_id,
