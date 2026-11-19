@@ -33,6 +33,23 @@ MIGRATIONS = [
     ALTER TABLE presets ADD COLUMN cfs_verified INTEGER NOT NULL DEFAULT 0;
     UPDATE presets SET cfs_verified = 1 WHERE cfs_material_code IN ('101001', '106002');
     """
+    ,
+    """
+    CREATE TABLE storage_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+      protection TEXT NOT NULL DEFAULT 'exposed' CHECK (protection IN ('drying','sealed','container','exposed')),
+      sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+    CREATE TABLE storage_slots (id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER REFERENCES storage_groups(id) ON DELETE CASCADE,
+      name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 1,
+      protection TEXT CHECK (protection IS NULL OR protection IN ('drying','sealed','container','exposed')),
+      spool_id INTEGER UNIQUE REFERENCES spools(id), created_at TEXT NOT NULL);
+    ALTER TABLE spools ADD COLUMN home_slot_id INTEGER REFERENCES storage_slots(id);
+    ALTER TABLE spools ADD COLUMN moisture REAL NOT NULL DEFAULT 0;
+    ALTER TABLE spools ADD COLUMN moisture_updated_at TEXT;
+    ALTER TABLE spools ADD COLUMN dried_at TEXT;
+    ALTER TABLE presets ADD COLUMN moisture_rate REAL;
+    ALTER TABLE prints ADD COLUMN box_meta TEXT NOT NULL DEFAULT '';
+    """
 ]
 
 

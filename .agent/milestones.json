@@ -299,7 +299,7 @@
       "title": "DB migration 3: storage tables, moisture + home_slot columns, prints.box_meta",
       "details": "spoolsync/db.py: APPEND migration 3 exactly as SPEC 16.1 (copy the SQL verbatim). tests/test_db.py: fresh DB has tables storage_groups and storage_slots and the new columns (query them directly, e.g. SELECT moisture, moisture_updated_at, dried_at, home_slot_id FROM spools); a DB created at version 2 migrates to 3 keeping existing spools; schema_version max = 3.",
       "acceptance": "./check.sh passes; tests/test_db.py covers migration 3.",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 44,

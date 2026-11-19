@@ -743,3 +743,21 @@ Files changed: site/css/style.css
 
 ---
 **[2026-11-18 15:55:14] Run ended:** Stopped: all milestones done. 1 milestones this run, 42/42 total. Claude calls used: 0.
+
+- [2026-11-19 08:53:55] Pulled 1 new commit(s) from GitHub (origin/overnight-main) before this run.
+
+- [2026-11-19 08:53:58] Manager tuning: CHECK_TIMEOUT_SEC = 600
+
+## [2026-11-19 08:59:57] Milestone 43 done (Qwen): DB migration 3: storage tables, moisture + home_slot columns, prints.box_meta
+Appended migration 3 for storage tables, moisture/home_slot columns, and prints.box_meta, and added tests for fresh and v2-to-v3 migration.
+Files changed: spoolsync/db.py, tests/test_db.py, tests/test_presets.py
+![history.html_1280px.png](.agent/screens/m43/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m43/history.html_390px.png)
+![home_1280px.png](.agent/screens/m43/home_1280px.png)
+![home_390px.png](.agent/screens/m43/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m43/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m43/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m43/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m43/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m43/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m43/spools.html_390px.png)

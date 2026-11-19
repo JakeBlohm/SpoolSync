@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 42, "summary": "Made .btn links render identically to .btn buttons by adding display, font, and text-decoration rules to site/css/style.css.", "problem": "", "tried": ["Updated the existing .btn rule and added .btn:hover"]}
+{"status": "done", "milestone": 43, "summary": "Appended migration 3 for storage tables, moisture/home_slot columns, and prints.box_meta, and added tests for fresh and v2-to-v3 migration.", "problem": "", "tried": []}
