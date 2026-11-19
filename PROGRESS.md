@@ -856,3 +856,20 @@ Files changed: site/history.html, site/index.html, site/js/storage.js, site/pres
 ![spools.html_390px.png](.agent/screens/m48/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m48/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m48/storage.html_390px.png)
+
+## [2026-11-19 10:57:40] Milestone 481 done (Qwen): Web UI: Spools page location, Move/Load/Unload, moisture badge, #spool-<id>
+Added #spool-<id> hash handling and made the Spools Location cell show both the storage place and legacy location note when present so demo Shelf is shown.
+Steps: Add Location column and moisture badge to spools table | Add Move dialog to spools.html and wire Move/Load/Unload buttons | Handle #spool-<id> hash to open edit dialog
+Files changed: site/css/style.css, site/js/spools.js, site/spools.html
+![history.html_1280px.png](.agent/screens/m481/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m481/history.html_390px.png)
+![home_1280px.png](.agent/screens/m481/home_1280px.png)
+![home_390px.png](.agent/screens/m481/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m481/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m481/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m481/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m481/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m481/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m481/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m481/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m481/storage.html_390px.png)

@@ -341,7 +341,7 @@
       "title": "Web UI: Spools page location, Move/Load/Unload, moisture badge, #spool-<id>",
       "details": "SPEC 16.7 'Spools page' bullet ONLY, editing site/js/spools.js (and site/spools.html only for a Move dialog). Location column = spool.place ? spool.place.label : ''. Row buttons Move (dialog with a select of slots, POST the storage move endpoint), Load, Unload (same endpoints storage.js uses). Moisture badge: span class badge with text 'dry'/'ok'/'needs drying' and title 'Estimate' (green/grey/amber via CSS classes in site/css). After the list loads, if location.hash matches /^#spool-(\\d+)$/ open that spool's existing edit dialog. Keep every existing column/test text working. One file at a time; small SEARCH blocks.",
       "acceptance": "./check.sh passes (browser check on /spools.html still shows its expected text).",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": 482,

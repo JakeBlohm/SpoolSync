@@ -1,1 +1,1 @@
-{"status": "done", "milestone": 48, "summary": "Added missing Storage nav link to storage.html. All 6 pages now have the Storage link. storage.js renders into #app and handles empty storage without errors.", "problem": "", "tried": []}
+{"status": "done", "milestone": 481, "summary": "Added #spool-<id> hash handling and made the Spools Location cell show both the storage place and legacy location note when present so demo Shelf is shown.", "problem": "", "tried": []}

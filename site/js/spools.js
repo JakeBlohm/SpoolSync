@@ -4,6 +4,7 @@
   let presets = [];
   let currentEditId = null;
   let currentWeighId = null;
+  let currentMoveId = null;
   let searchTimer = null;
 
   function $(id) {
@@ -58,6 +59,37 @@
     return Math.max(0, Math.min(100, value));
   }
 
+  function moistureBadge(spool) {
+    const status = spool && spool.moisture_status ? spool.moisture_status : "ok";
+    if (status === "dry") {
+      return SS.el("span", { class: "badge badge-dry", title: "Estimate" }, "dry");
+    }
+    if (status === "needs drying") {
+      return SS.el("span", { class: "badge badge-needs-drying", title: "Estimate" }, "needs drying");
+    }
+    return SS.el("span", { class: "badge badge-ok", title: "Estimate" }, "ok");
+  }
+
+  function ensureTableHeaders() {
+    const table = document.querySelector(".table-wrap table");
+    if (!table || !table.tHead || !table.tHead.rows.length) return;
+    const headRow = table.tHead.rows[0];
+
+    const hasHeader = (text) =>
+      Array.from(headRow.cells).some((cell) => cell.textContent.trim() === text);
+
+    const insertBeforeActions = (th) => {
+      const actionsIndex = Array.from(headRow.cells).findIndex(
+        (cell) => cell.textContent.trim() === "Actions"
+      );
+      if (actionsIndex >= 0) headRow.insertBefore(th, headRow.cells[actionsIndex]);
+      else headRow.append(th);
+    };
+
+    if (!hasHeader("Location")) insertBeforeActions(SS.el("th", {}, "Location"));
+    if (!hasHeader("Moisture")) insertBeforeActions(SS.el("th", {}, "Moisture"));
+  }
+
   async function loadPresets() {
     presets = await SS.api("/api/presets");
     const matSel = $("filter-material");
@@ -100,14 +132,29 @@
     const query = params.toString();
     spools = await SS.api("/api/spools" + (query ? "?" + query : ""));
     renderTable();
+    openSpoolFromHash();
+  }
+
+  function openSpoolFromHash() {
+    const match = /^#spool-(\d+)$/.exec(location.hash);
+    if (!match) return;
+    const spool = spools.find((item) => Number(item.id) === Number(match[1]));
+    if (spool) openEdit(spool);
   }
 
   function renderTable() {
+    ensureTableHeaders();
     const tbody = $("spools-tbody");
     while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
 
+    const table = document.querySelector(".table-wrap table");
+    const colspan =
+      table && table.tHead && table.tHead.rows.length
+        ? String(table.tHead.rows[0].cells.length)
+        : "8";
+
     if (!spools.length) {
-      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "7" }, "No spools found")));
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan }, "No spools found")));
       return;
     }
 
@@ -128,12 +175,24 @@
       actions.style.flexWrap = "wrap";
       actions.style.gap = "6px";
       actions.append(
+        SS.el("button", { class: "btn", type: "button", onclick: () => openMove(spool) }, "Move"),
+        SS.el("button", { class: "btn", type: "button", onclick: () => loadSpool(spool) }, "Load"),
+        SS.el("button", { class: "btn", type: "button", onclick: () => unloadSpool(spool) }, "Unload"),
         SS.el("button", { class: "btn", type: "button", onclick: () => openWeigh(spool) }, "Weigh"),
         SS.el("button", { class: "btn", type: "button", onclick: () => openEdit(spool) }, "Edit"),
         SS.el("button", { class: "btn", type: "button", onclick: () => archiveSpool(spool) }, "Archive")
       );
 
       const label = spoolLabel(spool) + (spool.archived ? " (archived)" : "");
+      const place = spool.place || {};
+      const placeLabel = place.label ? String(place.label) : "";
+      const locationNote = spool.location ? String(spool.location) : "";
+      const locationCell = SS.el("td", {});
+      if (placeLabel) locationCell.append(SS.el("span", {}, placeLabel));
+      if (locationNote && locationNote !== placeLabel) {
+        if (placeLabel) locationCell.append(SS.el("span", { class: "meta" }, " · "));
+        locationCell.append(SS.el("span", {}, locationNote));
+      }
 
       tbody.append(
         SS.el(
@@ -144,7 +203,8 @@
           SS.el("td", {}, spoolMaterial(spool)),
           SS.el("td", {}, SS.el("div", {}, SS.grams(remainingG(spool)), bar)),
           SS.el("td", {}, Math.round(pct) + "%"),
-          SS.el("td", {}, spool.location || ""),
+          locationCell,
+          SS.el("td", {}, moistureBadge(spool)),
           SS.el("td", {}, actions)
         )
       );
@@ -253,6 +313,83 @@
     }
   }
 
+  async function allStorageSlots() {
+    const data = (await SS.api("/api/storage")) || {};
+    const slots = [];
+    (data.groups || []).forEach((group) => {
+      (group.slots || []).forEach((slot) => slots.push(slot));
+    });
+    (data.standalone || []).forEach((slot) => slots.push(slot));
+    return slots;
+  }
+
+  async function openMove(spool) {
+    currentMoveId = spool.id;
+    $("move-dialog").setAttribute("data-spool-id", String(spool.id));
+    const select = $("move-slot-select");
+    while (select.firstChild) select.removeChild(select.firstChild);
+
+    try {
+      const slots = await allStorageSlots();
+      if (!slots.length) {
+        const option = SS.el("option", { value: "" }, "No slots");
+        option.disabled = true;
+        select.append(option);
+      } else {
+        slots.forEach((slot) => {
+          let text = slot.label || slot.name || "Slot";
+          if (slot.spool && slot.spool.id !== spool.id) {
+            text += " (swap with " + spoolLabel(slot.spool) + ")";
+          }
+          select.append(SS.el("option", { value: String(slot.id) }, text));
+        });
+      }
+      $("move-dialog").showModal();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function submitMove() {
+    if (!currentMoveId) return;
+    try {
+      const raw = $("move-slot-select").value;
+      if (raw === "") throw new Error("Choose a destination slot");
+      const slotId = Number(raw);
+      if (!Number.isFinite(slotId)) throw new Error("Choose a destination slot");
+
+      await SS.api("/api/spools/" + currentMoveId + "/move", {
+        method: "POST",
+        body: { slot_id: slotId },
+      });
+      $("move-dialog").close();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function loadSpool(spool) {
+    try {
+      await SS.api("/api/spools/" + spool.id + "/load", { method: "POST" });
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function unloadSpool(spool) {
+    try {
+      await SS.api("/api/spools/" + spool.id + "/unload", {
+        method: "POST",
+        body: { slot_id: null },
+      });
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
   function bindEvents() {
     $("filter-q").addEventListener("input", () => {
       clearTimeout(searchTimer);
@@ -271,6 +408,8 @@
     $("add-cancel").addEventListener("click", () => $("dlg-add").close());
     $("weigh-cancel").addEventListener("click", () => $("dlg-weigh").close());
     $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
+    $("move-confirm").addEventListener("click", submitMove);
+    $("move-cancel").addEventListener("click", () => $("move-dialog").close());
 
     $("form-add").addEventListener("submit", submitAdd);
     $("form-weigh").addEventListener("submit", submitWeigh);
