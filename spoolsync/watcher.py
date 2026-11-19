@@ -109,6 +109,7 @@ class Watcher:
                 slot_spools,
                 snap.progress,
                 snap.loaded_slot,
+                box_meta=snap.box_meta,
             )
             self._last_published_progress = snap.progress
             self._gcode_retries = 0

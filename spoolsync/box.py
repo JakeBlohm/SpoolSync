@@ -152,11 +152,23 @@ def _parse_stock(box: dict) -> dict:
     return {"slots": slots, "loaded_slot": None}
 
 
+def _box_meta(box: dict) -> dict:
+    meta: dict = {}
+    for key in ("state", "filament", "auto_refill", "map", "same_material"):
+        if key in box:
+            meta[key] = box[key]
+    return meta
+
+
 def parse_box(box: dict | None) -> dict:
     if not isinstance(box, dict) or not box:
-        return {"slots": [], "loaded_slot": None}
+        return {"slots": [], "loaded_slot": None, "meta": {}}
 
     if isinstance(box.get("slots"), list):
-        return _parse_flat(box)
+        result = _parse_flat(box)
+        result["meta"] = _box_meta(box)
+        return result
 
-    return _parse_stock(box)
+    result = _parse_stock(box)
+    result["meta"] = _box_meta(box)
+    return result

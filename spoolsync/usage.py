@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from spoolsync import inventory
@@ -32,6 +33,7 @@ class UsageEngine:
         slot_spools: dict[int, int | None],
         progress: float = 0.0,
         loaded_slot: int | None = None,
+        box_meta: dict | None = None,
     ) -> int:
         usage = parse_gcode_usage(gcode_text or "") or {}
         grams = usage.get("grams")
@@ -58,6 +60,10 @@ class UsageEngine:
                 (self.printer_id, filename, progress, usage_known, _now()),
             )
             print_id = cursor.lastrowid
+            self.conn.execute(
+                "UPDATE prints SET box_meta = ? WHERE id = ?",
+                (json.dumps(box_meta or {}), print_id),
+            )
 
         self.active = {
             "print_id": print_id,

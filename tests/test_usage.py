@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from spoolsync import inventory
@@ -217,3 +218,25 @@ def test_retry_plan_rejects_when_not_needed(conn):
 def test_filament_to_slot():
     assert filament_to_slot(0, 1, 3) == 3
     assert filament_to_slot(2, 4) == 3
+
+
+def test_start_stores_box_meta(conn):
+    spool = _create_spool(conn, remaining_g=1000.0)
+    engine = make_engine(conn)
+    box_meta = {"state": "disconnect", "map": {"T1A": "T1A"}}
+
+    print_id = engine.start(
+        "box_meta.gcode",
+        "; filament used [g] = 10\n",
+        {1: spool["id"]},
+        box_meta=box_meta,
+    )
+
+    row = conn.execute(
+        "SELECT box_meta FROM prints WHERE id = ?",
+        (print_id,),
+    ).fetchone()
+    assert row is not None
+    assert row[0] == json.dumps(box_meta)
+
+    engine.finish("complete", 1.0)

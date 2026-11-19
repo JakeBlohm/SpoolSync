@@ -95,3 +95,16 @@ def test_tag_key_not_present():
         colour_hex="#000000",
     )
     assert reading.tag_key() == "100001||#000000|0"
+
+
+def test_parse_box_real_no_cfs():
+    fixture = pathlib.Path(__file__).parent / "fixtures" / "real" / "k2_box_no_cfs.json"
+    with open(fixture, encoding="utf-8") as f:
+        data = json.load(f)
+
+    box = data["result"]["status"]["box"]
+    result = parse_box(box)
+
+    assert len(result["slots"]) == 0
+    assert result["meta"]["state"] == "disconnect"
+    assert result["meta"]["map"]["T1A"] == "T1A"

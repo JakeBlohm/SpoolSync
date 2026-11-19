@@ -11,6 +11,7 @@ class PrinterSnapshot:
     progress: float = 0.0
     slots: list = field(default_factory=list)
     loaded_slot: int | None = None
+    box_meta: dict = field(default_factory=dict)
 
 
 class PrinterAdapter:

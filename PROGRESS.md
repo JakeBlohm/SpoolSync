@@ -761,3 +761,18 @@ Files changed: spoolsync/db.py, tests/test_db.py, tests/test_presets.py
 ![settings.html_390px.png](.agent/screens/m43/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m43/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m43/spools.html_390px.png)
+
+## [2026-11-19 09:07:41] Milestone 44 done (Qwen): Real K2 data: probe fixes, real no-CFS fixture test, box meta recorded per print
+Added box_meta usage test and updated probe summary test to expect the SPEC 16.4 connected-unit box line.
+Steps: Add meta to parse_box and fix probe_k2 URL/summary | Add box_meta to PrinterSnapshot, moonraker, and usage.start | Pass box_meta in watcher and add test_box + test_probe_k2 | Add test_usage for box_meta storage
+Files changed: spoolsync/box.py, spoolsync/printer/adapter.py, spoolsync/printer/moonraker.py, spoolsync/usage.py, spoolsync/watcher.py, tests/test_box.py, tests/test_probe_k2.py, tests/test_usage.py, tools/probe_k2.py
+![history.html_1280px.png](.agent/screens/m44/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m44/history.html_390px.png)
+![home_1280px.png](.agent/screens/m44/home_1280px.png)
+![home_390px.png](.agent/screens/m44/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m44/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m44/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m44/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m44/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m44/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m44/spools.html_390px.png)

@@ -60,6 +60,7 @@ class MoonrakerAdapter(PrinterAdapter):
                 progress=float(virtual_sdcard.get("progress", 0.0) or 0.0),
                 slots=parsed["slots"],
                 loaded_slot=parsed["loaded_slot"],
+                box_meta=parsed.get("meta", {}),
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return PrinterSnapshot(connected=False, state="offline")

@@ -2,6 +2,7 @@ import argparse
 import json
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -137,7 +138,7 @@ def main(argv=None, fetch=None) -> int:
                     filename = max(candidates, key=modified_key).get("path")
 
     if filename is not None:
-        gcode_url = f"{base}/server/files/gcodes/{filename}"
+        gcode_url = f"{base}/server/files/gcodes/{urllib.parse.quote(filename, safe='/')}"
         gcode_targets = (
             ("gcode_head.txt", {"Range": "bytes=0-262143"}, first_lines),
             ("gcode_tail.txt", {"Range": "bytes=-262144"}, last_lines),
@@ -157,18 +158,19 @@ def main(argv=None, fetch=None) -> int:
             steps[name] = "skipped"
 
     box = status_obj.get("box")
-    if "box" in status_obj:
-        if isinstance(box, dict):
-            if "T1" in box:
-                summary_lines.append("box: ok (T1 present)")
-            elif "slots" in box:
-                summary_lines.append("box: ok (slots present)")
-            else:
-                summary_lines.append("box: ok (present without T1/slots)")
-        else:
-            summary_lines.append("box: ok (present without T1/slots)")
-    else:
+    if "box" not in status_obj:
         summary_lines.append("box: missing")
+    elif not isinstance(box, dict):
+        summary_lines.append("box: 0 unit(s) connected")
+    elif box.get("state") == "disconnect":
+        summary_lines.append("box: disconnected")
+    else:
+        connected_units = 0
+        for unit_no in range(1, 5):
+            unit = box.get(f"T{unit_no}")
+            if isinstance(unit, dict) and unit.get("state") not in ("None", "-1"):
+                connected_units += 1
+        summary_lines.append(f"box: {connected_units} unit(s) connected")
 
     def has_40_char_record(value) -> bool:
         if isinstance(value, str):
