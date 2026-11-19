@@ -791,3 +791,10 @@ Files changed: spoolsync/api.py, spoolsync/moisture.py, spoolsync/storage.py, te
 ![settings.html_390px.png](.agent/screens/m45/settings.html_390px.png)
 ![spools.html_1280px.png](.agent/screens/m45/spools.html_1280px.png)
 ![spools.html_390px.png](.agent/screens/m45/spools.html_390px.png)
+
+## [2026-11-19] Manager review (after m45)
+- Going well: m43-m45 (storage backend, real K2 fixture, box meta) all passed; 45/52 done. check.sh verified honest (syntax error in spoolsync/storage.py -> pytest, Android export and browser check all FAIL; reverted -> PASS). Screenshots fine (Spools page shows the new Location column).
+- Waste found: m45 (849 chars) wasn't split up front but cites 3.3k chars of SPEC 16.2/16.3; try 1 was cut off (status=working, ~4.5 min lost) before the cut-off split rescued it.
+- System change (staging orchestrator.py): `looks_big` now also splits when milestone text + cited SPEC sections > 3x SPLIT_THRESHOLD_CHARS. m46 (896 + 4.2k cited) will now split up front; m41-style small fixes stay whole.
+- LESSONS: storage.py is the single owner of spool location - m46-m48 must call it, not duplicate the SQL. Promoted the "one owning module" rule to the shared general.md.
+- Risks: m46 (load on printer + charging without CFS) touches watcher/usage/storage together - watch for duplicate location writers. No tuning changes.
