@@ -979,3 +979,172 @@ stock-schema loaded_slot: the slot-mapping guess stays until real probe data exi
 Purpose: the user taps a genuine Creality Hyper PLA tag with the phone (no CFS needed) and sees which
 payload key decrypts it to valid text - this settles the SPEC 11 `PAYLOAD_KEY` guess and the
 `derive_key_a` vector (if auth with the derived key fails, the U_KEY derivation is wrong).
+
+## 16. v4 (fourth night - from the user's requests on 2026-11-19; beats older sections where they differ)
+
+Real printer data now exists: `tests/fixtures/real/k2_box_no_cfs.json` is the user's stock K2 with NO CFS attached
+(box `state: "disconnect"`, units T1-T4 with `state: "None"` and every array `"-1"`, plus top-level `map`
+{"T1A": "T1A", ...}, `filament: 1`, `auto_refill: 1`). `parse_box` already returns 0 slots for it - keep that.
+Real K2 objects (from objects/list): `extruder`, `heater_bed`, `temperature_sensor chamber_temp`,
+`temperature_fan chamber_fan`, `output_pin LED` (the light, next to the camera), `output_pin fan0..2`, `toolhead`,
+`print_stats`. There is NO chamber heater. Real G-code (Creality Print/Orca for K2) parses with the existing
+`parse_gcode_usage` (`grams` has one entry per project filament, unused ones are 0.0).
+
+Rule change: SpoolSync was read-only. From v4 the ONLY code that writes to the printer is `spoolsync/control.py`
+(SPEC 16.6) via `PrinterAdapter.run_gcode`. Tests still never touch the network.
+
+### 16.1 Migration 3 (APPEND to MIGRATIONS; never edit 1 or 2)
+```sql
+CREATE TABLE storage_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+  protection TEXT NOT NULL DEFAULT 'exposed' CHECK (protection IN ('drying','sealed','container','exposed')),
+  sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE storage_slots (id INTEGER PRIMARY KEY AUTOINCREMENT,
+  group_id INTEGER REFERENCES storage_groups(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 1,
+  protection TEXT CHECK (protection IS NULL OR protection IN ('drying','sealed','container','exposed')),
+  spool_id INTEGER UNIQUE REFERENCES spools(id), created_at TEXT NOT NULL);
+ALTER TABLE spools ADD COLUMN home_slot_id INTEGER REFERENCES storage_slots(id);
+ALTER TABLE spools ADD COLUMN moisture REAL NOT NULL DEFAULT 0;
+ALTER TABLE spools ADD COLUMN moisture_updated_at TEXT;
+ALTER TABLE spools ADD COLUMN dried_at TEXT;
+ALTER TABLE presets ADD COLUMN moisture_rate REAL;
+ALTER TABLE prints ADD COLUMN box_meta TEXT NOT NULL DEFAULT '';
+```
+- A group = a box/dryer with N numbered slots (the user's "S4" = group with 4 slots, protection `drying`).
+  A standalone slot = `storage_slots` row with `group_id NULL` (e.g. "TPU holder", above the printer).
+- A slot's effective protection = its own `protection` if not NULL, else its group's, else `exposed`.
+- Where a spool is (exactly one of): a storage slot (`storage_slots.spool_id`), loaded on the printer's external
+  feed (`slots` row printer 1, `slot_no 0`), a CFS slot (`slots` slot_no 1-16), or nowhere ("unplaced").
+  The old free-text `spools.location` stays as a plain note; the UI shows the storage place instead.
+
+### 16.2 `spoolsync/storage.py` (all functions take `conn` first, return plain dicts)
+- `create_group(conn, name, slots: int, protection="exposed") -> dict`: 1 <= slots <= 32, makes slots named
+  "1".."N" with position 1..N. Duplicate name -> ValueError.
+- `add_group_slot(conn, group_id) -> dict` (next position, name = str(position)); `update_group(conn, id, name=None,
+  protection=None)`; `delete_group(conn, id)` -> ValueError("group not empty") if any slot holds a spool.
+- `create_slot(conn, name, protection="exposed") -> dict` (standalone); `update_slot(conn, id, name=None,
+  protection=None)`; `delete_slot(conn, id)` -> ValueError("slot not empty") if it holds a spool.
+- `list_storage(conn) -> dict`: `{"groups": [{"id","name","protection","slots": [slot...]}], "standalone": [slot...]}`
+  ordered by sort/name/position; slot = `{"id","name","label","position","group_id","protection" (effective),
+  "spool": inventory spool dict or None}`; label = "S4 · 3" for group slots, the slot name for standalone.
+- `place_of(conn, spool_id) -> dict`: `{"kind": "storage"|"printer"|"cfs"|"none", "label", "slot_id" or None,
+  "protection"}`; printer -> label "On printer", protection "exposed"; cfs -> label = `box.slot_label(n)`,
+  protection "sealed"; none -> label "Unplaced", protection "exposed".
+- `move_spool(conn, spool_id, slot_id: int | None) -> dict`: call `moisture.update_spool(conn, spool_id)` (and for a
+  swapped spool) BEFORE changing places. Remove the spool from wherever it is (storage slot, or slot 0 if loaded).
+  slot_id None -> unplaced. Target slot holding another spool -> SWAP: the other spool goes to this spool's previous
+  storage slot (or unplaced if it had none). Returns `{"spool": ..., "swapped": other spool dict or None}`.
+- `load_spool(conn, spool_id) -> dict`: update moisture; if another spool is loaded (slot 0) unload it first (back to
+  its `home_slot_id` if that slot is free, else unplaced); set this spool's `home_slot_id` = its current storage slot
+  (or keep the old one if it has none); remove it from storage; put it in `slots` slot_no 0 via the existing slot
+  assignment code. `unload_spool(conn, spool_id, slot_id=None)`: to slot_id, else home_slot_id if free, else
+  unplaced; clear slot 0.
+- `spools.remaining_g` rules (SPEC 0 rule 4) are unchanged - storage never touches grams.
+
+### 16.3 API additions (`spoolsync/api.py`, same token rules)
+`GET /api/storage`; `POST /api/storage/groups` `{name, slots, protection}`; `PATCH /api/storage/groups/{id}`;
+`POST /api/storage/groups/{id}/slots`; `DELETE /api/storage/groups/{id}`; `POST /api/storage/slots` `{name, protection}`;
+`PATCH /api/storage/slots/{id}`; `DELETE /api/storage/slots/{id}`; `POST /api/spools/{id}/move` `{"slot_id": int|null}`;
+`POST /api/spools/{id}/load`; `POST /api/spools/{id}/unload` `{"slot_id": int|null}`; `POST /api/spools/{id}/dried`.
+ValueError -> 400 with its message, unknown id -> 404. Every spool dict (inventory `_spool_dict` callers in the API)
+gains `"place": place_of(...)`, `"moisture"` (brought up to now WITHOUT writing: `moisture.current(conn, spool)`),
+`"moisture_status"`. Existing `_get_slot(0)` / `_list_slots` must read the REAL slot 0 row (today slot 0 is always
+returned empty - that hides the loaded spool).
+
+### 16.4 Usage when the CFS is not connected
+`UsageEngine.start(..., cfs_connected: bool = True)`. When False, every filament with grams > 0 is charged to slot 0
+(the loaded spool): plan = `{0: {"grams": sum of all grams, "segments": [[slot_spools.get(0), progress]]}}`.
+Watcher passes `cfs_connected = len(snap.slots) > 0` (the real no-CFS box parses to 0 slots). `/api/check` does the
+same using the current slot rows (no CFS slot present -> check slot 0). With the CFS connected the old
+`filament_to_slot` guess (SPEC 11) is unchanged.
+At `start`, store `json.dumps(snap.box_meta)` in `prints.box_meta`: `parse_box` also returns
+`"meta": {"state", "filament", "auto_refill", "map", "same_material"}` (each only if present; `{}` for None box);
+`PrinterSnapshot` gains `box_meta: dict = field(default_factory=dict)`; Watcher passes it to `engine.start(...,
+box_meta=snap.box_meta)`. (This records the CFS slot map on real prints so the slot-mapping guess can be fixed later.)
+
+### 16.5 `spoolsync/moisture.py` (estimate, not a measurement - say so in the UI)
+```python
+MATERIAL_RATES = {"PLA": 1/30, "PLA+": 1/30, "Silk PLA": 1/30, "PETG": 1/14, "ABS": 1/21, "ASA": 1/21,
+                  "TPU": 1/5, "PC": 1/7, "PA": 1/2, "Nylon": 1/2, "PVA": 1.0}   # moisture units per day, exposed
+DEFAULT_RATE = 1/14
+PROTECTION = {"exposed": 1.0, "container": 0.25, "sealed": 0.1}   # multiplier on the rate
+DRY_PER_HOUR = 0.25        # 'drying' removes this much per hour (S4 dryer: 1.0 -> 0 in 4 h)
+MAX_MOISTURE = 1.5
+def rate_for(preset: dict) -> float   # preset moisture_rate if not None, else MATERIAL_RATES by material, else DEFAULT_RATE
+def advance(moisture, rate_per_day, protection, hours) -> float   # drying: m - DRY_PER_HOUR*h; else m + rate*PROTECTION*h/24; clamp 0..MAX
+def status(m) -> str      # m < 0.5 "dry", m < 1.0 "ok", else "needs drying"
+def current(conn, spool: dict, now=None) -> float      # advance from moisture_updated_at (or created_at) to now, no write
+def update_spool(conn, spool_id, now=None) -> float    # writes moisture + moisture_updated_at
+def tick_all(conn, now=None) -> int                    # update every non-archived spool; returns count
+def mark_dried(conn, spool_id, now=None) -> dict       # moisture 0, dried_at = moisture_updated_at = now
+```
+Protection comes from `storage.place_of`. App lifespan runs `tick_all` once an hour (separate asyncio task, same
+try/except pattern as the watcher). `PATCH /api/presets/{id}` accepts `moisture_rate` (null = material default).
+Tests: PLA exposed 30 days -> 1.0; TPU in a container 4 days -> 0.2; drying 2 h from 1.0 -> 0.5; clamp at 0 and 1.5;
+moving a spool from exposed to drying accrues the exposed time first.
+
+### 16.6 Printer control (`spoolsync/control.py` + `/api/control/*`)
+`PrinterAdapter` gains `run_gcode(script: str) -> bool` and `query(objects: list[str]) -> dict | None`.
+MoonrakerAdapter: `POST /printer/gcode/script` with JSON `{"script": script}` (200 -> True); `GET
+/printer/objects/query?` + "&".join(quote(o) for o in objects) -> `json["result"]["status"]` (object names contain
+spaces: `output_pin LED` -> `output_pin%20LED`). FakeAdapter: records scripts in `self.gcode_log`, `query` returns
+`self.status` (a dict the test sets). CrealityWsAdapter: False / None.
+`OBJECTS = ["print_stats", "toolhead", "extruder", "heater_bed", "temperature_sensor chamber_temp", "output_pin LED", "output_pin fan0"]`
+- `status(adapter) -> dict`: `{"online", "state", "homed_axes", "position": [x,y,z], "extruder": {"temp","target"},
+  "bed": {"temp","target"}, "chamber_temp", "light": bool (output_pin LED value > 0), "part_fan": 0..1}`;
+  query None -> `{"online": False}`.
+- `home(adapter, axes)`: "XYZ" -> `G28`, "XY" -> `G28 X Y`, "Z" -> `G28 Z`; anything else ValueError.
+- `jog(adapter, axis, distance)`: axis in X/Y/Z; abs(distance) in (0.1, 1, 10, 50) (Z max 10); the axis must be in
+  `homed_axes` else `ControlError(409, "home first")`; script `G91\nG1 {axis}{distance} F{6000 if X/Y else 600}\nG90`.
+- `set_temp(adapter, heater, target)`: heater "extruder" (0-300) -> `M104 S{t}`, "bed" (0-100) -> `M140 S{t}`; out of
+  range -> ValueError. Allowed while printing.
+- `set_light(adapter, on)`: `SET_PIN PIN=LED VALUE=1` / `VALUE=0`. Always allowed.
+- `run_macro(adapter, cfg, name)`: runs `cfg["control"]["macros"]` entry `{"name", "gcode"}` by name; unknown -> ValueError.
+- home, jog and run_macro raise `ControlError(409, "printer is busy")` when print_stats.state is printing or paused.
+Config DEFAULTS gains `"control": {"enabled": True, "macros": [{"name": "Motors off", "gcode": "M84"}]}`; when
+`enabled` is false every `/api/control/*` route returns 404.
+Routes: `GET /api/control/status`; `POST /api/control/home {axes}`; `/jog {axis, distance}`; `/temp {heater, target}`;
+`/light {on}`; `/macro {name}`. ValueError -> 400, ControlError -> its status, adapter returned False -> 502.
+
+### 16.7 Web UI
+- New page `storage.html` + `js/storage.js` ("Storage" in the nav on EVERY page, after Spools): one card per group
+  with a tile per slot (colour dot, spool label, grams, moisture badge) and a "Standalone" card; add group (name,
+  slot count, protection), add standalone slot, rename, change protection, add a slot to a group, delete (empty only).
+  Click a spool tile -> dialog: Move to (select of every slot, occupied ones say "swap with ..."), Load on printer,
+  Unplace, Mark dried. An "Unplaced" card lists spools with no place, each with a Move button.
+- Spools page: Location column shows `spool.place.label`; row actions Move / Load / Unload; a moisture badge
+  (`dry` green, `ok` grey, `needs drying` amber) with title "Estimate". `#spool-<id>` in the URL opens that spool's
+  edit dialog.
+- Dashboard: the Side card becomes "External" and shows the loaded spool with Unload, or a select + Load button when
+  empty. New "Control" card (only when `/api/control/status` answers): live temps (poll every 2 s while the page is
+  visible), nozzle/bed target inputs with PLA (210/60), PETG (240/80) and Off buttons, Home All / XY / Z, a jog pad
+  (X-/X+/Y-/Y+/Z-/Z+) with a step selector 0.1/1/10/50, one button per macro, chamber temp. While printing, home/jog/
+  macro buttons are disabled with the note "Printing - motion locked". Show API errors in the error banner.
+- Camera card header: a light toggle button (text "Light on"/"Light off" from `status.light`).
+- Presets page: a "Moisture/day" column (blank = material default) editable in the edit dialog.
+
+### 16.8 Camera player (`site/camera.html` + `js/camera.js`)
+The go2rtc `stream.html` iframe shows the browser's video controls and a grey spinner whenever the stream stalls.
+Config: `camera.go2rtc_base` (e.g. "/rtc") and `camera.stream` (e.g. "k2"). Back-compat: if `go2rtc_url` is set and
+matches `<base>/stream.html?src=<name>...`, derive base and stream from it (helper `camera_parts(cfg)` in config.py,
+tested). `/api/printer` returns `camera_base` and `camera_stream`; the dashboard iframe loads `camera.html` when
+both are set. camera.js (ES module) dynamically imports `<base>/video-stream.js` ONLY when configured (the browser
+check has no camera, so nothing may be requested then), defines `class SpoolCamera extends VideoStream` with
+`mode = "mse"`, `background = true`, and after each connect sets `this.video.controls = false`. Watchdog every 2 s:
+if `video.currentTime` has not advanced for 6 s -> `this.ondisconnect(); this.onconnect();`; if the buffered end is
+more than 3 s ahead -> jump to `end - 0.5`. Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
+with ws/wss. Not configured -> text "Camera not configured - set it in Settings."
+
+### 16.9 Installable web app + Android
+- `site/manifest.webmanifest` (name "SpoolSync", start_url "/", display "standalone", background/theme colours from
+  style.css, icons 192 and 512 PNG made by `tools/make_icons.py` - stdlib only (zlib + struct), writes
+  `site/icons/icon-192.png` / `icon-512.png`, a filled circle on the background colour). Every page:
+  `<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">` (the site sits behind a login
+  proxy; without use-credentials the manifest request is refused) and registers `/sw.js`.
+- `site/sw.js`: network-first for same-origin GETs of html/css/js with a cache fallback; NEVER cache `/api/`, `/ws`,
+  `/rtc/` or non-GET requests.
+- Android stays the tag tool (no web switching needed to write a tag): keep Inventory, New spool, Spool detail,
+  Presets. Spool detail shows `place.label` and the moisture status read-only and gains an "Open in web app" button
+  (Intent ACTION_VIEW to `<web url>/spools.html#spool-<id>`). Settings gains "Web app URL" (Prefs key `web_url`,
+  default = the server URL). Models: `Spool.place` is optional (`Place? = null`, fields kind/label all defaulted) and
+  `moisture_status` optional - decode `real_api/*.json` in tests as before.

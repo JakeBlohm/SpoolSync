@@ -1,0 +1,209 @@
+{
+ "_comment": "REAL DATA from Jake's stock K2 (no CFS attached), Moonraker /printer/objects/query box, 2026-11-18. T4 tail reconstructed (output was cut) - identical to T1-T3.",
+ "result": {
+  "status": {
+   "box": {
+    "filament": 1,
+    "state": "disconnect",
+    "auto_refill": 1,
+    "enable": 1,
+    "filament_useup": 1,
+    "same_material": [],
+    "map": {
+     "T1A": "T1A",
+     "T1B": "T1B",
+     "T1C": "T1C",
+     "T1D": "T1D",
+     "T2A": "T2A",
+     "T2B": "T2B",
+     "T2C": "T2C",
+     "T2D": "T2D",
+     "T3A": "T3A",
+     "T3B": "T3B",
+     "T3C": "T3C",
+     "T3D": "T3D",
+     "T4A": "T4A",
+     "T4B": "T4B",
+     "T4C": "T4C",
+     "T4D": "T4D"
+    },
+    "T1": {
+     "state": "None",
+     "filament": "None",
+     "temperature": "None",
+     "dry_and_humidity": "None",
+     "filament_detected": "None",
+     "measuring_wheel": "None",
+     "version": "-1",
+     "sn": "-1",
+     "mode": "-1",
+     "vender": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "remain_len": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "color_value": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "material_type": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "uuid": "None",
+     "change_color_num": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "type": "None",
+     "slot_rfid_scrap": "None"
+    },
+    "T2": {
+     "state": "None",
+     "filament": "None",
+     "temperature": "None",
+     "dry_and_humidity": "None",
+     "filament_detected": "None",
+     "measuring_wheel": "None",
+     "version": "-1",
+     "sn": "-1",
+     "mode": "-1",
+     "vender": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "remain_len": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "color_value": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "material_type": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "uuid": "None",
+     "change_color_num": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "type": "None",
+     "slot_rfid_scrap": "None"
+    },
+    "T3": {
+     "state": "None",
+     "filament": "None",
+     "temperature": "None",
+     "dry_and_humidity": "None",
+     "filament_detected": "None",
+     "measuring_wheel": "None",
+     "version": "-1",
+     "sn": "-1",
+     "mode": "-1",
+     "vender": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "remain_len": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "color_value": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "material_type": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "uuid": "None",
+     "change_color_num": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "type": "None",
+     "slot_rfid_scrap": "None"
+    },
+    "T4": {
+     "state": "None",
+     "filament": "None",
+     "temperature": "None",
+     "dry_and_humidity": "None",
+     "filament_detected": "None",
+     "measuring_wheel": "None",
+     "version": "-1",
+     "sn": "-1",
+     "mode": "-1",
+     "vender": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "remain_len": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "color_value": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "material_type": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "uuid": "None",
+     "change_color_num": [
+      "-1",
+      "-1",
+      "-1",
+      "-1"
+     ],
+     "type": "None",
+     "slot_rfid_scrap": "None"
+    }
+   }
+  }
+ }
+}

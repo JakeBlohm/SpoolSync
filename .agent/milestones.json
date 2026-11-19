@@ -293,6 +293,76 @@
       "details": "On presets.html 'Export JSON' is <a class=\"btn primary\"> and renders larger and underlined next to the <button class=\"btn primary\"> 'Add preset' (see .agent/screens/latest/presets.html_390px.png). In site/css/style.css add to the existing `.btn` rule: `display: inline-block; font: inherit; font-size: 14px; line-height: 1.2; text-decoration: none;` and add `.btn:hover { text-decoration: none; }`. Edit only site/css/style.css; do not change any HTML.",
       "acceptance": "./check.sh passes; site/css/style.css `.btn` rule contains `text-decoration: none` and `font-size: 14px`; no HTML file changed.",
       "status": "done"
+    },
+    {
+      "id": 43,
+      "title": "DB migration 3: storage tables, moisture + home_slot columns, prints.box_meta",
+      "details": "spoolsync/db.py: APPEND migration 3 exactly as SPEC 16.1 (copy the SQL verbatim). tests/test_db.py: fresh DB has tables storage_groups and storage_slots and the new columns (query them directly, e.g. SELECT moisture, moisture_updated_at, dried_at, home_slot_id FROM spools); a DB created at version 2 migrates to 3 keeping existing spools; schema_version max = 3.",
+      "acceptance": "./check.sh passes; tests/test_db.py covers migration 3.",
+      "status": "pending"
+    },
+    {
+      "id": 44,
+      "title": "Real K2 data: probe fixes, real no-CFS fixture test, box meta recorded per print",
+      "details": "tools/probe_k2.py: gcode URL uses urllib.parse.quote(filename, safe='/') (real filename 'Jess/120 Pen Holder/120 Pen box main.gcode' failed); summary line for the box = 'box: disconnected' when box.state == 'disconnect', else 'box: N unit(s) connected' counting T1-T4 units whose state is not 'None'/'-1'. spoolsync/box.py: parse_box also returns 'meta' per SPEC 16.4. spoolsync/printer/adapter.py: PrinterSnapshot.box_meta; moonraker.py fills it. usage.py start(..., box_meta=None) stores json.dumps(box_meta or {}) in prints.box_meta; watcher passes snap.box_meta. Tests: tests/test_box.py loads tests/fixtures/real/k2_box_no_cfs.json (REAL data - already in the repo, do not edit, no INVENTED marker needed under tests/fixtures/real/) -> 0 slots, meta['state']=='disconnect', meta['map']['T1A']=='T1A'; tests/test_probe_k2.py: filename with spaces is requested URL-encoded; summary says 'box: disconnected' for the real fixture.",
+      "acceptance": "./check.sh passes; new tests in tests/test_box.py, tests/test_probe_k2.py, tests/test_usage.py.",
+      "status": "pending"
+    },
+    {
+      "id": 45,
+      "title": "Storage backend: spoolsync/storage.py + /api/storage routes + spool place",
+      "details": "Implement SPEC 16.2 (every function, exact names) and the storage + move routes of SPEC 16.3 (GET /api/storage, groups/slots CRUD, POST /api/spools/{id}/move). Spool dicts returned by the API gain 'place' (storage.place_of). moisture.update_spool does not exist yet: create spoolsync/moisture.py now with only a stub `def update_spool(conn, spool_id, now=None): return 0.0` that milestone 47 replaces. tests/test_storage.py: create group S4 with 4 slots -> labels 'S4 \u00b7 1'..'S4 \u00b7 4'; standalone 'TPU holder'; move into empty slot; move into occupied slot swaps (other spool goes to the mover's old slot, or unplaced); delete non-empty group/slot -> ValueError; effective protection slot > group > exposed; place_of for storage/printer(slot 0 row)/cfs/none. tests/test_api.py: the routes incl. 400/404.",
+      "acceptance": "./check.sh passes; tests/test_storage.py exists.",
+      "status": "pending"
+    },
+    {
+      "id": 46,
+      "title": "Load on printer + charge the loaded spool when no CFS is connected",
+      "details": "SPEC 16.2 load_spool/unload_spool + SPEC 16.3 routes /load and /unload; fix api _get_slot(0) and _list_slots so slot 0 returns the real row (with its spool). SPEC 16.4: UsageEngine.start(cfs_connected=...) charges slot 0 with the summed grams when False; Watcher passes cfs_connected=len(snap.slots) > 0; /api/check uses slot 0 when no CFS slot row is present. Tests: load puts the spool in slot 0 and remembers home_slot_id; loading a second spool sends the first home (or unplaced if home is taken); unload returns home; a print with grams [704.37, 0.0] and no CFS deducts 704.37 g from the loaded spool; with no spool loaded and no CFS nothing is deducted and usage_known stays 1; with CFS slots present the old filament_to_slot behaviour is unchanged (existing tests still pass).",
+      "acceptance": "./check.sh passes; tests in tests/test_storage.py, tests/test_usage.py, tests/test_watcher.py, tests/test_api.py.",
+      "status": "pending"
+    },
+    {
+      "id": 47,
+      "title": "Moisture estimate: spoolsync/moisture.py, hourly tick, dried endpoint, preset moisture_rate",
+      "details": "Replace the stub with SPEC 16.5 (copy the constants verbatim). Wire: storage.move_spool/load/unload call update_spool for every spool whose place changes BEFORE changing it; app lifespan starts an hourly tick_all task (cancelled on shutdown like the poll task); POST /api/spools/{id}/dried; spool dicts gain 'moisture' (moisture.current, rounded to 2) and 'moisture_status'; PATCH /api/presets/{id} accepts moisture_rate (null allowed). tests/test_moisture.py: the SPEC 16.5 test list, using explicit `now` datetimes (never sleep).",
+      "acceptance": "./check.sh passes; tests/test_moisture.py exists.",
+      "status": "pending"
+    },
+    {
+      "id": 48,
+      "title": "Web UI: Storage page, Spools location/moves/moisture, External card, presets moisture column",
+      "details": "SPEC 16.7 except the Control card and the light button (milestone 50). New site/storage.html + site/js/storage.js using the page template (SPEC 7.2) and SS helpers; add 'Storage' to the nav of every page after Spools. Build DOM with SS.el/textContent only. Spools page: Location = spool.place.label, Move/Load/Unload actions, moisture badge with title 'Estimate', #spool-<id> opens the edit dialog. Dashboard: slot 0 card titled 'External' with Unload or select+Load. Presets: Moisture/day column + edit field. Pages must render with an empty storage (the browser check DB has none).",
+      "acceptance": "./check.sh passes (browser check incl. storage.html at 1280 and 390 px).",
+      "status": "pending"
+    },
+    {
+      "id": 49,
+      "title": "Printer control backend: run_gcode/query on adapters + spoolsync/control.py + /api/control routes",
+      "details": "SPEC 16.6 exactly (OBJECTS list, scripts, limits, 409 rules, config DEFAULTS 'control'). MoonrakerAdapter tests with httpx.MockTransport: query URL contains 'output_pin%20LED' and 'temperature_sensor%20chamber_temp'; run_gcode POSTs JSON {'script': ...}. tests/test_control.py with FakeAdapter: home XY -> 'G28 X Y'; jog X 10 when homed -> 'G91\\nG1 X10 F6000\\nG90'; jog before homing -> 409; jog/home/macro while printing -> 409; set_temp extruder 310 -> 400; bed 60 -> 'M140 S60'; light on -> 'SET_PIN PIN=LED VALUE=1' allowed while printing; macro 'Motors off' -> 'M84'; control.enabled false -> routes 404.",
+      "acceptance": "./check.sh passes; tests/test_control.py exists.",
+      "status": "pending"
+    },
+    {
+      "id": 50,
+      "title": "Control panel card on the dashboard + light toggle on the camera card",
+      "details": "SPEC 16.7 Control card and camera light button, site/js/dashboard.js (+ helpers in dashboard_helpers.js with tests in tests/test_dashboard_helpers.py for any pure logic, e.g. jogScript-free helpers like formatTemp/isMotionLocked). With the fake adapter /api/control/status returns {online: false}: the Control card then shows 'Printer offline' and no buttons - the browser check must stay clean (no console errors, no failed requests). Poll only while document.visibilityState == 'visible'.",
+      "acceptance": "./check.sh passes.",
+      "status": "pending"
+    },
+    {
+      "id": 51,
+      "title": "Camera player page without browser controls + auto-reconnect watchdog",
+      "details": "SPEC 16.8: config.camera_parts(cfg) with tests (derives base '/rtc' and stream 'k2' from '/rtc/stream.html?src=k2&mode=mse'; explicit go2rtc_base/stream win; nothing set -> None); /api/printer adds camera_base/camera_stream; site/camera.html + site/js/camera.js as described; dashboard iframe -> camera.html when configured (keep the old iframe URL only when camera_parts is None but go2rtc_url is set). Unconfigured camera must make no network request.",
+      "acceptance": "./check.sh passes; tests for camera_parts in tests/test_config.py.",
+      "status": "pending"
+    },
+    {
+      "id": 52,
+      "title": "Installable web app (manifest, icons, service worker) + Android: place, moisture, Open in web app",
+      "details": "SPEC 16.9. tools/make_icons.py (stdlib only) and commit its two PNGs; manifest + sw.js; every page links the manifest with crossorigin='use-credentials' and registers /sw.js (registration errors go to the error banner only if not a 'not supported' case - never console.error). tests/test_app.py: GET /manifest.webmanifest and /sw.js are 200 and the manifest JSON has name/start_url/display/2 icons that exist. Android: Models Place + optional fields (decode real_api JSON in RealApiJsonTest), SpoolDetailScreen shows place.label + moisture status and an 'Open in web app' button, SettingsScreen 'Web app URL' (Prefs 'web_url', default server URL). Keep all existing screens. README: sections 'Storage and moisture', 'Printer control', 'Install the web app on your phone'.",
+      "acceptance": "./check.sh passes (pytest + gradle).",
+      "status": "pending"
     }
   ]
 }
