@@ -1015,3 +1015,19 @@ Files changed: site/camera.html, site/js/camera.js
 ![spools.html_390px.png](.agent/screens/m511/spools.html_390px.png)
 ![storage.html_1280px.png](.agent/screens/m511/storage.html_1280px.png)
 ![storage.html_390px.png](.agent/screens/m511/storage.html_390px.png)
+
+## [2026-11-19 12:14:12] Milestone 512 done (Qwen): Dashboard camera card iframe -> camera.html
+Dashboard camera card now uses cameraFrameSrc: /camera.html when camera_base and camera_stream are set, legacy camera_url otherwise, and no iframe when unconfigured.
+Files changed: site/js/dashboard.js, site/js/dashboard_helpers.js, tests/test_camera_frame_src.py
+![history.html_1280px.png](.agent/screens/m512/history.html_1280px.png)
+![history.html_390px.png](.agent/screens/m512/history.html_390px.png)
+![home_1280px.png](.agent/screens/m512/home_1280px.png)
+![home_390px.png](.agent/screens/m512/home_390px.png)
+![presets.html_1280px.png](.agent/screens/m512/presets.html_1280px.png)
+![presets.html_390px.png](.agent/screens/m512/presets.html_390px.png)
+![settings.html_1280px.png](.agent/screens/m512/settings.html_1280px.png)
+![settings.html_390px.png](.agent/screens/m512/settings.html_390px.png)
+![spools.html_1280px.png](.agent/screens/m512/spools.html_1280px.png)
+![spools.html_390px.png](.agent/screens/m512/spools.html_390px.png)
+![storage.html_1280px.png](.agent/screens/m512/storage.html_1280px.png)
+![storage.html_390px.png](.agent/screens/m512/storage.html_390px.png)

@@ -1,1 +1,7 @@
-{"status": "done", "milestone": 511, "summary": "Created site/js/camera.js ES module camera player with watchdog Follow-up: Fixed watchdog reconnect storm by resetting lastChange after onconnect()", "problem": "", "tried": []}
+{
+  "status": "done",
+  "milestone": 512,
+  "summary": "Dashboard camera card now uses cameraFrameSrc: /camera.html when camera_base and camera_stream are set, legacy camera_url otherwise, and no iframe when unconfigured.",
+  "problem": "",
+  "tried": []
+}

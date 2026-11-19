@@ -15,6 +15,7 @@
     debounce,
     formatTemp,
     isMotionLocked,
+    cameraFrameSrc,
     PRESET_TEMPS,
   } = DH;
 
@@ -530,7 +531,7 @@
       )
     );
 
-    const url = printer && printer.camera_url;
+    const url = cameraFrameSrc(printer);
     if (url) {
       const frame = SS.el("iframe", { src: url, title: "Camera" });
       frame.style.width = "100%";

@@ -182,6 +182,13 @@
     return !!(status && status.printing);
   }
 
+  function cameraFrameSrc(printer) {
+    const p = printer || {};
+    if (p.camera_base && p.camera_stream) return "/camera.html";
+    if (p.camera_url) return p.camera_url;
+    return "";
+  }
+
   const PRESET_TEMPS = Object.freeze({
     PLA: Object.freeze({ nozzle: 210, bed: 60 }),
     PETG: Object.freeze({ nozzle: 240, bed: 80 }),
@@ -203,6 +210,7 @@
     assignRow,
     formatTemp,
     isMotionLocked,
+    cameraFrameSrc,
     PRESET_TEMPS,
   };
 })();
