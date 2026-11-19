@@ -8,6 +8,9 @@ echo "== Required files =="
 for f in serve.sh requirements.txt spoolsync/app.py site/index.html site/storage.html site/js/storage.js; do
   [[ -f $f ]] || { echo "FAIL: missing $f"; fail=1; }
 done
+for f in site/*.html; do  # SPEC 16.7: every page's nav links to Storage
+  grep -q 'href="/storage.html" data-nav="storage"' "$f" || { echo "FAIL: $f nav has no Storage link (<a href=\"/storage.html\" data-nav=\"storage\">Storage</a> after the Spools link)"; fail=1; }
+done
 ls tests/test_*.py >/dev/null 2>&1 || { echo "FAIL: no tests/test_*.py files"; fail=1; }
 
 # Python deps live in .venv (system pip may be externally managed). Reinstall when requirements.txt changes.
