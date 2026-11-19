@@ -95,6 +95,7 @@ def main() -> None:
     cfg = plan()
     proc = start_server()
     problems: list[str] = []
+    texts: dict[str, str] = {}  # rendered text per page (first width) for the orchestrator's judge
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
@@ -109,12 +110,15 @@ def main() -> None:
                         problems.append(f"HTTP {resp.status if resp else 'no response'} for {path}")
                     page.wait_for_timeout(800)
                     want = (cfg.get("expect") or {}).get(path) or []
-                    if want:
-                        try:
-                            body = page.inner_text("body")
-                        except Exception as e:  # noqa: BLE001
-                            body = ""
+                    try:
+                        body = page.inner_text("body")
+                    except Exception as e:  # noqa: BLE001
+                        body = ""
+                        if want:
                             problems.append(f"could not read text of {path}: {e}")
+                    if int(width) == int(cfg["widths"][0]):
+                        texts[path] = body[:4000]
+                    if want:
                         for text in want:
                             if str(text) not in body:
                                 problems.append(f"{path} @{width}px: expected text not shown: {text!r}")
@@ -128,6 +132,11 @@ def main() -> None:
     finally:
         stop_server(proc)
 
+    if texts and Path(".agent/logs").is_dir():
+        try:
+            Path(".agent/logs/web_text.json").write_text(json.dumps(texts, indent=1))
+        except OSError:
+            pass
     for p in dict.fromkeys(problems):
         print("PROBLEM:", p)
     if mode == "check":
