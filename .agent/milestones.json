@@ -395,7 +395,7 @@
     {
       "id": 512,
       "title": "Dashboard camera card iframe -> camera.html",
-      "status": "pending",
+      "status": "in_progress",
       "details": "Edit site/js/dashboard.js camera card code (around line 516-540, uses printer.camera_url). New rule: if printer.camera_base && printer.camera_stream -> iframe src '/camera.html'; else if printer.camera_url -> keep the old iframe with camera_url; else keep the existing 'not configured' text and create NO iframe. Keep the existing light toggle. If the decision is a pure function, put it in site/js/dashboard_helpers.js as cameraFrameSrc(printer) returning a string or '' .",
       "acceptance": "./check.sh passes; unconfigured camera creates no iframe."
     },
