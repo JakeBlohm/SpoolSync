@@ -342,6 +342,8 @@
       card.append(info);
       const pl = printerExternalLine();
       if (pl) card.append(pl);
+      const fb = feedBox();
+      if (fb) card.append(fb);
       return card;
     }
 
@@ -380,6 +382,8 @@
     card.append(info);
     const pl2 = printerExternalLine();
     if (pl2) card.append(pl2);
+    const fb2 = feedBox();
+    if (fb2) card.append(fb2);
     return card;
   }
 
@@ -563,6 +567,67 @@
   }
 
   let lastPrinter = null;
+  let lastFeed = null;
+
+  async function feedAction(fn) {
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  // Ready to load / printer loading / "which spool?" / what was picked - under the External card
+  function feedBox() {
+    const f = lastFeed;
+    if (!f || !f.enabled) return null;
+    const box = SS.el("div", { class: "feed-box" });
+    const btn = (text, fn, primary) =>
+      SS.el("button", { class: "btn" + (primary ? " primary" : ""), type: "button", onclick: () => feedAction(fn) }, text);
+    const row = (...kids) => {
+      const r = SS.el("div", { class: "control-row" });
+      kids.forEach((k) => r.append(k));
+      return r;
+    };
+
+    if (f.phase === "load") box.append(SS.el("div", { class: "feed-msg" }, "Printer is loading filament…"));
+    if (f.phase === "unload") box.append(SS.el("div", { class: "feed-msg" }, "Printer is unloading filament…"));
+
+    if (f.pending && f.pending.spool) {
+      box.append(SS.el("div", { class: "feed-msg feed-ready" },
+        "Ready to load: " + (f.pending.spool.label || "spool") + " - press Load on the printer and feed it."));
+      box.append(row(btn("Cancel", () => SS.api("/api/feed/pending", { method: "DELETE" }))));
+    }
+
+    if (f.ask) {
+      box.append(SS.el("div", { class: "feed-msg" }, f.ask.message));
+      const sel = SS.el("select", {});
+      (f.ask.suggestions || []).forEach((s) => {
+        const where = s.place && s.place.label ? " - " + s.place.label : "";
+        sel.append(SS.el("option", { value: String(s.id) }, (s.label || "Spool " + s.id) + where));
+      });
+      if (!sel.firstChild) sel.append(SS.el("option", { value: "" }, "No matching spools"));
+      box.append(sel);
+      box.append(row(
+        btn("This one", async () => {
+          const id = Number(sel.value);
+          if (id) await SS.api("/api/spools/" + id + "/load", { method: "POST", body: { loaded_on_printer: true } });
+        }, true),
+        btn("Not listed", () => SS.api("/api/feed/ask", { method: "DELETE" }))
+      ));
+    }
+
+    const ev = f.last_event;
+    if (ev && ev.message && !f.pending && !f.ask) {
+      const when = ev.at ? String(ev.at).slice(11, 16) + " " : "";
+      box.append(SS.el("div", { class: "meta" }, when + ev.message));
+      if (ev.spool_id && /picked/.test(ev.message)) {
+        box.append(row(btn("Undo", () => SS.api("/api/feed/undo", { method: "POST" }))));
+      }
+    }
+    return box.childNodes.length ? box : null;
+  }
 
   function printerExternalLine() {
     const ext = lastPrinter && lastPrinter.external;
@@ -595,6 +660,11 @@
         status = controlStatus || { online: false };
       }
       lastPrinter = printer || null;
+      try {
+        lastFeed = await SS.api("/api/feed");
+      } catch (e) {
+        lastFeed = null;
+      }
       await renderSlots(slots);
       renderPrinter(printer);
       renderCamera(printer, status);

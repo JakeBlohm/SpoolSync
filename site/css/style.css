@@ -253,3 +253,8 @@ dialog:not([open]) { display: none; }
 dialog input[type=color] { height: 40px; padding: 2px; }
 dialog textarea { background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; min-height: 60px; font: inherit; padding: 8px; }
+
+.error-banner.info { background: var(--surface-2); color: var(--text); border: 1px solid var(--accent); }
+.feed-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.feed-box .feed-msg { font-size: 0.95em; }
+.feed-box .feed-ready { color: var(--accent); font-weight: 600; }

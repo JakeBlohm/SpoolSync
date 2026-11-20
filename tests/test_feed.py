@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from spoolsync import inventory, storage
+from spoolsync.feed import FeedStateMachine, FeedTracker, colour_distance, match_spools
+
+# The owner's K2, 20 Nov 2026 (port 9999 feedState changes, seconds from start)
+REAL = [(0, 0), (3.8, 11), (14.7, 12), (21.2, 13), (23.4, 14), (25.7, 0),            # unload
+        (43.9, 1), (52.7, 2), (52.7, 3), (54.1, 0),                                  # load that didn't take
+        (126.5, 1), (151.3, 2), (202.2, 3), (203.3, 0)]                              # real load
+
+
+def run(samples, step=2.0):
+    """Feed the machine as a 2 s poll would see it (state held between changes)."""
+    m, events, i, t = FeedStateMachine(), [], 0, 0.0
+    end = samples[-1][0] + 4
+    state = samples[0][1]
+    while t <= end:
+        while i < len(samples) and samples[i][0] <= t:
+            state = samples[i][1]
+            i += 1
+        e = m.update(state, t)
+        if e:
+            events.append((e, t))
+        t += step
+    return [e for e, _ in events]
+
+
+def test_real_capture_events_at_2s_polling():
+    assert run(REAL) == ["unload_started", "unload_done", "load_started", "load_failed",
+                         "load_started", "load_done"]
+
+
+def test_real_capture_events_sampled_exactly():
+    m = FeedStateMachine()
+    events = [m.update(s, t) for t, s in REAL]
+    assert [e for e in events if e] == ["unload_started", "unload_done", "load_started", "load_failed",
+                                        "load_started", "load_done"]
+
+
+def test_colour_distance():
+    assert colour_distance("#FFFFFF", "#ffffff") == 0
+    assert colour_distance("#FFFFFF", "#F5F5F5") < 20
+    assert colour_distance("#FFFFFF", "#000000") > 400
+
+
+class FakeLink:
+    def __init__(self):
+        self.writes = []
+
+    def set_external_material(self, spool, preset):
+        self.writes.append(spool["id"])
+        return {"ok": True}
+
+
+def ext(type_="PLA", colour="#FFFFFF", vendor="Generic"):
+    return {"boxsInfo": {"materialBoxs": [{"id": 0, "type": 1, "materials": [
+        {"id": 0, "vendor": vendor, "type": type_, "color": "#0" + colour.lstrip("#").lower(),
+         "name": vendor + " " + type_}]}]}}
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def drive(tracker, conn, clock, seq, extra=None):
+    for t, s in seq:
+        clock.t = t
+        state = {"feedState": s}
+        state.update(extra or ext())
+        tracker.process(conn, state)
+
+
+def test_ready_to_load_then_printer_load_marks_feeding(conn):
+    white = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    old = inventory.create_spool(conn, 12, colour_hex="#9EA7AE")
+    storage.set_feeding(conn, old["id"])
+    clock, link = Clock(), FakeLink()
+    tr = FeedTracker(link=link, clock=clock)
+    tr.set_pending(white["id"])
+
+    drive(tr, conn, clock, REAL)
+
+    # the unload un-fed the OLD spool, the successful load fed the new one
+    assert storage._feeding_id(conn) == white["id"]
+    assert tr.pending is None and "Loaded" in tr.last_event["message"]
+
+
+def test_failed_load_keeps_waiting(conn):
+    white = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    tr.set_pending(white["id"])
+    drive(tr, conn, clock, [(0, 0), (43.9, 1), (52.7, 2), (52.7, 3), (54.1, 0)])
+    assert tr.pending is not None and storage._feeding_id(conn) is None
+    assert "didn't finish" in tr.last_event["message"]
+
+
+def test_printer_unload_unfeeds_the_feeding_spool(conn):
+    s = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    storage.set_feeding(conn, s["id"])
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    drive(tr, conn, clock, [(0, 0), (3.8, 11), (14.7, 12), (25.7, 0)])
+    assert storage._feeding_id(conn) is None
+    assert "Unloaded" in tr.last_event["message"]
+
+
+def test_printer_load_without_spoolsync_picks_the_one_matching_spool(conn):
+    white = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")      # Generic PLA white
+    inventory.create_spool(conn, 3, colour_hex="#FFFFFF")                # PETG white - wrong material
+    inventory.create_spool(conn, 12, colour_hex="#000000")               # PLA black - wrong colour
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    drive(tr, conn, clock, [(0, 0), (1, 1), (10, 2), (40, 0)], ext("PLA", "#FFFFFF"))
+    assert storage._feeding_id(conn) == white["id"]
+    assert "picked" in tr.last_event["message"] and tr.ask is None
+
+
+def test_two_close_matches_ask_instead(conn):
+    a = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    b = inventory.create_spool(conn, 1, colour_hex="#FAFAFA")            # Sunlu PLA near-white
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    drive(tr, conn, clock, [(0, 0), (1, 1), (10, 2), (40, 0)], ext("PLA", "#FFFFFF"))
+    assert storage._feeding_id(conn) is None
+    assert tr.ask is not None and set(tr.ask["suggestions"][:2]) == {a["id"], b["id"]}
+
+
+def test_setting_filament_on_the_printer_screen_picks_the_spool(conn):
+    """Owner's test on 20 Nov: set the external filament to white PLA on the K2 screen."""
+    white = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    clock.t = 0
+    tr.process(conn, dict(ext("PLA", "#9EA7AE"), feedState=0))   # first sight: no change yet
+    clock.t = 40
+    tr.process(conn, dict(ext("PLA", "#FFFFFF"), feedState=0))   # changed on the screen
+    assert storage._feeding_id(conn) == white["id"]
+
+
+def test_our_own_write_is_not_treated_as_a_screen_change(conn):
+    inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    tr.process(conn, dict(ext("PLA", "#9EA7AE"), feedState=0))
+    tr.our_write()
+    clock.t = 5
+    tr.process(conn, dict(ext("PLA", "#FFFFFF"), feedState=0))
+    assert storage._feeding_id(conn) is None
+
+
+def test_pending_expires(conn):
+    s = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    clock = Clock()
+    tr = FeedTracker(clock=clock)
+    tr.set_pending(s["id"])
+    clock.t = 16 * 60
+    assert "pending_expired" in tr.process(conn, None)
+    assert tr.pending is None
+
+
+def test_after_load_printer_filament_is_put_back_if_it_differs(conn):
+    red = inventory.create_spool(conn, 12, colour_hex="#E53935")
+    clock, link = Clock(), FakeLink()
+    tr = FeedTracker(link=link, clock=clock)
+    tr.set_pending(red["id"])
+    drive(tr, conn, clock, [(0, 0), (1, 1), (10, 2), (40, 0)], ext("PLA", "#FFFFFF"))
+    assert link.writes == [red["id"]]
+
+
+def test_match_spools_order(conn):
+    inventory.create_spool(conn, 12, colour_hex="#000000")
+    w = inventory.create_spool(conn, 12, colour_hex="#FEFEFE")
+    found = match_spools(conn, {"type": "PLA", "colour_hex": "#FFFFFF"})
+    assert found[0]["id"] == w["id"]
+
+
+def test_load_api_waits_for_the_printer_when_detection_is_on(client):
+    tr = FeedTracker()
+    client.app.state.feed = tr
+    spool = client.post("/api/spools", json={"preset_id": 12, "colour_hex": "#FFFFFF", "remaining_g": 900}).json()
+    r = client.post(f"/api/spools/{spool['id']}/load").json()
+    assert r["status"] == "loaded" and r["pending"] is True
+    assert r["spool"]["place"]["feeding"] is False
+    f = client.get("/api/feed").json()
+    assert f["enabled"] and f["pending"]["spool"]["id"] == spool["id"]
+    assert client.delete("/api/feed/pending").json()["ok"]
+    r = client.post(f"/api/spools/{spool['id']}/load", json={"loaded_on_printer": True}).json()
+    assert r["spool"]["place"]["feeding"] is True and "pending" not in r
+
+
+def test_feed_off_without_link(client):
+    assert client.get("/api/feed").json() == {"enabled": False}
+
+
+def test_color_match_is_saved_on_the_running_print(conn):
+    import json
+    from spoolsync.events import EventBus
+    from spoolsync.usage import UsageEngine
+
+    engine = UsageEngine(conn, EventBus())
+    print_id = engine.start("Jess/120 Pen Holder/120 Pen box handles.gcode", "", {}, 0.0)
+    tr = FeedTracker(clock=Clock(), engine=engine)
+    real = {"feedState": 0, "boxsInfo": {"materialBoxs": [], "colorMatch": [
+        {"id": "T1A", "boxId": 1, "materialId": 0}, {"id": "T1B", "boxId": 1, "materialId": 1}]}}
+    tr.process(conn, real)
+    meta = json.loads(conn.execute("SELECT box_meta FROM prints WHERE id = ?", (print_id,)).fetchone()[0])
+    assert meta["color_match"][1] == {"id": "T1B", "boxId": 1, "materialId": 1}

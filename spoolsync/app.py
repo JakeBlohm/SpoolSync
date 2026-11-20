@@ -137,6 +137,27 @@ def create_app(config_path=None) -> FastAPI:
 
             app.state.update_task = asyncio.create_task(update_check())
 
+            app.state.feed_task = None
+            if app.state.creality is not None:
+                from .feed import FeedTracker
+
+                app.state.feed = FeedTracker(bus=app.state.bus, link=app.state.creality,
+                                             engine=app.state.engine)
+                feed_conn = db_connect(app.state.db_path)
+                app.state.feed_conn = feed_conn
+
+                async def feed_poll() -> None:
+                    # 2 s so a load/unload (~20-80 s) is never missed between samples
+                    while True:
+                        await asyncio.sleep(2)
+                        try:
+                            state = await asyncio.to_thread(app.state.creality.fetch)
+                            await asyncio.to_thread(app.state.feed.process, feed_conn, state)
+                        except Exception as e:
+                            print("feed poll error:", e)
+
+                app.state.feed_task = asyncio.create_task(feed_poll())
+
             moisture_task = asyncio.create_task(moisture_tick())
             app.state.moisture_task = moisture_task
 
@@ -148,6 +169,9 @@ def create_app(config_path=None) -> FastAPI:
                     await task
                 except asyncio.CancelledError:
                     pass
+            feed_task = getattr(app.state, "feed_task", None)
+            if feed_task is not None:
+                feed_task.cancel()
             update_task = getattr(app.state, "update_task", None)
             if update_task is not None:
                 update_task.cancel()
@@ -181,6 +205,7 @@ def create_app(config_path=None) -> FastAPI:
         if updater.enabled:
             app.state.updater = updater
     app.state.creality = None
+    app.state.feed = None
     printer_cfg = cfg.get("printer", {})
     link_setting = printer_cfg.get("creality_link", "auto")
     link_on = (printer_cfg.get("adapter") == "moonraker" and bool(printer_cfg.get("host"))) \

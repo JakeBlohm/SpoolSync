@@ -127,6 +127,7 @@ class MoveBody(BaseModel):
 class LoadBody(BaseModel):
     target_slot_id: Optional[int] = None
     displaced: Optional[dict] = None
+    loaded_on_printer: bool = False   # it's already on the printer - mark it feeding now
 
 
 class UnloadBody(BaseModel):
@@ -992,12 +993,23 @@ def load_spool(spool_id: int, request: Request, body: Optional[LoadBody] = None,
     'choose_displaced' - the client asks the user and posts again with the answer."""
     _spool_or_404(conn, spool_id)
     body = body or LoadBody()
+    tracker = getattr(request.app.state, "feed", None)
+    wait_for_printer = tracker is not None and not body.loaded_on_printer
     try:
-        result = storage.load_spool(conn, spool_id, body.target_slot_id, body.displaced)
+        result = storage.load_spool(conn, spool_id, body.target_slot_id, body.displaced,
+                                    feed=not wait_for_printer)
     except ValueError as e:
         raise _storage_http_error(e)
     if result.get("status") == "loaded":
+        if tracker is not None:
+            tracker.our_write()
+            if wait_for_printer:
+                tracker.set_pending(spool_id)
+                result["pending"] = True
+            else:
+                tracker.dismiss_ask()
         result["printer"] = _write_printer_material(request, conn, spool_id)
+        result["spool"] = inventory.get_spool(conn, spool_id)
     return _enrich_load_result(conn, result)
 
 
@@ -1154,3 +1166,51 @@ def system_rollback(request: Request) -> dict:
     if snap is not None and snap.state in ("printing", "paused"):
         raise HTTPException(409, "printing - roll back after the print")
     return u.rollback()
+
+
+# ---- the printer's own Load / Unload (Creality link feedState) - see spoolsync/feed.py
+def _feed(request: Request):
+    tracker = getattr(request.app.state, "feed", None)
+    if tracker is None:
+        raise HTTPException(404, "no Creality link - load/unload detection is off")
+    return tracker
+
+
+@router.get("/feed")
+def feed_status(request: Request, conn=Depends(get_conn)) -> dict:
+    tracker = getattr(request.app.state, "feed", None)
+    if tracker is None:
+        return {"enabled": False}
+    out = dict(tracker.status_brief(), enabled=True)
+    if out["pending"]:
+        out["pending"]["spool"] = _spool_with_place(conn, inventory.get_spool(conn, out["pending"]["spool_id"]))
+    if out["ask"]:
+        ask = dict(out["ask"])
+        ask["suggestions"] = [_spool_with_place(conn, inventory.get_spool(conn, i)) for i in ask["suggestions"]]
+        ask["suggestions"] = [x for x in ask["suggestions"] if x]
+        out["ask"] = ask
+    return out
+
+
+@router.delete("/feed/pending")
+def feed_cancel_pending(request: Request) -> dict:
+    _feed(request).cancel_pending()
+    return {"ok": True}
+
+
+@router.delete("/feed/ask")
+def feed_dismiss_ask(request: Request) -> dict:
+    _feed(request).dismiss_ask()
+    return {"ok": True}
+
+
+@router.post("/feed/undo")
+def feed_undo(request: Request, conn=Depends(get_conn)) -> dict:
+    """Undo an automatic pick: put back the spool that was feeding before."""
+    tracker = _feed(request)
+    ev = tracker.last_event or {}
+    if not ev.get("spool_id"):
+        raise HTTPException(400, "nothing to undo")
+    storage.set_feeding(conn, ev.get("undo_spool_id"))
+    tracker.last_event = dict(ev, message="Undone.", spool_id=None, undo_spool_id=None)
+    return {"ok": True}

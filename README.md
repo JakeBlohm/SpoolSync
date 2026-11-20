@@ -208,6 +208,14 @@ asking which slot if there's a choice and where the spool it replaces should go.
 without a CFS. With the K2's Creality link (on automatically with the moonraker adapter), Load also sets the
 printer's external filament type, colour and temperatures - no touching the printer screen.
 
+## Loading on the printer
+
+With the K2's Creality link on, **Load** in SpoolSync sets the printer's filament and shows *Ready to load*;
+press Load on the printer and feed the filament - SpoolSync sees the printer finish and marks the spool as
+loaded. Unloading on the printer is noticed too. If you load or pick a filament on the printer's screen without
+SpoolSync, it picks the matching stored spool (same material, closest colour) - automatically when there's
+exactly one, with an Undo - or asks which one on the dashboard.
+
 ## Heater safety
 
 Heaters switched on from the Control card turn themselves off after 30 minutes if no print starts

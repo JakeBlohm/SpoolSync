@@ -213,6 +213,7 @@
       if (r.status === "loaded") {
         const note = printerNote(r.printer);
         if (note) SS.showError(note);
+        else if (r.pending) SS.showInfo("Ready to load " + spoolName(r.spool) + " - press Load on the printer and feed it. SpoolSync notices when it's loaded.");
         return r;
       }
       if (r.status === "choose_target") {

@@ -1198,3 +1198,19 @@ refuses if tracked files were edited by hand or while printing, pip install -r r
   edge - VideoRTC already does it with playbackRate. Watchdog only reconnects after a started stream stalls 10 s, or
   if nothing starts within 45 s (the K2's WebRTC handshake takes several seconds). Tested with go2rtc 1.9.15 and a
   delayed exec source, incl. killing the source mid-stream.
+
+### 17.7 Printer Load / Unload detection - `spoolsync/feed.py` (20 Nov 2026, from a real capture)
+Creality link `feedState`: unload 11 -> 12 -> 13 -> 14 -> 0 (~22 s); load 1 -> 2 (feed + purge) -> 3 -> 0 (~77 s).
+A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >= 10 s in state 2 (`MIN_FEED_S`).
+`FeedStateMachine` (pure) -> events; `FeedTracker` (polled every 2 s in the app lifespan, own db connection):
+- With the link on, Load in SpoolSync does the moves/questions but does NOT mark feeding: it sets a pending
+  "Ready to load" (15 min) and writes the printer's filament. The printer's own successful load then marks it
+  feeding and, if the printer's external filament differs from the spool, writes ours back.
+- A printer Unload un-feeds the feeding spool (not the pending one).
+- A printer load with nothing pending, or the external filament changed on the printer's screen (not by us -
+  our writes are ignored for 30 s), is matched to stored spools (same material family via creality_type,
+  colour within RGB distance 60): one match -> fed automatically, with Undo; otherwise `ask` with suggestions.
+- `GET /api/feed`, `DELETE /api/feed/pending`, `DELETE /api/feed/ask`, `POST /api/feed/undo`;
+  Load body `loaded_on_printer: true` = it's already on the printer, feed now. Dashboard External card shows it.
+- `boxsInfo.colorMatch` ([{id: "T1A", boxId, materialId}, ...] = G-code filament -> box/slot) is saved into the
+  running print's `prints.box_meta.color_match` - the data needed to replace the SPEC 11 slot guess once a CFS exists.

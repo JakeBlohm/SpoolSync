@@ -38,8 +38,9 @@ window.SS = {
           : "badge badge-ok";
     return SS.el("span", { class: cls, title: "Estimate" }, status);
   },
-  showError(msg) { const b = document.getElementById("error"); b.textContent = msg; },
-  clearError() { document.getElementById("error").textContent = ""; },
+  showError(msg) { const b = document.getElementById("error"); b.classList.remove("info"); b.textContent = msg; },
+  showInfo(msg) { const b = document.getElementById("error"); b.classList.add("info"); b.textContent = msg; },
+  clearError() { const b = document.getElementById("error"); b.classList.remove("info"); b.textContent = ""; },
 };
 
 // Small dot on the Settings tab when an update is waiting (from the server's last check).

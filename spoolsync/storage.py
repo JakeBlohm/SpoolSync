@@ -498,12 +498,19 @@ def place_options(conn: sqlite3.Connection) -> dict:
     return list_storage(conn)
 
 
+def set_feeding(conn: sqlite3.Connection, spool_id) -> None:
+    """Mark this spool as the one on the printer (None = nothing feeding)."""
+    with conn:
+        _set_feeding(conn, spool_id)
+
+
 def load_spool(
     conn: sqlite3.Connection,
     spool_id: int,
     target_slot_id: int | None = None,
     displaced: dict | None = None,
     now: datetime | None = None,
+    feed: bool = True,
 ) -> dict:
     """Make this spool the one feeding the printer (only one at a time without a CFS).
 
@@ -525,8 +532,9 @@ def load_spool(
                 "displaced": displaced_spool}
 
     if not any_print_from(conn):
-        with conn:
-            _set_feeding(conn, spool_id)
+        if feed:
+            with conn:
+                _set_feeding(conn, spool_id)
         return loaded(False)
 
     targets = print_targets(conn, material)
@@ -537,8 +545,9 @@ def load_spool(
     current = _storage_place(conn, spool_id)
     if target_slot_id is None and current is not None and any(t["id"] == current["slot_id"] for t in targets):
         moisture.update_spool(conn, spool_id, now)
-        with conn:
-            _set_feeding(conn, spool_id)
+        if feed:
+            with conn:
+                _set_feeding(conn, spool_id)
         return loaded(False)
 
     if target_slot_id is None:
@@ -586,7 +595,8 @@ def load_spool(
             conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
         conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (spool_id, target_slot_id))
         _cleanup_slotless(conn)
-        _set_feeding(conn, spool_id)
+        if feed:
+            _set_feeding(conn, spool_id)
 
     return loaded(True, inventory.get_spool(conn, occupant["id"]) if occupant else None)
 
