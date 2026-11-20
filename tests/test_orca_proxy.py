@@ -219,7 +219,7 @@ def test_create_app_enabled_serves_dashboard(fake_moonraker, tmp_path):
         response = client.get("/")
 
     assert response.status_code == 200
-    assert "CFS slots" in response.text
+    assert "Filament" in response.text
 
 
 def test_create_app_enabled_health(fake_moonraker, tmp_path):

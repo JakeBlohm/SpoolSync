@@ -258,3 +258,12 @@ dialog textarea { background: var(--surface-2); color: var(--text); border: 1px 
 .feed-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
 .feed-box .feed-msg { font-size: 0.95em; }
 .feed-box .feed-ready { color: var(--accent); font-weight: 600; }
+
+.print-from.wide { grid-column: span 2; }
+@media (max-width: 600px) { .print-from.wide { grid-column: auto; } }
+.print-from .pf-row { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.print-from .pf-row > :last-child { margin-left:auto; }
+.print-from .badge.feeding { background: var(--accent, #26c6da); color:#000; }
+.print-from .pf-pos { min-width:1.2em; }
+.print-from .pf-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.btn.small { padding:2px 10px; font-size:0.9em; }

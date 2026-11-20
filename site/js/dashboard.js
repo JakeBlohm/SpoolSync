@@ -424,6 +424,71 @@
     return card;
   }
 
+  // Print-from storage (e.g. the S4 dryer, the TPU holder): every place that can feed the
+  // printer, with its spools and a Load button, so loading doesn't need a dropdown.
+  function printFromPlaces(storage) {
+    const places = [];
+    ((storage && storage.groups) || []).forEach((g) => {
+      const slots = (g.slots || []).filter((sl) => sl.print_from);
+      if (slots.length) places.push({ name: g.name, slots, standalone: false });
+    });
+    ((storage && storage.standalone) || []).forEach((sl) => {
+      if (sl.print_from) places.push({ name: sl.name, slots: [sl], standalone: true });
+    });
+    return places;
+  }
+
+  function placeCard(place) {
+    const card = SS.el("div", { class: place.slots.length > 1 ? "card slot print-from wide" : "card slot print-from" });
+    const head = SS.el("div", { class: "slot-top" });
+    head.append(SS.el("strong", {}, place.name));
+    const mats = (place.slots[0] && place.slots[0].materials) || [];
+    if (mats.length) head.append(SS.el("span", { class: "meta" }, " · " + mats.join(", ")));
+    card.append(head);
+    const pendingId = lastFeed && lastFeed.pending ? lastFeed.pending.spool_id : null;
+    place.slots.forEach((sl) => {
+      const row = SS.el("div", { class: "pf-row" });
+      if (!place.standalone) row.append(SS.el("span", { class: "meta pf-pos" }, String(sl.position || sl.name)));
+      const sp = sl.spool;
+      if (!sp) {
+        row.append(SS.el("span", { class: "meta" }, "Empty"));
+        card.append(row);
+        return;
+      }
+      const dot = SS.el("span", { class: "swatch sm" });
+      dot.style.background = /^#[0-9A-Fa-f]{6}$/.test(sp.colour_hex || "") ? sp.colour_hex : "#ccc";
+      const txt = SS.el("span", { class: "pf-name" }, spoolText(sp));
+      const grams = SS.el("span", { class: "meta" }, SS.grams(sp.remaining_g));
+      txt.title = spoolText(sp);
+      row.append(dot, txt, grams);
+      if (sl.feeding) {
+        row.append(SS.el("span", { class: "badge feeding" }, "Feeding"));
+      } else if (pendingId === sp.id) {
+        row.append(SS.el("span", { class: "badge muted" }, "Ready to load"));
+      } else {
+        row.append(
+          SS.el(
+            "button",
+            {
+              class: "btn small",
+              onclick: async () => {
+                try {
+                  await SS.loadSpool(sp.id);
+                  await load();
+                } catch (err) {
+                  SS.showError(err.message);
+                }
+              },
+            },
+            "Load"
+          )
+        );
+      }
+      card.append(row);
+    });
+    return card;
+  }
+
   async function renderSlots(slots) {
     const grid = document.getElementById("slots");
     if (!grid) return;
@@ -466,6 +531,14 @@
         grid.append(spoolCard(slot, spools));
       }
     });
+
+    let storage = null;
+    try {
+      storage = await SS.api("/api/storage");
+    } catch (e) {
+      storage = null;
+    }
+    printFromPlaces(storage).forEach((place) => grid.append(placeCard(place)));
   }
 
   function renderPrinter(printer) {
