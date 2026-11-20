@@ -22,6 +22,8 @@ _SPOOL_FIELDS = (
     "archived",
     "opened_at",
     "created_at",
+    "empty_spool_g",
+    "empty_spool_custom",
 )
 
 _SPOOL_SELECT = """
@@ -42,7 +44,9 @@ _SPOOL_SELECT = """
         s.notes,
         s.archived,
         s.opened_at,
-        s.created_at
+        s.created_at,
+        COALESCE(s.empty_spool_g, p.spool_weight_g) AS empty_spool_g,
+        s.empty_spool_g IS NOT NULL AS empty_spool_custom
     FROM spools AS s
     JOIN presets AS p ON s.preset_id = p.id
 """
@@ -108,6 +112,9 @@ def _spool_dict(row) -> dict:
         "archived": bool(row["archived"]),
         "opened_at": row["opened_at"],
         "created_at": row["created_at"],
+        # weight of the empty spool: this spool's own value if set (weigh dialog), else the preset's
+        "empty_spool_g": round(float(row["empty_spool_g"] or 0), 1),
+        "empty_spool_custom": bool(row["empty_spool_custom"]),
     }
 
 
@@ -476,17 +483,30 @@ def apply_usage(
     return _spool_dict(row) if row is not None else None
 
 
-def weigh_in(conn: sqlite3.Connection, spool_id: int, gross_g) -> dict:
+def weigh_in(conn: sqlite3.Connection, spool_id: int, gross_g, empty_spool_g=None,
+             filament_only: bool = False) -> dict:
+    """Set remaining filament from a scale reading.
+
+    gross_g is spool + filament on the scale, minus the empty spool (this spool's own
+    empty_spool_g if set, else the preset's spool_weight_g). Passing empty_spool_g also saves it
+    for this spool. filament_only=True means the reading is the filament alone."""
     row = _spool_row(conn, spool_id)
     if row is None:
         return None
 
-    spool = _spool_dict(row)
-    preset = get_preset(conn, spool["preset_id"])
-    if preset is None:
-        return spool
+    gross = float(gross_g)
+    if gross < 0:
+        raise ValueError("weight must be 0 or more")
+    if empty_spool_g is not None:
+        empty_value = float(empty_spool_g)
+        if empty_value < 0 or empty_value > 2000:
+            raise ValueError("empty spool weight must be between 0 and 2000 g")
+        with conn:
+            conn.execute("UPDATE spools SET empty_spool_g = ? WHERE id = ?", (empty_value, spool_id))
+        row = _spool_row(conn, spool_id)
 
-    net = max(0, float(gross_g) - float(preset["spool_weight_g"]))
+    spool = _spool_dict(row)
+    net = gross if filament_only else max(0.0, gross - spool["empty_spool_g"])
     delta = spool["remaining_g"] - net
     return apply_usage(conn, spool_id, delta, "manual")
 

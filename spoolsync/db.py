@@ -60,6 +60,10 @@ MIGRATIONS = [
     ALTER TABLE storage_slots ADD COLUMN materials TEXT;
     ALTER TABLE storage_slots ADD COLUMN required_for TEXT;
     """
+    ,
+    """
+    ALTER TABLE spools ADD COLUMN empty_spool_g REAL;
+    """
 ]
 
 

@@ -56,6 +56,8 @@ class SpoolPatch(BaseModel):
 
 class WeighBody(BaseModel):
     gross_g: float
+    empty_spool_g: Optional[float] = None
+    filament_only: bool = False
 
 
 class TagBody(BaseModel):
@@ -626,12 +628,9 @@ _SETTINGS_ALLOWED = {
 def weigh_spool(spool_id: int, body: WeighBody, conn=Depends(get_conn)) -> dict:
     _spool_or_404(conn, spool_id)
 
-    weigh = getattr(inventory, "weigh_spool", None)
-    if weigh is None:
-        weigh = inventory.weigh_in
-
     try:
-        return _spool_with_place(conn, weigh(conn, spool_id, body.gross_g))
+        return _spool_with_place(conn, inventory.weigh_in(conn, spool_id, body.gross_g,
+                                                          body.empty_spool_g, body.filament_only))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

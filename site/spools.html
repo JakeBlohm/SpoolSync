@@ -56,7 +56,12 @@
   <dialog id="dlg-weigh" data-spool-id="">
     <form id="form-weigh">
       <h2>Weigh spool</h2>
-      <label>Gross weight on the scale (g) <input type="number" id="weigh-gross" step="0.1" min="0" required></label>
+      <p class="meta" id="weigh-spool"></p>
+      <label>Weight on the scale (g) <input type="number" id="weigh-gross" step="0.1" min="0" required inputmode="decimal"></label>
+      <label class="check-row"><input type="checkbox" id="weigh-filament-only"> Filament only (weighed without the spool)</label>
+      <label id="weigh-empty-label">Empty spool weight (g) <input type="number" id="weigh-empty" step="1" min="0" max="2000"></label>
+      <p class="meta" id="weigh-empty-note"></p>
+      <p id="weigh-result"></p>
       <div class="dialog-actions"><button type="button" class="btn" id="weigh-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
     </form>
   </dialog>

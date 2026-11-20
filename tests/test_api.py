@@ -843,3 +843,23 @@ def test_load_flow_over_the_api(client):
                        json={"target_slot_id": holder["id"], "displaced": {"mode": "slot", "id": s4["slots"][1]["id"]}}).json()
     assert done["status"] == "loaded"
     assert client.get(f"/api/spools/{tpu['id']}").json()["place"]["label"] == "S4 · 2"
+
+
+def test_weigh_subtracts_the_empty_spool_and_remembers_a_custom_one(client):
+    # preset 12 = Generic PLA, empty spool 200 g in the seed
+    spool = client.post("/api/spools", json={"preset_id": 12, "colour_hex": "#C0C0C0", "remaining_g": 1000}).json()
+    assert spool["empty_spool_g"] == 200 and spool["empty_spool_custom"] is False
+
+    r = client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 900}).json()
+    assert r["remaining_g"] == 700
+
+    r = client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 900, "empty_spool_g": 145}).json()
+    assert r["remaining_g"] == 755 and r["empty_spool_g"] == 145 and r["empty_spool_custom"] is True
+
+    r = client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 845}).json()   # remembered
+    assert r["remaining_g"] == 700
+
+    r = client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 640, "filament_only": True}).json()
+    assert r["remaining_g"] == 640
+
+    assert client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 500, "empty_spool_g": -5}).status_code == 400

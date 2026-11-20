@@ -261,22 +261,52 @@
     }
   }
 
+  let weighSpool = null;
+
   function openWeigh(spool) {
     currentWeighId = spool.id;
+    weighSpool = spool;
     $("dlg-weigh").setAttribute("data-spool-id", String(spool.id));
+    $("weigh-spool").textContent = spoolLabel(spool) + " - now " + SS.grams(spool.remaining_g);
     $("weigh-gross").value = "";
+    $("weigh-filament-only").checked = false;
+    $("weigh-empty").value = spool.empty_spool_g !== undefined ? String(spool.empty_spool_g) : "";
+    $("weigh-empty-note").textContent = spool.empty_spool_custom
+      ? "Empty spool weight set for this spool."
+      : "From the " + (spool.preset_name || "preset") + " preset - change it if your empty spool weighs differently; it's remembered for this spool.";
+    updateWeighPreview();
     $("dlg-weigh").showModal();
+  }
+
+  function updateWeighPreview() {
+    const filamentOnly = $("weigh-filament-only").checked;
+    $("weigh-empty-label").hidden = filamentOnly;
+    $("weigh-empty-note").hidden = filamentOnly;
+    const gross = Number($("weigh-gross").value);
+    const empty = Number($("weigh-empty").value) || 0;
+    const out = $("weigh-result");
+    if ($("weigh-gross").value === "" || !Number.isFinite(gross)) {
+      out.textContent = "";
+      return;
+    }
+    const net = filamentOnly ? gross : Math.max(0, gross - empty);
+    out.textContent = filamentOnly
+      ? "Filament left: " + Math.round(net) + " g"
+      : Math.round(gross) + " g - " + Math.round(empty) + " g empty spool = " + Math.round(net) + " g filament left";
   }
 
   async function submitWeigh(event) {
     event.preventDefault();
     try {
       const gross = Number($("weigh-gross").value);
-      if (!Number.isFinite(gross) || gross < 0) throw new Error("Enter a gross weight in grams");
-      await SS.api("/api/spools/" + currentWeighId + "/weigh", {
-        method: "POST",
-        body: { gross_g: gross },
-      });
+      if (!Number.isFinite(gross) || gross < 0) throw new Error("Enter the weight in grams");
+      const filamentOnly = $("weigh-filament-only").checked;
+      const body = { gross_g: gross, filament_only: filamentOnly };
+      const empty = $("weigh-empty").value;
+      if (!filamentOnly && empty !== "" && weighSpool && Number(empty) !== Number(weighSpool.empty_spool_g)) {
+        body.empty_spool_g = Number(empty);
+      }
+      await SS.api("/api/spools/" + currentWeighId + "/weigh", { method: "POST", body });
       $("dlg-weigh").close();
       await loadSpools();
     } catch (err) {
@@ -392,6 +422,10 @@
     });
 
     $("btn-add-spool").addEventListener("click", openAdd);
+    ["weigh-gross", "weigh-empty", "weigh-filament-only"].forEach((id) => {
+      $(id).addEventListener("input", updateWeighPreview);
+      $(id).addEventListener("change", updateWeighPreview);
+    });
     $("add-cancel").addEventListener("click", () => $("dlg-add").close());
     $("weigh-cancel").addEventListener("click", () => $("dlg-weigh").close());
     $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
