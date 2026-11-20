@@ -61,9 +61,9 @@ class FakeAdapter(PrinterAdapter):
         status = {
             "print_stats": {"state": "standby"},
             "toolhead": {"homed_axes": "", "position": [0, 0, 0, 0]},
-            "extruder": {"temp": 24.5, "target": 0},
-            "heater_bed": {"temp": 23.8, "target": 0},
-            "temperature_sensor chamber_temp": {"temp": 25.1},
+            "extruder": {"temperature": 24.5, "target": 0},
+            "heater_bed": {"temperature": 23.8, "target": 0},
+            "temperature_sensor chamber_temp": {"temperature": 25.1},
             "output_pin LED": {"value": 0},
             "output_pin fan0": {"value": 0},
         }

@@ -36,9 +36,9 @@ def _printer_status(
     return {
         "print_stats": {"state": state},
         "toolhead": {"homed_axes": homed_axes, "position": list(position)},
-        "extruder": {"temp": extruder_temp, "target": extruder_target},
-        "heater_bed": {"temp": bed_temp, "target": bed_target},
-        "temperature_sensor chamber_temp": {"temp": chamber_temp},
+        "extruder": {"temperature": extruder_temp, "target": extruder_target},
+        "heater_bed": {"temperature": bed_temp, "target": bed_target},
+        "temperature_sensor chamber_temp": {"temperature": chamber_temp},
         "output_pin LED": {"value": led},
         "output_pin fan0": {"value": fan0},
     }
@@ -320,3 +320,26 @@ def test_control_macro_route(tmp_path):
     with _control_app(tmp_path) as client:
         resp = client.post("/api/control/macro", json={"name": "Motors off"})
         assert resp.status_code == 200
+
+
+def test_status_reads_klippers_temperature_field():
+    """Real Moonraker shape (K2, 20 Nov 2026): readings are `temperature`, not `temp` -
+    reading `temp` showed 0 °C for nozzle, bed and chamber on the real printer."""
+    from spoolsync.control import status
+    from spoolsync.printer.fake import FakeAdapter
+
+    adapter = FakeAdapter([])
+    adapter.status = {
+        "print_stats": {"state": "standby"},
+        "toolhead": {"homed_axes": "", "position": [0, 0, 0, 0]},
+        "extruder": {"temperature": 187.43, "target": 210.0, "power": 0.8},
+        "heater_bed": {"temperature": 41.27, "target": 60.0, "power": 1.0},
+        "temperature_sensor chamber_temp": {"temperature": 27.96, "measured_min_temp": 20.1},
+        "output_pin LED": {"value": 1.0},
+        "output_pin fan0": {"value": 0.0},
+    }
+    s = status(adapter)
+    assert s["extruder"] == {"temp": 187.4, "target": 210.0}
+    assert s["bed"] == {"temp": 41.3, "target": 60.0}
+    assert s["chamber_temp"] == 28.0
+    assert s["light"] is True

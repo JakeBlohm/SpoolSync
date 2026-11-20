@@ -43,6 +43,12 @@ def _require_ready(adapter) -> dict:
     return status
 
 
+def _temperature(obj: dict) -> float:
+    """Klipper reports the current reading as `temperature` (heaters and temperature_sensor
+    objects alike) - not `temp`, which made every reading show 0 °C on the real K2."""
+    return round(_number(obj.get("temperature")), 1)
+
+
 def status(adapter) -> dict:
     data = adapter.query(OBJECTS)
     if data is None:
@@ -66,14 +72,14 @@ def status(adapter) -> dict:
         "homed_axes": toolhead.get("homed_axes") or "",
         "position": position,
         "extruder": {
-            "temp": _number(extruder.get("temp")),
+            "temp": _temperature(extruder),
             "target": _number(extruder.get("target")),
         },
         "bed": {
-            "temp": _number(bed.get("temp")),
+            "temp": _temperature(bed),
             "target": _number(bed.get("target")),
         },
-        "chamber_temp": _number(chamber.get("temp")),
+        "chamber_temp": _temperature(chamber),
         "light": _number(led.get("value")) > 0,
         "part_fan": _number(fan0.get("value")),
     }
