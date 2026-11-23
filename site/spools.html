@@ -15,6 +15,7 @@
   <a class="brand" href="/">SpoolSync</a>
   <nav class="nav">
     <a href="/" data-nav="dashboard">Dashboard</a>
+    <a href="/files.html" data-nav="files">Files</a>
     <a href="/spools.html" data-nav="spools">Spools</a>
     <a href="/storage.html" data-nav="storage">Storage</a>
     <a href="/presets.html" data-nav="presets">Presets</a>
@@ -23,67 +24,94 @@
   </nav>
 </header>
 <main class="container">
-  <h1>Spools</h1>
+  <div class="page-head">
+    <h1>Spools</h1>
+    <button class="btn primary" id="btn-add-spool">＋ Add spool</button>
+  </div>
   <div class="error-banner" id="error"></div>
 
+  <div class="card stock-card">
+    <div class="card-head"><h2>In stock</h2><span class="meta" id="stock-total"></span></div>
+    <div class="stock-list" id="stock-list"></div>
+  </div>
+
   <div class="toolbar">
-    <input type="search" id="filter-q" placeholder="Search…">
+    <input type="search" id="filter-q" placeholder="Search colour, type, brand…">
     <select id="filter-material"><option value="">All materials</option></select>
     <select id="filter-brand"><option value="">All brands</option></select>
     <label><input type="checkbox" id="filter-low"> Low only</label>
     <label><input type="checkbox" id="filter-archived"> Archived</label>
-    <button class="btn primary" id="btn-add-spool">Add spool</button>
   </div>
 
   <div class="table-wrap">
-    <table>
-      <thead><tr><th></th><th>Label</th><th>Material</th><th>Remaining</th><th>%</th><th>Location</th><th>Actions</th></tr></thead>
+    <table class="spool-table">
+      <thead><tr><th></th><th>Type</th><th>Brand</th><th>Remaining</th><th>Location</th><th></th></tr></thead>
       <tbody id="spools-tbody"></tbody>
     </table>
   </div>
 
   <dialog id="dlg-add">
     <form id="form-add">
-      <h2>Add spool</h2>
-      <label>Preset <select id="add-preset" required></select></label>
-      <label>Colour <input type="color" id="add-colour" value="#000000"></label>
-      <label>Colour name <input type="text" id="add-colour-name"></label>
-      <label>Remaining (g) <input type="number" id="add-remaining" step="0.1" min="0"></label>
+      <h2>Add spools</h2>
+      <label>Type <select id="add-preset" required></select></label>
+      <div class="colour-row">
+        <label>Colour <input type="color" id="add-colour" value="#000000"></label>
+        <label>Colour name <input type="text" id="add-colour-name" placeholder="auto"></label>
+      </div>
+      <div class="quick-colours" id="add-quick"></div>
+      <div class="form-grid">
+        <label>Finish <select id="add-finish"></select></label>
+        <label>How many <input type="number" id="add-qty" min="1" max="50" value="1"></label>
+        <label class="full">Filament on each (g) <input type="number" id="add-remaining" step="1" min="0"></label>
+      </div>
       <div id="add-place"></div>
       <label>Notes <textarea id="add-notes"></textarea></label>
-      <div class="dialog-actions"><button type="button" class="btn" id="add-cancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-weigh" data-spool-id="">
-    <form id="form-weigh">
-      <h2>Weigh spool</h2>
-      <p class="meta" id="weigh-spool"></p>
-      <label>Weight on the scale (g) <input type="number" id="weigh-gross" step="0.1" min="0" required inputmode="decimal"></label>
-      <label class="check-row"><input type="checkbox" id="weigh-filament-only"> Filament only (weighed without the spool)</label>
-      <label id="weigh-empty-label">Empty spool weight (g) <input type="number" id="weigh-empty" step="1" min="0" max="2000"></label>
-      <p class="meta" id="weigh-empty-note"></p>
-      <p id="weigh-result"></p>
-      <div class="dialog-actions"><button type="button" class="btn" id="weigh-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+      <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="add-cancel">Cancel</button><button type="submit" class="btn primary" id="add-submit">Add</button></div>
     </form>
   </dialog>
 
   <dialog id="dlg-edit" data-spool-id="">
     <form id="form-edit">
-      <h2>Edit spool</h2>
-      <label>Colour <input type="color" id="edit-colour" value="#000000"></label>
-      <label>Colour name <input type="text" id="edit-colour-name"></label>
-      <div id="edit-place"></div>
+      <h2 id="edit-title">Edit spool</h2>
+      <fieldset>
+        <legend>Filament</legend>
+        <label>Type <select id="edit-preset"></select></label>
+        <div class="colour-row">
+          <label>Colour <input type="color" id="edit-colour" value="#000000"></label>
+          <label>Colour name <input type="text" id="edit-colour-name" placeholder="auto"></label>
+        </div>
+        <label>Finish <select id="edit-finish"></select></label>
+      </fieldset>
+      <fieldset>
+        <legend>Location</legend>
+        <div id="edit-place"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Weight</legend>
+        <div class="weigh-now"><span id="edit-now" class="mono"></span><div class="bar"><span id="edit-now-bar"></span></div></div>
+        <label>Weigh it - scale reading (g) <input type="number" id="weigh-gross" step="0.1" min="0" inputmode="decimal" placeholder="leave blank to keep"></label>
+        <label class="check-row"><input type="checkbox" id="weigh-filament-only"> Filament only (weighed without the spool)</label>
+        <label id="weigh-empty-label">Empty spool weight (g) <input type="number" id="weigh-empty" step="1" min="0" max="2000"></label>
+        <p class="meta" id="weigh-empty-note"></p>
+        <p id="weigh-result"></p>
+        <label>Warn when below (g) <input type="number" id="edit-low" step="1" min="0"></label>
+      </fieldset>
       <label>Notes <textarea id="edit-notes"></textarea></label>
-      <label>Low threshold (g) <input type="number" id="edit-low" step="0.1" min="0"></label>
-      <div class="dialog-actions"><button type="button" class="btn" id="edit-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" id="edit-delete">Delete</button>
+        <button type="button" class="btn" id="edit-archive">Archive</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="edit-cancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
     </form>
   </dialog>
 
   <dialog id="move-dialog" data-spool-id="">
     <h2>Move spool</h2>
+    <p class="meta" id="move-what"></p>
     <div id="move-place"></div>
-    <div class="dialog-actions"><button type="button" class="btn primary" id="move-confirm">Move</button><button type="button" class="btn" id="move-cancel">Cancel</button></div>
+    <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="move-cancel">Cancel</button><button type="button" class="btn primary" id="move-confirm">Move</button></div>
   </dialog>
 </main>
 <script src="/js/api.js"></script>

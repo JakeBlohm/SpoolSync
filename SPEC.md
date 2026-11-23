@@ -1214,3 +1214,43 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   Load body `loaded_on_printer: true` = it's already on the printer, feed now. Dashboard External card shows it.
 - `boxsInfo.colorMatch` ([{id: "T1A", boxId, materialId}, ...] = G-code filament -> box/slot) is saved into the
   running print's `prints.box_meta.color_match` - the data needed to replace the SPEC 11 slot guess once a CFS exists.
+
+## 18. v6 polish (23 Nov 2026, Claude in chat) - beats older sections where they differ
+
+### 18.1 Spools
+- Finish per spool: `spools.finish` (migration 6) - one of "", matte, silk, transparent, glow, marble,
+  sparkle, metallic, wood, carbon, rainbow. Empty = guessed from the preset name + colour name
+  (`inventory.guess_finish`, "Generic PLA Matt" -> matte). API returns `finish` + `finish_custom`.
+- `POST /api/spools/{id}/clone` (optional `{slot_id|group_id}`) -> new full spool, same preset, colour,
+  colour name, finish, notes, low threshold and remembered empty-spool weight.
+- `DELETE /api/spools/{id}?permanent=1` deletes for good (usage rows, CFS/storage placement too).
+  Plain DELETE still archives. `PATCH {archived: 0}` restores.
+- Page: "In stock" summary groups non-archived spools by material + finish + colour name (click = filter);
+  table columns chip | Type | Brand | Remaining | Location; colour name only on the chip's hover;
+  chip = rounded square with finish overlay + moisture dot (green dry / grey ok / orange needs drying);
+  one Load/Unload button that flips; weigh lives in Edit; Add takes "How many".
+
+### 18.2 Presets
+- `PATCH /api/presets/{id}` edits any column (CFS code format still checked; blank code = unchanged).
+- `DELETE /api/presets/{id}` -> 204, 409 while spools use it. `GET /api/presets` adds `spool_count`.
+- `create_preset` defaults net 1000 g / empty spool 200 g and requires name, brand, material (was a 500).
+
+### 18.3 Dashboard
+- Top: job card (thumbnail, file name without folders, folder, progress bar, printing-for, time left,
+  done-at, filament). `/api/printer` adds `job` {name, folder, path, progress, print_duration,
+  time_left (from progress, only after 2 % and 60 s), filament_used_m}. Snapshot gains
+  `print_duration` and `filament_used_mm` from print_stats.
+- Camera + Control under it, Filament below. Camera iframe is only rebuilt when its URL changes.
+  Control is built once and updated in place (typing a target isn't wiped by the 2 s poll); nozzle/bed
+  targets have Set buttons (they were never sent before).
+
+### 18.4 Files tab (`files.html`, `spoolsync/files.py`)
+- `MoonrakerFiles` (real printer) / `LocalFiles` (fake adapter, `data/gcodes`). Paths are relative to
+  the gcodes root; `..`, `.`, `~` refused.
+- API: `GET /api/files?path=` {dirs, files[name,size,modified,estimated_time,filament_weight,
+  has_thumbnail], kind, printing}; `GET /api/files/thumb|meta|download?path=`; `POST /api/files/upload`
+  (multipart, many `file` + `path`); `POST /api/files/folder {path}`; `POST /api/files/move {source,dest}`
+  (rename = move); `DELETE /api/files?path=&dir=1` (409 for the printing file); `POST /api/files/print
+  {path}` (409 while printing).
+- UI: breadcrumbs, upload button + drop files anywhere (progress bars), drag a row onto a folder or a
+  breadcrumb to move, Rename/move dialog with folder browser, download, delete, Print with confirm.

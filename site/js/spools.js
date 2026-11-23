@@ -1,348 +1,385 @@
 (function () {
   const SS = window.SS;
   let spools = [];
+  let allSpools = [];
   let presets = [];
-  let currentEditId = null;
-  let currentWeighId = null;
-  let currentMoveId = null;
+  let stockKey = null;        // a stock group picked from "In stock"
+  let editing = null;          // spool being edited
+  let moving = null;
+  let addPicker = null;
+  let editPicker = null;
+  let movePicker = null;
   let searchTimer = null;
 
-  function $(id) {
-    return document.getElementById(id);
-  }
+  const $ = (id) => document.getElementById(id);
+  const QUICK = ["#000000", "#ffffff", "#8c8c8c", "#d32f2f", "#f57c00", "#fdd835", "#2e7d32", "#1e63d6", "#7b1fa2", "#f48fb1", "#6b4226", "#c9a227"];
 
   function presetById(id) {
-    return presets.find((preset) => String(preset.id) === String(id)) || null;
+    return presets.find((p) => String(p.id) === String(id)) || null;
   }
 
-  function safeColour(value, fallback) {
-    return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : fallback;
+  function safeColour(v, fallback) {
+    return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : fallback;
   }
 
-  function spoolLabel(spool) {
-    if (spool.label) return spool.label;
-    if (spool.name) return spool.name;
-    const preset = presetById(spool.preset_id);
-    const parts = [
-      spool.brand || (preset && preset.brand),
-      spool.material || (preset && preset.material),
-      spool.colour_name,
-    ].filter(Boolean);
-    return parts.length ? parts.join(" ") : "Spool " + spool.id;
+  function typeText(s) {
+    return [s.material, s.finish ? SS.cap(s.finish) : ""].filter(Boolean).join(" ");
   }
 
-  function spoolMaterial(spool) {
-    if (spool.material) return spool.material;
-    const preset = presetById(spool.preset_id);
-    return preset && preset.material ? preset.material : "";
+  function fullName(s) {
+    return [SS.spoolColourName(s), typeText(s), s.brand ? "· " + s.brand : ""].filter(Boolean).join(" ");
   }
 
-  function spoolColour(spool) {
-    const preset = presetById(spool.preset_id);
-    return safeColour(spool.colour_hex, safeColour(preset && preset.colour_hex, "#ccc"));
+  function onPrinter(s) {
+    const p = s.place || {};
+    return !!p.feeding || p.kind === "printer" || p.kind === "cfs";
   }
 
-  function remainingG(spool) {
-    const value = spool.remaining_g;
-    return value === null || value === undefined ? 0 : Number(value) || 0;
+  function stockGroupKey(s) {
+    return [String(s.material || "").toUpperCase(), s.finish || "", SS.spoolColourName(s).toLowerCase()].join("|");
   }
 
-  function isLow(spool) {
-    if (spool.low !== null && spool.low !== undefined) return Boolean(spool.low);
-    const threshold = Number(spool.low_threshold_g);
-    return Number.isFinite(threshold) && remainingG(spool) <= threshold;
-  }
-
-  function percent(spool) {
-    const value = Number(spool.percent);
-    if (!Number.isFinite(value)) return 0;
-    return Math.max(0, Math.min(100, value));
-  }
-
-  function ensureTableHeaders() {
-    const table = document.querySelector(".table-wrap table");
-    if (!table || !table.tHead || !table.tHead.rows.length) return;
-    const headRow = table.tHead.rows[0];
-
-    const hasHeader = (text) =>
-      Array.from(headRow.cells).some((cell) => cell.textContent.trim() === text);
-
-    const insertBeforeActions = (th) => {
-      const actionsIndex = Array.from(headRow.cells).findIndex(
-        (cell) => cell.textContent.trim() === "Actions"
-      );
-      if (actionsIndex >= 0) headRow.insertBefore(th, headRow.cells[actionsIndex]);
-      else headRow.append(th);
-    };
-
-    if (!hasHeader("Location")) insertBeforeActions(SS.el("th", {}, "Location"));
-    if (!hasHeader("Moisture")) insertBeforeActions(SS.el("th", {}, "Moisture"));
-  }
-
+  // ---- data ------------------------------------------------------------------------------
   async function loadPresets() {
     presets = await SS.api("/api/presets");
-    const matSel = $("filter-material");
-    const brandSel = $("filter-brand");
-    const addPresetSel = $("add-preset");
-
     const mats = [...new Set(presets.map((p) => p.material).filter(Boolean))].sort();
     const brands = [...new Set(presets.map((p) => p.brand).filter(Boolean))].sort();
-
+    const matSel = $("filter-material");
+    const brandSel = $("filter-brand");
+    matSel.length = 1;
+    brandSel.length = 1;
     mats.forEach((m) => matSel.append(SS.el("option", { value: m }, m)));
     brands.forEach((b) => brandSel.append(SS.el("option", { value: b }, b)));
+    fillPresetSelect($("add-preset"));
+    fillPresetSelect($("edit-preset"));
+    [$("add-finish"), $("edit-finish")].forEach((sel) => {
+      sel.textContent = "";
+      SS.FINISHES.forEach((f) => sel.append(SS.el("option", { value: f }, f ? SS.cap(f) : "Plain / auto")));
+    });
+  }
 
-    addPresetSel.textContent = "";
-    if (!presets.length) {
-      const option = SS.el("option", { value: "" }, "No presets");
-      option.disabled = true;
-      addPresetSel.append(option);
-    } else {
-      presets.forEach((p) =>
-        addPresetSel.append(SS.el("option", { value: String(p.id) }, p.name || "Preset " + p.id))
+  function fillPresetSelect(sel) {
+    sel.textContent = "";
+    const byMat = {};
+    presets.forEach((p) => (byMat[p.material || "Other"] = byMat[p.material || "Other"] || []).push(p));
+    Object.keys(byMat).sort().forEach((mat) => {
+      const group = SS.el("optgroup", { label: mat });
+      byMat[mat].sort((a, b) => (a.name || "").localeCompare(b.name || "")).forEach((p) =>
+        group.append(SS.el("option", { value: String(p.id) }, p.name || "Preset " + p.id))
       );
-    }
+      sel.append(group);
+    });
   }
 
   async function loadSpools() {
-    SS.clearError();
     const params = new URLSearchParams();
     const q = $("filter-q").value.trim();
-    const mat = $("filter-material").value;
-    const brand = $("filter-brand").value;
-    const low = $("filter-low").checked;
+    if ($("filter-material").value) params.set("material", $("filter-material").value);
+    if ($("filter-brand").value) params.set("brand", $("filter-brand").value);
+    if ($("filter-low").checked) params.set("low", "1");
     const archived = $("filter-archived").checked;
-
-    if (q) params.set("q", q);
-    if (mat) params.set("material", mat);
-    if (brand) params.set("brand", brand);
-    if (low) params.set("low", "1");
     if (archived) params.set("archived", "1");
-
     const query = params.toString();
-    spools = await SS.api("/api/spools" + (query ? "?" + query : ""));
+    const [list, all] = await Promise.all([
+      SS.api("/api/spools" + (query ? "?" + query : "")),
+      SS.api("/api/spools?archived=0"),
+    ]);
+    allSpools = all;
+    spools = list.filter((s) => {
+      if (stockKey && stockGroupKey(s) !== stockKey) return false;
+      if (!q) return true;
+      const hay = [fullName(s), s.preset_name, s.notes, s.place && s.place.label].join(" ").toLowerCase();
+      return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+    });
+    SS.clearError();
+    renderStock();
     renderTable();
     openSpoolFromHash();
   }
 
+  function reload() {
+    return loadSpools().catch((err) => SS.showError(err.message));
+  }
+
   function openSpoolFromHash() {
-    const match = /^#spool-(\d+)$/.exec(location.hash);
-    if (!match) return;
-    const spool = spools.find((item) => Number(item.id) === Number(match[1]));
+    const m = /^#spool-(\d+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, "", location.pathname);
+    const spool = allSpools.find((s) => Number(s.id) === Number(m[1])) || spools.find((s) => Number(s.id) === Number(m[1]));
     if (spool) openEdit(spool);
   }
 
+  // ---- in stock summary ------------------------------------------------------------------
+  function renderStock() {
+    const groups = new Map();
+    allSpools.forEach((s) => {
+      const key = stockGroupKey(s);
+      const g = groups.get(key) || { key, sample: s, grams: 0, count: 0 };
+      g.grams += Number(s.remaining_g) || 0;
+      g.count += 1;
+      groups.set(key, g);
+    });
+    const list = $("stock-list");
+    list.textContent = "";
+    const sorted = [...groups.values()].sort((a, b) =>
+      String(a.sample.material).localeCompare(String(b.sample.material)) || b.grams - a.grams
+    );
+    sorted.forEach((g) => {
+      const s = g.sample;
+      const item = SS.el("button", { type: "button", class: "stock-item" + (stockKey === g.key ? " on" : ""), title: "Show only these" });
+      item.append(
+        SS.swatch({ colour_hex: s.colour_hex, colour_name: SS.spoolColourName(s), finish: s.finish }, "md"),
+        SS.el("span", { class: "si-name" }, typeText(s) + " " + SS.spoolColourName(s)),
+        SS.el("span", { class: "si-amt" }, SS.kg(g.grams))
+      );
+      if (g.count > 1) item.append(SS.el("span", { class: "si-count" }, "×" + g.count));
+      item.addEventListener("click", () => {
+        stockKey = stockKey === g.key ? null : g.key;
+        reload();
+      });
+      list.append(item);
+    });
+    if (!sorted.length) list.append(SS.el("span", { class: "meta" }, "Nothing in stock yet - add a spool."));
+    const total = allSpools.reduce((a, s) => a + (Number(s.remaining_g) || 0), 0);
+    $("stock-total").textContent = allSpools.length + " spools · " + SS.kg(total) + (stockKey ? " · showing one group (click it again to clear)" : "");
+  }
+
+  // ---- table -----------------------------------------------------------------------------
   function renderTable() {
-    ensureTableHeaders();
     const tbody = $("spools-tbody");
-    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
-
-    const table = document.querySelector(".table-wrap table");
-    const colspan =
-      table && table.tHead && table.tHead.rows.length
-        ? String(table.tHead.rows[0].cells.length)
-        : "8";
-
+    tbody.textContent = "";
     if (!spools.length) {
-      tbody.append(SS.el("tr", {}, SS.el("td", { colspan }, "No spools found")));
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "6", class: "empty-state" }, $("filter-archived").checked ? "No archived spools" : "No spools match")));
       return;
     }
+    spools.forEach((s) => tbody.append(row(s)));
+  }
 
-    spools.forEach((spool) => {
-      const pct = percent(spool);
-      const low = isLow(spool);
+  function row(s) {
+    const tr = SS.el("tr", { class: s.archived ? "archived" : "" });
+    const pct = Math.max(0, Math.min(100, Number(s.percent) || 0));
+    const bar = SS.el("div", { class: s.low ? "bar low" : "bar" });
+    const fill = SS.el("span", {});
+    fill.style.width = pct + "%";
+    bar.append(fill);
+    bar.title = Math.round(pct) + "% of a full spool";
 
-      const bar = SS.el("div", { class: low ? "bar low" : "bar" });
-      const fill = SS.el("span", { class: low ? "low" : "" });
-      fill.style.width = Math.round(pct) + "%";
-      bar.append(fill);
+    const type = SS.el("td", {});
+    type.append(SS.el("div", { class: "type-main" }, typeText(s) || s.preset_name), SS.el("div", { class: "meta" }, SS.spoolColourName(s)));
 
-      const swatch = SS.el("div", { class: "swatch sm" });
-      swatch.style.background = spoolColour(spool);
+    const rem = SS.el("td", { class: "rem" });
+    const remTop = SS.el("div", { class: "mono" }, SS.grams(s.remaining_g));
+    if (s.low && !s.archived) remTop.append(" ", SS.el("span", { class: "badge warn" }, "Low"));
+    rem.append(remTop, bar);
 
-      const actions = SS.el("div", {});
-      actions.style.display = "flex";
-      actions.style.flexWrap = "wrap";
-      actions.style.gap = "6px";
+    const loc = SS.el("td", {});
+    const place = s.place || {};
+    let label = (place.label || "Unplaced").replace(/ · feeding$/, "");
+    if (place.kind === "cfs") label = "CFS " + label;
+    const top = SS.el("div", { class: "loc-main" }, label);
+    if (place.feeding) top.append(" ", SS.el("span", { class: "badge feeding" }, "Feeding"));
+    loc.append(top);
+    const moist = SS.el("div", { class: "meta" }, SS.moistureText(s) + (place.protection && place.protection !== "exposed" ? " · " + place.protection : ""));
+    moist.title = s.moisture !== undefined ? "Moisture estimate: " + Math.round(s.moisture * 100) + "% of the needs-drying level" : "";
+    loc.append(moist);
+
+    const actions = SS.el("div", { class: "btn-group" });
+    const b = (text, fn, cls) => SS.el("button", { class: "btn small" + (cls ? " " + cls : ""), type: "button", onclick: fn }, text);
+    if (s.archived) {
+      actions.append(b("Restore", () => restore(s), "primary"), b("Delete", () => remove(s), "danger"), b("Edit", () => openEdit(s)));
+    } else {
       actions.append(
-        SS.el("button", { class: "btn", type: "button", onclick: () => openMove(spool) }, "Move"),
-        SS.el("button", { class: "btn", type: "button", onclick: () => loadSpool(spool) }, "Load"),
-        SS.el("button", { class: "btn", type: "button", onclick: () => unloadSpool(spool) }, "Unload"),
-        SS.el("button", { class: "btn", type: "button", onclick: () => openWeigh(spool) }, "Weigh"),
-        SS.el("button", { class: "btn", type: "button", onclick: () => openEdit(spool) }, "Edit"),
-        SS.el("button", { class: "btn", type: "button", onclick: () => archiveSpool(spool) }, "Archive")
+        onPrinter(s) ? b("Unload", () => unloadSpool(s)) : b("Load", () => loadSpool(s)),
+        b("Move", () => openMove(s)),
+        b("Clone", () => cloneSpool(s)),
+        b("Edit", () => openEdit(s))
       );
+    }
 
-      const label = spoolLabel(spool) + (spool.archived ? " (archived)" : "");
-      const place = spool.place || {};
-      const placeLabel = place.label ? String(place.label) : "";
-      const locationNote = spool.location ? String(spool.location) : "";
-      const locationCell = SS.el("td", {});
-      if (placeLabel) locationCell.append(SS.el("span", {}, placeLabel));
-      if (locationNote && locationNote !== placeLabel) {
-        if (placeLabel) locationCell.append(SS.el("span", { class: "meta" }, " · "));
-        locationCell.append(SS.el("span", {}, locationNote));
-      }
+    tr.append(SS.el("td", { class: "c-chip" }, SS.swatch(s, "lg")), type, SS.el("td", {}, s.brand || ""), rem, loc, SS.el("td", { class: "actions" }, actions));
+    return tr;
+  }
 
-      tbody.append(
-        SS.el(
-          "tr",
-          {},
-          SS.el("td", {}, swatch),
-          SS.el("td", {}, label),
-          SS.el("td", {}, spoolMaterial(spool)),
-          SS.el("td", {}, SS.el("div", {}, SS.grams(remainingG(spool)), bar)),
-          SS.el("td", {}, Math.round(pct) + "%"),
-          locationCell,
-          SS.el("td", {}, SS.moistureBadge(spool)),
-          SS.el("td", {}, actions)
-        )
-      );
+  // ---- actions ---------------------------------------------------------------------------
+  async function run(fn) {
+    try {
+      await fn();
+      await loadSpools();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  const loadSpool = (s) => run(() => SS.loadSpool(s.id));
+  const unloadSpool = (s) => run(() => SS.api("/api/spools/" + s.id + "/unload", { method: "POST", body: { slot_id: null } }));
+  const restore = (s) => run(() => SS.api("/api/spools/" + s.id, { method: "PATCH", body: { archived: 0 } }));
+
+  function cloneSpool(s) {
+    return run(async () => {
+      const c = await SS.api("/api/spools/" + s.id + "/clone", { method: "POST" });
+      SS.showInfo("Added another " + fullName(c) + " (full, unplaced) - use Move to put it somewhere.");
     });
   }
 
-  function applyAddPresetDefaults() {
-    const preset = presetById($("add-preset").value);
-    if (!preset) return;
-    $("add-colour").value = safeColour(preset.colour_hex, "#000000");
-    const net = Number(preset.net_weight_g);
-    if (Number.isFinite(net) && net > 0) $("add-remaining").value = String(net);
+  async function remove(s) {
+    if (!window.confirm("Delete " + fullName(s) + " for good?\nIts usage history goes too. This can't be undone.")) return false;
+    await run(() => SS.api("/api/spools/" + s.id + "?permanent=1", { method: "DELETE" }));
+    return true;
   }
-
-  let addPicker = null;
-  let editPicker = null;
-  let movePicker = null;
 
   async function mountPicker(boxId, spool) {
     const box = $(boxId);
-    while (box.firstChild) box.removeChild(box.firstChild);
+    box.textContent = "";
     const storage = (await SS.api("/api/storage")) || {};
     const picker = SS.placeSelect(storage, spool ? spool.place : null, spool ? spool.id : null);
     box.append(picker.element);
     return picker;
   }
 
+  // ---- add -------------------------------------------------------------------------------
+  function applyAddPreset() {
+    const p = presetById($("add-preset").value);
+    if (!p) return;
+    $("add-colour").value = safeColour(p.colour_hex, "#000000");
+    $("add-remaining").value = p.net_weight_g ? String(p.net_weight_g) : "";
+    $("add-finish").value = "";
+    const auto = SS.guessFinish(p.name);
+    $("add-finish").options[0].textContent = auto ? "Auto (" + SS.cap(auto) + ")" : "Plain / auto";
+    updateNamePlaceholder("add");
+  }
+
+  function updateNamePlaceholder(prefix) {
+    $(prefix + "-colour-name").placeholder = SS.colourName($(prefix + "-colour").value) || "auto";
+  }
+
   async function openAdd() {
     $("form-add").reset();
+    $("add-qty").value = "1";
+    const last = localStorage.getItem("spoolsync_last_preset");
+    if (last && presetById(last)) $("add-preset").value = last;
+    else {
+      const counts = {};
+      allSpools.forEach((s) => (counts[s.preset_id] = (counts[s.preset_id] || 0) + 1));
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+      if (top) $("add-preset").value = top[0];
+    }
+    applyAddPreset();
     try {
       addPicker = await mountPicker("add-place", null);
     } catch (err) {
       SS.showError(err.message);
     }
-    const addPresetSel = $("add-preset");
-    if (!addPresetSel.value && presets.length) addPresetSel.value = String(presets[0].id);
-    applyAddPresetDefaults();
     $("dlg-add").showModal();
   }
 
   async function submitAdd(event) {
     event.preventDefault();
+    const qty = Math.max(1, Math.min(50, Number($("add-qty").value) || 1));
+    const remaining = $("add-remaining").value;
+    const name = $("add-colour-name").value.trim() || SS.colourName($("add-colour").value);
+    const body = {
+      preset_id: Number($("add-preset").value),
+      colour_hex: $("add-colour").value,
+      colour_name: name,
+      finish: $("add-finish").value,
+      notes: $("add-notes").value.trim(),
+    };
+    if (remaining !== "") body.remaining_g = Number(remaining);
+    localStorage.setItem("spoolsync_last_preset", String(body.preset_id));
+    const place = addPicker ? addPicker.value() : {};
+    $("add-submit").disabled = true;
     try {
-      const remaining = $("add-remaining").value;
-      const created = await SS.api("/api/spools", {
-        method: "POST",
-        body: {
-          preset_id: Number($("add-preset").value),
-          colour_hex: $("add-colour").value,
-          colour_name: $("add-colour-name").value.trim(),
-          remaining_g: remaining === "" ? null : Number(remaining),
-          notes: $("add-notes").value.trim(),
-        },
-      });
-      if (addPicker && created && created.id) {
-        const place = addPicker.value();
+      let unplaced = 0;
+      for (let i = 0; i < qty; i += 1) {
+        const created = await SS.api("/api/spools", { method: "POST", body });
         if (place.slot_id || place.group_id) {
-          await SS.api("/api/spools/" + created.id + "/move", { method: "POST", body: place });
+          // one spool per slot; a slotless group (shelf) takes them all
+          if (i === 0 || place.group_id) {
+            await SS.api("/api/spools/" + created.id + "/move", { method: "POST", body: place });
+          } else unplaced += 1;
         }
       }
       $("dlg-add").close();
+      if (unplaced) SS.showInfo(`Added ${qty}. A slot holds one spool, so ${unplaced} ${unplaced === 1 ? "is" : "are"} unplaced - use Move.`);
       await loadSpools();
     } catch (err) {
       SS.showError(err.message);
+    } finally {
+      $("add-submit").disabled = false;
     }
   }
 
-  let weighSpool = null;
-
-  function openWeigh(spool) {
-    currentWeighId = spool.id;
-    weighSpool = spool;
-    $("dlg-weigh").setAttribute("data-spool-id", String(spool.id));
-    $("weigh-spool").textContent = spoolLabel(spool) + " - now " + SS.grams(spool.remaining_g);
+  // ---- edit (with weigh) -------------------------------------------------------------
+  async function openEdit(s) {
+    editing = s;
+    $("edit-title").textContent = fullName(s);
+    $("edit-preset").value = String(s.preset_id);
+    $("edit-colour").value = safeColour(s.colour_hex, "#000000");
+    $("edit-colour-name").value = s.colour_name || "";
+    updateNamePlaceholder("edit");
+    $("edit-finish").value = s.finish_custom ? s.finish : "";
+    $("edit-finish").options[0].textContent = s.finish && !s.finish_custom ? "Auto (" + SS.cap(s.finish) + ")" : "Plain / auto";
+    $("edit-notes").value = s.notes || "";
+    $("edit-low").value = s.low_threshold_g === null || s.low_threshold_g === undefined ? "" : String(Math.round(s.low_threshold_g));
+    $("edit-now").textContent = SS.grams(s.remaining_g) + " left";
+    $("edit-now-bar").style.width = Math.max(0, Math.min(100, Number(s.percent) || 0)) + "%";
     $("weigh-gross").value = "";
     $("weigh-filament-only").checked = false;
-    $("weigh-empty").value = spool.empty_spool_g !== undefined ? String(spool.empty_spool_g) : "";
-    $("weigh-empty-note").textContent = spool.empty_spool_custom
+    $("weigh-empty").value = s.empty_spool_g !== undefined ? String(s.empty_spool_g) : "";
+    $("weigh-empty-note").textContent = s.empty_spool_custom
       ? "Empty spool weight set for this spool."
-      : "From the " + (spool.preset_name || "preset") + " preset - change it if your empty spool weighs differently; it's remembered for this spool.";
+      : "From the " + (s.preset_name || "preset") + " preset - change it if your empty spool weighs differently.";
+    $("edit-archive").textContent = s.archived ? "Restore" : "Archive";
     updateWeighPreview();
-    $("dlg-weigh").showModal();
-  }
-
-  function updateWeighPreview() {
-    const filamentOnly = $("weigh-filament-only").checked;
-    $("weigh-empty-label").hidden = filamentOnly;
-    $("weigh-empty-note").hidden = filamentOnly;
-    const gross = Number($("weigh-gross").value);
-    const empty = Number($("weigh-empty").value) || 0;
-    const out = $("weigh-result");
-    if ($("weigh-gross").value === "" || !Number.isFinite(gross)) {
-      out.textContent = "";
-      return;
-    }
-    const net = filamentOnly ? gross : Math.max(0, gross - empty);
-    out.textContent = filamentOnly
-      ? "Filament left: " + Math.round(net) + " g"
-      : Math.round(gross) + " g - " + Math.round(empty) + " g empty spool = " + Math.round(net) + " g filament left";
-  }
-
-  async function submitWeigh(event) {
-    event.preventDefault();
     try {
-      const gross = Number($("weigh-gross").value);
-      if (!Number.isFinite(gross) || gross < 0) throw new Error("Enter the weight in grams");
-      const filamentOnly = $("weigh-filament-only").checked;
-      const body = { gross_g: gross, filament_only: filamentOnly };
-      const empty = $("weigh-empty").value;
-      if (!filamentOnly && empty !== "" && weighSpool && Number(empty) !== Number(weighSpool.empty_spool_g)) {
-        body.empty_spool_g = Number(empty);
-      }
-      await SS.api("/api/spools/" + currentWeighId + "/weigh", { method: "POST", body });
-      $("dlg-weigh").close();
-      await loadSpools();
-    } catch (err) {
-      SS.showError(err.message);
-    }
-  }
-
-  async function openEdit(spool) {
-    currentEditId = spool.id;
-    $("dlg-edit").setAttribute("data-spool-id", String(spool.id));
-    $("edit-colour").value = safeColour(spool.colour_hex, "#000000");
-    $("edit-colour-name").value = spool.colour_name || "";
-    $("edit-notes").value = spool.notes || "";
-    $("edit-low").value = spool.low_threshold_g === null || spool.low_threshold_g === undefined ? "" : String(spool.low_threshold_g);
-    try {
-      editPicker = await mountPicker("edit-place", spool);
+      editPicker = await mountPicker("edit-place", s);
     } catch (err) {
       SS.showError(err.message);
     }
     $("dlg-edit").showModal();
   }
 
+  function updateWeighPreview() {
+    const filamentOnly = $("weigh-filament-only").checked;
+    $("weigh-empty-label").hidden = filamentOnly;
+    $("weigh-empty-note").hidden = filamentOnly;
+    const raw = $("weigh-gross").value;
+    const gross = Number(raw);
+    const empty = Number($("weigh-empty").value) || 0;
+    const out = $("weigh-result");
+    if (raw === "" || !Number.isFinite(gross)) {
+      out.textContent = "";
+      return;
+    }
+    const net = filamentOnly ? gross : Math.max(0, gross - empty);
+    out.textContent = filamentOnly
+      ? "→ " + Math.round(net) + " g filament left"
+      : Math.round(gross) + " − " + Math.round(empty) + " g spool = " + Math.round(net) + " g filament left";
+  }
+
   async function submitEdit(event) {
     event.preventDefault();
+    const s = editing;
     try {
       const body = {
         colour_hex: $("edit-colour").value,
         colour_name: $("edit-colour-name").value.trim(),
+        finish: $("edit-finish").value,
         notes: $("edit-notes").value.trim(),
       };
-      const low = $("edit-low").value;
-      if (low !== "") body.low_threshold_g = Number(low);
-
-      await SS.api("/api/spools/" + currentEditId, { method: "PATCH", body });
+      if (String(s.preset_id) !== $("edit-preset").value) body.preset_id = Number($("edit-preset").value);
+      if ($("edit-low").value !== "") body.low_threshold_g = Number($("edit-low").value);
+      await SS.api("/api/spools/" + s.id, { method: "PATCH", body });
+      const raw = $("weigh-gross").value;
+      if (raw !== "") {
+        const filamentOnly = $("weigh-filament-only").checked;
+        const w = { gross_g: Number(raw), filament_only: filamentOnly };
+        const empty = $("weigh-empty").value;
+        if (!filamentOnly && empty !== "" && Number(empty) !== Number(s.empty_spool_g)) w.empty_spool_g = Number(empty);
+        await SS.api("/api/spools/" + s.id + "/weigh", { method: "POST", body: w });
+      }
       if (editPicker && editPicker.changed()) {
-        await SS.api("/api/spools/" + currentEditId + "/move", { method: "POST", body: editPicker.value() });
+        await SS.api("/api/spools/" + s.id + "/move", { method: "POST", body: editPicker.value() });
       }
       $("dlg-edit").close();
       await loadSpools();
@@ -351,21 +388,26 @@
     }
   }
 
-  async function archiveSpool(spool) {
-    if (!window.confirm("Archive " + spoolLabel(spool) + "?")) return;
-    try {
-      await SS.api("/api/spools/" + spool.id, { method: "DELETE" });
-      await loadSpools();
-    } catch (err) {
-      SS.showError(err.message);
-    }
+  async function archiveFromEdit() {
+    const s = editing;
+    $("dlg-edit").close();
+    if (s.archived) return restore(s);
+    if (!window.confirm("Archive " + fullName(s) + "? (You can restore it from the Archived filter.)")) return;
+    await run(() => SS.api("/api/spools/" + s.id, { method: "DELETE" }));
   }
 
-  async function openMove(spool) {
-    currentMoveId = spool.id;
-    $("move-dialog").setAttribute("data-spool-id", String(spool.id));
+  async function deleteFromEdit() {
+    $("dlg-edit").close();
+    const done = await remove(editing);
+    if (!done) $("dlg-edit").showModal();
+  }
+
+  // ---- move ------------------------------------------------------------------------------
+  async function openMove(s) {
+    moving = s;
+    $("move-what").textContent = fullName(s);
     try {
-      movePicker = await mountPicker("move-place", spool);
+      movePicker = await mountPicker("move-place", s);
       $("move-dialog").showModal();
     } catch (err) {
       SS.showError(err.message);
@@ -373,10 +415,10 @@
   }
 
   async function submitMove() {
-    if (!currentMoveId || !movePicker) return;
+    if (!moving || !movePicker) return;
     try {
       if (movePicker.changed()) {
-        await SS.api("/api/spools/" + currentMoveId + "/move", { method: "POST", body: movePicker.value() });
+        await SS.api("/api/spools/" + moving.id + "/move", { method: "POST", body: movePicker.value() });
       }
       $("move-dialog").close();
       await loadSpools();
@@ -385,57 +427,40 @@
     }
   }
 
-
-  async function loadSpool(spool) {
-    try {
-      await SS.loadSpool(spool.id);
-      await loadSpools();
-    } catch (err) {
-      SS.showError(err.message);
-    }
-  }
-
-  async function unloadSpool(spool) {
-    try {
-      await SS.api("/api/spools/" + spool.id + "/unload", {
-        method: "POST",
-        body: { slot_id: null },
-      });
-      await loadSpools();
-    } catch (err) {
-      SS.showError(err.message);
-    }
-  }
-
+  // ---- wiring ----------------------------------------------------------------------------
   function bindEvents() {
     $("filter-q").addEventListener("input", () => {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => {
-        loadSpools().catch((err) => SS.showError(err.message));
-      }, 200);
+      searchTimer = setTimeout(reload, 200);
     });
-
-    ["filter-material", "filter-brand", "filter-low", "filter-archived"].forEach((id) => {
-      $(id).addEventListener("change", () => {
-        loadSpools().catch((err) => SS.showError(err.message));
-      });
-    });
-
+    ["filter-material", "filter-brand", "filter-low", "filter-archived"].forEach((id) => $(id).addEventListener("change", reload));
     $("btn-add-spool").addEventListener("click", openAdd);
+    $("add-cancel").addEventListener("click", () => $("dlg-add").close());
+    $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
+    $("edit-archive").addEventListener("click", archiveFromEdit);
+    $("edit-delete").addEventListener("click", deleteFromEdit);
+    $("move-confirm").addEventListener("click", submitMove);
+    $("move-cancel").addEventListener("click", () => $("move-dialog").close());
+    $("form-add").addEventListener("submit", submitAdd);
+    $("form-edit").addEventListener("submit", submitEdit);
+    $("add-preset").addEventListener("change", applyAddPreset);
+    ["add", "edit"].forEach((p) => $(p + "-colour").addEventListener("input", () => updateNamePlaceholder(p)));
     ["weigh-gross", "weigh-empty", "weigh-filament-only"].forEach((id) => {
       $(id).addEventListener("input", updateWeighPreview);
       $(id).addEventListener("change", updateWeighPreview);
     });
-    $("add-cancel").addEventListener("click", () => $("dlg-add").close());
-    $("weigh-cancel").addEventListener("click", () => $("dlg-weigh").close());
-    $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
-    $("move-confirm").addEventListener("click", submitMove);
-    $("move-cancel").addEventListener("click", () => $("move-dialog").close());
-
-    $("form-add").addEventListener("submit", submitAdd);
-    $("form-weigh").addEventListener("submit", submitWeigh);
-    $("form-edit").addEventListener("submit", submitEdit);
-    $("add-preset").addEventListener("change", applyAddPresetDefaults);
+    const quick = $("add-quick");
+    QUICK.forEach((hex) => {
+      const b = SS.el("button", { type: "button", title: SS.colourName(hex) });
+      b.style.background = hex;
+      b.addEventListener("click", () => {
+        $("add-colour").value = hex;
+        $("add-colour-name").value = "";
+        updateNamePlaceholder("add");
+      });
+      quick.append(b);
+    });
+    window.addEventListener("hashchange", openSpoolFromHash);
   }
 
   async function init() {
@@ -448,9 +473,6 @@
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();

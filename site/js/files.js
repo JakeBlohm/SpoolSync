@@ -1,0 +1,415 @@
+(function () {
+  const SS = window.SS;
+  const $ = (id) => document.getElementById(id);
+  let path = "";
+  let listing = { dirs: [], files: [] };
+  let printingFile = "";
+  let moveItem = null;     // {name, isDir}
+  let moveDest = "";
+  let printPath = null;
+
+  const join = (...parts) => parts.filter(Boolean).join("/");
+  const parent = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+  const baseName = (p) => p.slice(p.lastIndexOf("/") + 1);
+
+  function readHash() {
+    const h = decodeURIComponent(location.hash.replace(/^#/, ""));
+    return h.replace(/^\/+|\/+$/g, "");
+  }
+
+  function go(p) {
+    path = p;
+    const hash = p ? "#" + encodeURI(p) : "";
+    if (location.hash !== hash) history.pushState(null, "", location.pathname + hash);
+    load();
+  }
+
+  async function run(fn) {
+    try {
+      await fn();
+      await load();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function load() {
+    try {
+      listing = await SS.api("/api/files?path=" + encodeURIComponent(path));
+      SS.clearError();
+    } catch (err) {
+      SS.showError(err.message);
+      listing = { dirs: [], files: [] };
+    }
+    try {
+      const p = await SS.api("/api/printer");
+      printingFile = p && (p.state === "printing" || p.state === "paused") ? p.filename : "";
+    } catch (e) {
+      printingFile = "";
+    }
+    renderCrumbs();
+    render();
+  }
+
+  // ---- breadcrumbs (also drop targets) ---------------------------------------------------
+  function renderCrumbs() {
+    const nav = $("crumbs");
+    nav.textContent = "";
+    const parts = path ? path.split("/") : [];
+    const crumb = (label, target) => {
+      const b = SS.el("button", { type: "button" }, label);
+      b.addEventListener("click", () => go(target));
+      dropTarget(b, target);
+      return b;
+    };
+    if (!parts.length) nav.append(SS.el("span", { class: "here" }, "🏠 All files"));
+    else nav.append(crumb("🏠 All files", ""));
+    parts.forEach((part, i) => {
+      nav.append(SS.el("span", { class: "sep" }, "›"));
+      const target = parts.slice(0, i + 1).join("/");
+      nav.append(i === parts.length - 1 ? SS.el("span", { class: "here" }, part) : crumb(part, target));
+    });
+  }
+
+  // ---- table -----------------------------------------------------------------------------
+  function render() {
+    const q = $("file-q").value.trim().toLowerCase();
+    const match = (n) => !q || n.toLowerCase().includes(q);
+    const tbody = $("files-tbody");
+    tbody.textContent = "";
+    const dirs = (listing.dirs || []).filter((d) => match(d.name));
+    const files = (listing.files || []).filter((f) => match(f.name));
+    if (path) {
+      const up = SS.el("tr", { class: "folder" });
+      up.append(SS.el("td", { class: "f-icon" }, SS.el("div", { class: "file-thumb" }, "↰")), SS.el("td", { colspan: "4", class: "f-name" }, ".. (up)"));
+      up.addEventListener("click", () => go(parent(path)));
+      dropTarget(up, parent(path));
+      tbody.append(up);
+    }
+    dirs.forEach((d) => tbody.append(dirRow(d)));
+    files.forEach((f) => tbody.append(fileRow(f)));
+    if (!dirs.length && !files.length) {
+      tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "5", class: "empty-state" }, q ? "Nothing matches" : "This folder is empty - drop files here to upload")));
+    }
+  }
+
+  function when(ts) {
+    if (!ts) return "";
+    const d = new Date(Number(ts) * 1000);
+    const today = new Date();
+    const time = d.toTimeString().slice(0, 5);
+    if (d.toDateString() === today.toDateString()) return "Today " + time;
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" }) + " " + time;
+  }
+
+  function btn(text, fn, cls) {
+    return SS.el("button", {
+      class: "btn small" + (cls ? " " + cls : ""), type: "button",
+      onclick: (e) => { e.stopPropagation(); fn(); },
+    }, text);
+  }
+
+  function dirRow(d) {
+    const full = join(path, d.name);
+    const tr = SS.el("tr", { class: "folder", draggable: "true" });
+    const name = SS.el("td", { class: "f-name" }, d.name);
+    name.addEventListener("click", () => go(full));
+    const actions = SS.el("div", { class: "btn-group" });
+    actions.append(btn("Open", () => go(full)), btn("Rename / move", () => openMove(d.name, true)), btn("Delete", () => removeItem(d.name, true), "danger"));
+    tr.append(SS.el("td", { class: "f-icon" }, SS.el("div", { class: "file-thumb" }, "📁")), name,
+      SS.el("td", { class: "f-size meta" }, ""), SS.el("td", { class: "f-date meta" }, when(d.modified)), SS.el("td", { class: "actions" }, actions));
+    tr.addEventListener("dblclick", () => go(full));
+    dragSource(tr, full);
+    dropTarget(tr, full);
+    return tr;
+  }
+
+  function fileRow(f) {
+    const full = join(path, f.name);
+    const isPrinting = printingFile && printingFile === full;
+    const tr = SS.el("tr", { draggable: "true", class: isPrinting ? "printing-now" : "" });
+    const thumb = SS.el("div", { class: "file-thumb" }, "🧊");
+    if (f.has_thumbnail) {
+      const url = "/api/files/thumb?path=" + encodeURIComponent(full);
+      const img = new Image();
+      img.onload = () => {
+        thumb.textContent = "";
+        thumb.style.backgroundImage = `url("${url}")`;
+      };
+      img.loading = "lazy";
+      img.src = url;
+    }
+    const name = SS.el("td", {});
+    name.append(SS.el("div", { class: "f-name" }, f.name));
+    const bits = [];
+    if (f.estimated_time) bits.push("⏱ " + SS.duration(f.estimated_time));
+    if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g");
+    if (bits.length) name.append(SS.el("div", { class: "meta" }, bits.join(" · ")));
+
+    const actions = SS.el("div", { class: "btn-group" });
+    const printBtn = btn("Print", () => openPrint(full, f), "primary");
+    if (listing.printing) {
+      printBtn.disabled = true;
+      printBtn.title = "The printer is busy";
+    }
+    actions.append(
+      printBtn,
+      btn("Rename / move", () => openMove(f.name, false)),
+      btn("⬇", () => download(full)),
+      btn("Delete", () => removeItem(f.name, false), "danger")
+    );
+    tr.append(SS.el("td", { class: "f-icon" }, thumb), name, SS.el("td", { class: "f-size meta mono" }, SS.bytes(f.size)),
+      SS.el("td", { class: "f-date meta" }, when(f.modified)), SS.el("td", { class: "actions" }, actions));
+    dragSource(tr, full);
+    return tr;
+  }
+
+  // ---- drag & drop: move items onto folders / breadcrumbs ---------------------------------
+  let dragging = null;
+
+  function dragSource(el, full) {
+    el.addEventListener("dragstart", (e) => {
+      dragging = full;
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", full);
+    });
+    el.addEventListener("dragend", () => (dragging = null));
+  }
+
+  function dropTarget(el, folder) {
+    el.addEventListener("dragover", (e) => {
+      if (!dragging || dragging === folder || folder.startsWith(dragging + "/") || parent(dragging) === folder) return;
+      e.preventDefault();
+      el.classList.add("drop");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop"));
+    el.addEventListener("drop", (e) => {
+      el.classList.remove("drop");
+      if (!dragging) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const src = dragging;
+      dragging = null;
+      run(() => SS.api("/api/files/move", { method: "POST", body: { source: src, dest: join(folder, baseName(src)) } }));
+    });
+  }
+
+  // ---- upload (button + drop files from the computer) ------------------------------------
+  function uploadFiles(fileList) {
+    const files = [...fileList];
+    if (!files.length) return;
+    const target = path;
+    const box = $("uploads");
+    let pending = files.length;
+    files.forEach((file) => {
+      const rowEl = SS.el("div", { class: "upload-row" });
+      const bar = SS.el("div", { class: "bar accent" });
+      const fill = SS.el("span", {});
+      fill.style.width = "0%";
+      bar.append(fill);
+      const pct = SS.el("span", { class: "meta mono" }, "0%");
+      rowEl.append(SS.el("span", {}, file.name + " (" + SS.bytes(file.size) + ")"), bar, pct);
+      box.append(rowEl);
+
+      const form = new FormData();
+      form.append("path", target);
+      form.append("file", file, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/files/upload");
+      const token = localStorage.getItem("spoolsync_token");
+      if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
+      xhr.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const p = Math.round((e.loaded / e.total) * 100);
+        fill.style.width = p + "%";
+        pct.textContent = p < 100 ? p + "%" : "saving…";
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          pct.textContent = "✓";
+          setTimeout(() => rowEl.remove(), 2500);
+        } else {
+          let msg = "HTTP " + xhr.status;
+          try {
+            msg = JSON.parse(xhr.responseText).detail || msg;
+          } catch (e) { /* keep */ }
+          pct.textContent = "failed";
+          SS.showError(file.name + ": " + msg);
+        }
+        pending -= 1;
+        if (!pending && target === path) load();
+      };
+      xhr.onerror = () => {
+        pct.textContent = "failed";
+        SS.showError(file.name + ": upload failed");
+        pending -= 1;
+      };
+      xhr.send(form);
+    });
+  }
+
+  function bindDropzone() {
+    const zone = $("dropzone");
+    let depth = 0;
+    const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
+    document.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e)) return;
+      depth += 1;
+      zone.classList.add("over");
+    });
+    document.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) zone.classList.remove("over");
+    });
+    document.addEventListener("dragover", (e) => {
+      if (hasFiles(e)) e.preventDefault();
+    });
+    document.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      zone.classList.remove("over");
+      uploadFiles(e.dataTransfer.files);
+    });
+  }
+
+  // ---- folder / rename / move / delete / download ----------------------------------------
+  function newFolder() {
+    const name = window.prompt("New folder name");
+    if (!name || !name.trim()) return;
+    run(() => SS.api("/api/files/folder", { method: "POST", body: { path: join(path, name.trim()) } }));
+  }
+
+  function removeItem(name, isDir) {
+    const full = join(path, name);
+    const msg = isDir ? "Delete the folder " + name + " and everything in it?" : "Delete " + name + "?";
+    if (!window.confirm(msg)) return;
+    run(() => SS.api("/api/files?path=" + encodeURIComponent(full) + (isDir ? "&dir=1" : ""), { method: "DELETE" }));
+  }
+
+  async function download(full) {
+    try {
+      const headers = {};
+      const token = localStorage.getItem("spoolsync_token");
+      if (token) headers.Authorization = "Bearer " + token;
+      const res = await fetch("/api/files/download?path=" + encodeURIComponent(full), { headers });
+      if (!res.ok) throw new Error("Download failed (HTTP " + res.status + ")");
+      const blob = await res.blob();
+      const a = SS.el("a", { href: URL.createObjectURL(blob), download: baseName(full) });
+      document.body.append(a);
+      a.click();
+      setTimeout(() => {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+      }, 1000);
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function openMove(name, isDir) {
+    moveItem = { name, isDir, from: join(path, name) };
+    moveDest = path;
+    $("move-title").textContent = (isDir ? "Folder: " : "File: ") + name;
+    $("move-name").value = name;
+    await renderFolderPick();
+    $("dlg-move").showModal();
+    const input = $("move-name");
+    const dot = isDir ? -1 : name.lastIndexOf(".");
+    input.focus();
+    input.setSelectionRange(0, dot > 0 ? dot : name.length);
+  }
+
+  async function renderFolderPick() {
+    $("move-dest-label").textContent = moveDest || "All files";
+    const box = $("folder-pick");
+    box.textContent = "";
+    let sub = [];
+    try {
+      sub = (await SS.api("/api/files?path=" + encodeURIComponent(moveDest))).dirs || [];
+    } catch (err) {
+      SS.showError(err.message);
+    }
+    const item = (label, target, on) => {
+      const b = SS.el("button", { type: "button", class: on ? "on" : "" }, label);
+      b.addEventListener("click", () => {
+        moveDest = target;
+        renderFolderPick();
+      });
+      box.append(b);
+    };
+    if (moveDest) item("↰ Up to " + (parent(moveDest) || "All files"), parent(moveDest));
+    item("✓ " + (moveDest ? moveDest.split("/").pop() : "All files") + " (here)", moveDest, true);
+    sub.forEach((d) => {
+      const target = join(moveDest, d.name);
+      if (moveItem.isDir && (target === moveItem.from || target.startsWith(moveItem.from + "/"))) return;
+      item("📁 " + d.name, target);
+    });
+  }
+
+  async function submitMove(event) {
+    event.preventDefault();
+    const name = $("move-name").value.trim();
+    if (!name) return;
+    const dest = join(moveDest, name);
+    if (dest === moveItem.from) {
+      $("dlg-move").close();
+      return;
+    }
+    $("dlg-move").close();
+    run(() => SS.api("/api/files/move", { method: "POST", body: { source: moveItem.from, dest } }));
+  }
+
+  // ---- print -----------------------------------------------------------------------------
+  function openPrint(full, f) {
+    printPath = full;
+    $("print-name").textContent = f.name;
+    const bits = [SS.bytes(f.size)];
+    if (f.estimated_time) bits.push("about " + SS.duration(f.estimated_time));
+    if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g filament");
+    $("print-info").textContent = bits.join(" · ");
+    const thumb = $("print-thumb");
+    thumb.style.backgroundImage = "";
+    thumb.textContent = "🖨";
+    if (f.has_thumbnail) {
+      thumb.textContent = "";
+      thumb.style.backgroundImage = `url("/api/files/thumb?path=${encodeURIComponent(full)}")`;
+    }
+    $("dlg-print").showModal();
+  }
+
+  async function startPrint() {
+    $("dlg-print").close();
+    try {
+      await SS.api("/api/files/print", { method: "POST", body: { path: printPath } });
+      await load();
+      SS.showInfo("Print started: " + baseName(printPath) + " - follow it on the Dashboard.");
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  function bind() {
+    $("btn-refresh").addEventListener("click", load);
+    $("btn-folder").addEventListener("click", newFolder);
+    $("upload-input").addEventListener("change", (e) => {
+      uploadFiles(e.target.files);
+      e.target.value = "";
+    });
+    $("file-q").addEventListener("input", render);
+    $("move-cancel").addEventListener("click", () => $("dlg-move").close());
+    $("form-move").addEventListener("submit", submitMove);
+    $("print-cancel").addEventListener("click", () => $("dlg-print").close());
+    $("print-go").addEventListener("click", startPrint);
+    window.addEventListener("popstate", () => {
+      path = readHash();
+      load();
+    });
+    bindDropzone();
+  }
+
+  bind();
+  path = readHash();
+  load();
+})();

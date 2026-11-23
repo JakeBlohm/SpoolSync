@@ -61,6 +61,8 @@ class MoonrakerAdapter(PrinterAdapter):
                 slots=parsed["slots"],
                 loaded_slot=parsed["loaded_slot"],
                 box_meta=parsed.get("meta", {}),
+                print_duration=float(print_stats.get("print_duration", 0.0) or 0.0),
+                filament_used_mm=float(print_stats.get("filament_used", 0.0) or 0.0),
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return PrinterSnapshot(connected=False, state="offline")

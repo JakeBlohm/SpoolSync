@@ -24,7 +24,28 @@ _SPOOL_FIELDS = (
     "created_at",
     "empty_spool_g",
     "empty_spool_custom",
+    "finish",
 )
+
+# Finishes the UI can draw over the colour swatch. A spool's own value wins; otherwise it's
+# guessed from the preset name ("Generic PLA Matt" -> matte).
+FINISHES = ("", "matte", "silk", "transparent", "glow", "marble", "sparkle", "metallic",
+            "wood", "carbon", "rainbow")
+_FINISH_WORDS = (
+    ("silk", "silk"), ("matte", "matte"), ("matt", "matte"), ("transparent", "transparent"),
+    ("translucent", "transparent"), ("clear", "transparent"), ("glow", "glow"),
+    ("marble", "marble"), ("sparkle", "sparkle"), ("glitter", "sparkle"), ("galaxy", "sparkle"),
+    ("metal", "metallic"), ("wood", "wood"), ("-cf", "carbon"), (" cf", "carbon"),
+    ("carbon", "carbon"), ("rainbow", "rainbow"), ("multicolo", "rainbow"),
+)
+
+
+def guess_finish(*names: str) -> str:
+    text = " ".join(n for n in names if n).lower()
+    for word, finish in _FINISH_WORDS:
+        if word in text:
+            return finish
+    return ""
 
 _SPOOL_SELECT = """
     SELECT
@@ -46,7 +67,8 @@ _SPOOL_SELECT = """
         s.opened_at,
         s.created_at,
         COALESCE(s.empty_spool_g, p.spool_weight_g) AS empty_spool_g,
-        s.empty_spool_g IS NOT NULL AS empty_spool_custom
+        s.empty_spool_g IS NOT NULL AS empty_spool_custom,
+        s.finish
     FROM spools AS s
     JOIN presets AS p ON s.preset_id = p.id
 """
@@ -115,6 +137,8 @@ def _spool_dict(row) -> dict:
         # weight of the empty spool: this spool's own value if set (weigh dialog), else the preset's
         "empty_spool_g": round(float(row["empty_spool_g"] or 0), 1),
         "empty_spool_custom": bool(row["empty_spool_custom"]),
+        "finish": (row["finish"] or "") or guess_finish(preset_name, colour_name),
+        "finish_custom": bool(row["finish"]),
     }
 
 
@@ -155,6 +179,11 @@ def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
     values.setdefault("colour_hex", "#FFFFFF")
     values.setdefault("density_g_cm3", 1.24)
     values.setdefault("diameter_mm", 1.75)
+    values.setdefault("net_weight_g", 1000)
+    values.setdefault("spool_weight_g", 200)
+    for key in ("name", "brand", "material"):
+        if not str(values.get(key) or "").strip():
+            raise ValueError(f"{key} is required")
     values.setdefault("cfs_material_code", "")
     values.setdefault("cfs_vendor_code", "")
     values.setdefault("cfs_verified", 0)
@@ -234,6 +263,7 @@ def create_spool(
     notes: str = "",
     low_threshold_g: float = 100,
     tag_uid: str | None = None,
+    finish: str = "",
 ) -> dict:
     preset = get_preset(conn, preset_id)
     if preset is None:
@@ -265,8 +295,9 @@ def create_spool(
                 location,
                 notes,
                 opened_at,
-                created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at,
+                finish
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 preset_id,
@@ -280,6 +311,7 @@ def create_spool(
                 notes,
                 now,
                 now,
+                _check_finish(finish),
             ),
         )
 
@@ -290,7 +322,15 @@ def create_spool(
     return _spool_dict(row)
 
 
+def _check_finish(value) -> str:
+    value = (value or "").strip().lower()
+    if value not in FINISHES:
+        raise ValueError("finish")
+    return value
+
+
 _UPDATE_SPOOL_FIELDS = {
+    "finish",
     "preset_id",
     "colour_hex",
     "colour_name",
@@ -375,9 +415,14 @@ def update_spool(conn: sqlite3.Connection, spool_id: int, fields: dict) -> dict:
     if row is None:
         return None
 
+    if "finish" in fields:
+        fields = {**fields, "finish": _check_finish(fields["finish"])}
+    if "preset_id" in fields and get_preset(conn, fields["preset_id"]) is None:
+        raise ValueError("unknown preset")
+
     set_parts = []
     values = []
-    for field in _UPDATE_SPOOL_FIELDS:
+    for field in sorted(_UPDATE_SPOOL_FIELDS):
         if field in fields:
             set_parts.append(f"{field} = ?")
             values.append(fields[field])
@@ -411,6 +456,92 @@ def archive_spool(conn: sqlite3.Connection, spool_id: int) -> dict:
 
     row = _spool_row(conn, spool_id)
     return _spool_dict(row) if row is not None else None
+
+
+def unarchive_spool(conn: sqlite3.Connection, spool_id: int) -> dict | None:
+    if _spool_row(conn, spool_id) is None:
+        return None
+    with conn:
+        conn.execute("UPDATE spools SET archived = 0 WHERE id = ?", (spool_id,))
+    return get_spool(conn, spool_id)
+
+
+def delete_spool(conn: sqlite3.Connection, spool_id: int) -> bool:
+    """Remove a spool for good, with its usage history and wherever it was placed."""
+    if _spool_row(conn, spool_id) is None:
+        return False
+    with conn:
+        conn.execute("DELETE FROM usage WHERE spool_id = ?", (spool_id,))
+        conn.execute("UPDATE slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+        conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+        conn.execute(
+            "DELETE FROM storage_slots WHERE spool_id IS NULL AND group_id IN "
+            "(SELECT id FROM storage_groups WHERE slotless = 1)"
+        )
+        conn.execute("DELETE FROM spools WHERE id = ?", (spool_id,))
+    return True
+
+
+def clone_spool(conn: sqlite3.Connection, spool_id: int) -> dict | None:
+    """A fresh, full copy of a spool: same preset, colour, finish, notes and low threshold."""
+    row = conn.execute(
+        "SELECT preset_id, colour_hex, colour_name, notes, low_threshold_g, finish, empty_spool_g "
+        "FROM spools WHERE id = ?",
+        (spool_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    new = create_spool(
+        conn, row[0], colour_hex=row[1], colour_name=row[2] or "", notes=row[3] or "",
+        low_threshold_g=row[4], finish=row[5] or "",
+    )
+    if row[6] is not None:
+        with conn:
+            conn.execute("UPDATE spools SET empty_spool_g = ? WHERE id = ?", (row[6], new["id"]))
+        new = get_spool(conn, new["id"])
+    return new
+
+
+def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dict:
+    """Edit any preset field. CFS codes keep their format checks."""
+    if get_preset(conn, preset_id) is None:
+        raise ValueError("unknown preset")
+    codes = {k: v for k, v in fields.items()
+             if k in ("cfs_material_code", "cfs_vendor_code", "cfs_verified", "moisture_rate")}
+    other = {k: v for k, v in fields.items() if k not in codes}
+    invalid = set(other) - set(_PRESET_COLUMNS)
+    if invalid:
+        raise ValueError(f"invalid field: {sorted(invalid)[0]}")
+    for key in ("name", "brand", "material"):
+        if key in other and not str(other[key] or "").strip():
+            raise ValueError(f"{key} is required")
+    if "colour_hex" in other and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(other["colour_hex"] or "")):
+        raise ValueError("colour_hex")
+    if codes:
+        # blank codes are allowed when editing the whole preset
+        codes = {k: v for k, v in codes.items() if not (k.startswith("cfs_") and k != "cfs_verified" and v == "")}
+        update_preset_codes(conn, preset_id, codes)
+    if other:
+        cols = sorted(other)
+        with conn:
+            conn.execute(
+                f"UPDATE presets SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
+                (*[other[c] for c in cols], preset_id),
+            )
+    return get_preset(conn, preset_id)
+
+
+def preset_spool_count(conn: sqlite3.Connection, preset_id: int) -> int:
+    return conn.execute("SELECT COUNT(*) FROM spools WHERE preset_id = ?", (preset_id,)).fetchone()[0]
+
+
+def delete_preset(conn: sqlite3.Connection, preset_id: int) -> None:
+    if get_preset(conn, preset_id) is None:
+        raise ValueError("unknown preset")
+    if preset_spool_count(conn, preset_id):
+        raise ValueError("in use")
+    with conn:
+        conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
 
 
 def apply_usage(

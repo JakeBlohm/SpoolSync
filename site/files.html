@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpoolSync - Files</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  .table-scroll { overflow-x: auto; max-width: 100%; }
+</style>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+</head>
+<body data-page="files">
+<header class="topbar">
+  <a class="brand" href="/">SpoolSync</a>
+  <nav class="nav">
+    <a href="/" data-nav="dashboard">Dashboard</a>
+    <a href="/files.html" data-nav="files">Files</a>
+    <a href="/spools.html" data-nav="spools">Spools</a>
+    <a href="/storage.html" data-nav="storage">Storage</a>
+    <a href="/presets.html" data-nav="presets">Presets</a>
+    <a href="/history.html" data-nav="history">History</a>
+    <a href="/settings.html" data-nav="settings">Settings</a>
+  </nav>
+</header>
+<main class="container">
+  <div class="page-head">
+    <h1>Files</h1>
+    <button class="btn" id="btn-refresh" title="Refresh">↻</button>
+    <button class="btn" id="btn-folder">＋ Folder</button>
+    <label class="btn primary">⇪ Upload<input type="file" id="upload-input" multiple accept=".gcode,.g,.gco,.bgcode,.3mf" hidden></label>
+  </div>
+  <div class="error-banner" id="error"></div>
+
+  <div class="toolbar">
+    <nav class="crumbs" id="crumbs" aria-label="Folder"></nav>
+    <span style="flex:1"></span>
+    <input type="search" id="file-q" placeholder="Filter this folder…" style="flex:0 1 240px">
+  </div>
+  <div class="uploads" id="uploads"></div>
+  <div class="dropzone" id="dropzone">Drop gcode files here to upload into this folder · drag a file onto a folder to move it</div>
+
+  <div class="table-wrap">
+    <table class="file-table">
+      <thead><tr><th></th><th>Name</th><th>Size</th><th>Modified</th><th></th></tr></thead>
+      <tbody id="files-tbody"></tbody>
+    </table>
+  </div>
+
+  <dialog id="dlg-move">
+    <form id="form-move">
+      <h2 id="move-title">Move / rename</h2>
+      <label>Name <input type="text" id="move-name" required></label>
+      <div class="meta" style="margin-bottom:6px">Folder: <b id="move-dest-label"></b></div>
+      <div class="folder-pick" id="folder-pick"></div>
+      <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="move-cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-print">
+    <h2>Start print?</h2>
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:8px">
+      <div class="job-thumb" id="print-thumb">🖨</div>
+      <div><div class="type-main" id="print-name"></div><div class="meta" id="print-info"></div></div>
+    </div>
+    <p class="meta">Make sure the bed is clear and the right filament is loaded.</p>
+    <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="print-cancel">Cancel</button><button type="button" class="btn primary" id="print-go">Print</button></div>
+  </dialog>
+</main>
+<script src="/js/api.js"></script>
+<script src="/js/files.js"></script>
+</body>
+</html>

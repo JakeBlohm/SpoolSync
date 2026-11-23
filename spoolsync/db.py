@@ -64,6 +64,10 @@ MIGRATIONS = [
     """
     ALTER TABLE spools ADD COLUMN empty_spool_g REAL;
     """
+    ,
+    """
+    ALTER TABLE spools ADD COLUMN finish TEXT NOT NULL DEFAULT '';
+    """
 ]
 
 

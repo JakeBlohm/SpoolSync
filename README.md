@@ -220,3 +220,7 @@ exactly one, with an Undo - or asks which one on the dashboard.
 
 Heaters switched on from the Control card turn themselves off after 30 minutes if no print starts
 (`control.heater_timeout_min`).
+
+## Files
+The Files tab is the printer's own gcode storage: browse folders, upload (button or drag files onto
+the page), drag files onto folders to move them, rename, download, delete, and start a print.

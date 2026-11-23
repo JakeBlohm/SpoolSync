@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import asyncio
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -157,6 +158,7 @@ class MacroBody(BaseModel):
 
 
 _CREATE_SPOOL_KEYS = {
+    "finish",
     "colour_hex",
     "colour_name",
     "remaining_g",
@@ -167,6 +169,7 @@ _CREATE_SPOOL_KEYS = {
 }
 
 _UPDATE_SPOOL_KEYS = {
+    "finish",
     "preset_id",
     "colour_hex",
     "colour_name",
@@ -314,23 +317,46 @@ def patch_spool(spool_id: int, body: SpoolPatch, conn=Depends(get_conn)) -> dict
         spool = inventory.update_spool(conn, spool_id, fields) if fields else _spool_or_404(conn, spool_id)
         if archived == 1:
             spool = inventory.archive_spool(conn, spool_id)
+        elif archived == 0:
+            spool = inventory.unarchive_spool(conn, spool_id)
         return _spool_with_place(conn, spool)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
 @router.delete("/spools/{spool_id}")
-def delete_spool(spool_id: int, conn=Depends(get_conn)) -> dict:
+def delete_spool(spool_id: int, permanent: int = Query(0), conn=Depends(get_conn)):
+    """Archive a spool, or with ?permanent=1 delete it and its usage history for good."""
     _spool_or_404(conn, spool_id)
+    if permanent:
+        inventory.delete_spool(conn, spool_id)
+        return {"deleted": spool_id}
     try:
         return _spool_with_place(conn, inventory.archive_spool(conn, spool_id))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
 
+@router.post("/spools/{spool_id}/clone", status_code=201)
+def clone_spool(spool_id: int, body: MoveBody | None = None, conn=Depends(get_conn)) -> dict:
+    """A new full spool like this one; optionally put straight into a storage place."""
+    _spool_or_404(conn, spool_id)
+    new = inventory.clone_spool(conn, spool_id)
+    if body is not None and (body.slot_id is not None or body.group_id is not None):
+        try:
+            storage.move_spool(conn, new["id"], body.slot_id, group_id=body.group_id)
+        except ValueError as e:
+            raise _storage_http_error(e)
+    return _spool_or_404(conn, new["id"])
+
+
 @router.get("/presets")
 def list_presets(conn=Depends(get_conn)) -> list[dict]:
-    return inventory.list_presets(conn)
+    presets = inventory.list_presets(conn)
+    counts = dict(conn.execute("SELECT preset_id, COUNT(*) FROM spools GROUP BY preset_id").fetchall())
+    for preset in presets:
+        preset["spool_count"] = counts.get(preset["id"], 0)
+    return presets
 
 
 @router.post("/presets", status_code=201)
@@ -342,15 +368,30 @@ def create_preset(data: dict, conn=Depends(get_conn)) -> dict:
 
 
 @router.patch("/presets/{preset_id}")
-def patch_preset_codes(preset_id: int, body: PresetCodesPatch, conn=Depends(get_conn)) -> dict:
-    fields = body.model_dump(exclude_unset=True)
+def patch_preset(preset_id: int, fields: dict, conn=Depends(get_conn)) -> dict:
+    fields = {k: v for k, v in fields.items() if k not in ("id", "spool_count")}
     try:
-        return inventory.update_preset_codes(conn, preset_id, fields)
+        return inventory.update_preset(conn, preset_id, fields)
     except ValueError as e:
         message = str(e)
         if message == "unknown preset":
             raise HTTPException(404, "preset not found")
         raise HTTPException(400, message)
+
+
+def patch_preset_codes(preset_id: int, body: PresetCodesPatch, conn) -> dict:
+    return patch_preset(preset_id, body.model_dump(exclude_unset=True), conn)
+
+
+@router.delete("/presets/{preset_id}", status_code=204)
+def delete_preset(preset_id: int, conn=Depends(get_conn)):
+    try:
+        inventory.delete_preset(conn, preset_id)
+    except ValueError as e:
+        if str(e) == "unknown preset":
+            raise HTTPException(404, "preset not found")
+        n = inventory.preset_spool_count(conn, preset_id)
+        raise HTTPException(409, f"{n} spool(s) use this preset - change or delete them first")
 
 
 @router.get("/presets/export")
@@ -829,6 +870,34 @@ def printer(request: Request) -> dict:
         "camera_stream": camera_stream,
         "current": engine.status(),
         "external": _printer_external(request),
+        "job": _job_info(snap),
+    }
+
+
+def _job_info(snap) -> dict | None:
+    """Friendly print info for the dashboard: file name without folders, time printing and an
+    estimate of time left (from progress), thumbnail path."""
+    if snap is None or not snap.filename:
+        return None
+    duration = float(getattr(snap, "print_duration", 0.0) or 0.0)
+    progress = float(snap.progress or 0.0)
+    left = None
+    if snap.state == "printing" and progress >= 0.02 and duration > 60:
+        left = max(0.0, duration / progress - duration)
+    name = snap.filename.rsplit("/", 1)[-1]
+    for ext in (".gcode", ".bgcode", ".gco", ".g"):
+        if name.lower().endswith(ext):
+            name = name[: -len(ext)]
+            break
+    folder = snap.filename.rsplit("/", 1)[0] if "/" in snap.filename else ""
+    return {
+        "name": name,
+        "folder": folder,
+        "path": snap.filename,
+        "progress": progress,
+        "print_duration": duration,
+        "time_left": left,
+        "filament_used_m": round(float(getattr(snap, "filament_used_mm", 0.0) or 0.0) / 1000, 2),
     }
 
 
@@ -1214,3 +1283,116 @@ def feed_undo(request: Request, conn=Depends(get_conn)) -> dict:
     storage.set_feeding(conn, ev.get("undo_spool_id"))
     tracker.last_event = dict(ev, message="Undone.", spool_id=None, undo_spool_id=None)
     return {"ok": True}
+
+
+# ---- printer files (Files tab) ---------------------------------------------------------
+
+def _files(request: Request):
+    files = getattr(request.app.state, "files", None)
+    if files is None:
+        raise HTTPException(503, "files not available")
+    return files
+
+
+def _files_call(fn, *args):
+    from .files import FilesError
+
+    try:
+        return fn(*args)
+    except FilesError as e:
+        raise HTTPException(e.status, str(e))
+
+
+def _printing(request: Request) -> bool:
+    snap = getattr(request.app.state.watcher, "last_snapshot", None)
+    return bool(snap and snap.state in ("printing", "paused"))
+
+
+class FileMoveBody(BaseModel):
+    source: str
+    dest: str
+
+
+class FilePathBody(BaseModel):
+    path: str
+
+
+@router.get("/files")
+def files_list(request: Request, path: str = Query("")) -> dict:
+    files = _files(request)
+    out = _files_call(files.list, path)
+    out["kind"] = files.kind
+    out["printing"] = _printing(request)
+    return out
+
+
+@router.get("/files/thumb")
+def files_thumb(request: Request, path: str = Query(...)):
+    from fastapi.responses import Response
+
+    found = _files_call(_files(request).thumbnail, path)
+    if not found:
+        raise HTTPException(404, "no thumbnail")
+    data, ctype = found
+    return Response(data, media_type=ctype, headers={"Cache-Control": "max-age=86400"})
+
+
+@router.get("/files/meta")
+def files_meta(request: Request, path: str = Query(...)) -> dict:
+    return _files_call(_files(request).metadata, path)
+
+
+@router.get("/files/download")
+def files_download(request: Request, path: str = Query(...)):
+    from fastapi.responses import Response
+    from urllib.parse import quote as _q
+
+    data = _files_call(_files(request).download, path)
+    name = path.rsplit("/", 1)[-1]
+    return Response(data, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_q(name)}"})
+
+
+@router.post("/files/upload")
+async def files_upload(request: Request):
+    form = await request.form()
+    folder = str(form.get("path") or "")
+    uploads = [v for k, v in form.multi_items() if k == "file" and hasattr(v, "filename")]
+    if not uploads:
+        raise HTTPException(400, "no file")
+    files = _files(request)
+    done = []
+    for up in uploads:
+        done.append(await asyncio.to_thread(_files_call, files.upload, folder, up.filename, up.file))
+    return {"uploaded": done}
+
+
+@router.post("/files/folder", status_code=201)
+def files_mkdir(body: FilePathBody, request: Request) -> dict:
+    _files_call(_files(request).mkdir, body.path)
+    return {"path": body.path}
+
+
+@router.post("/files/move")
+def files_move(body: FileMoveBody, request: Request) -> dict:
+    _files_call(_files(request).move, body.source, body.dest)
+    return {"source": body.source, "dest": body.dest}
+
+
+@router.delete("/files")
+def files_delete(request: Request, path: str = Query(...), dir: int = Query(0)) -> dict:
+    snap = getattr(request.app.state.watcher, "last_snapshot", None)
+    if _printing(request) and snap and snap.filename and (
+        snap.filename == path.strip("/") or (dir and snap.filename.startswith(path.strip("/") + "/"))
+    ):
+        raise HTTPException(409, "that file is printing")
+    _files_call(_files(request).delete, path, bool(dir))
+    return {"deleted": path}
+
+
+@router.post("/files/print")
+def files_print(body: FilePathBody, request: Request) -> dict:
+    if _printing(request):
+        raise HTTPException(409, "the printer is already printing")
+    _files_call(_files(request).print, body.path)
+    return {"printing": body.path}

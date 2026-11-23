@@ -12,6 +12,8 @@ class PrinterSnapshot:
     slots: list = field(default_factory=list)
     loaded_slot: int | None = None
     box_meta: dict = field(default_factory=dict)
+    print_duration: float = 0.0     # seconds actually printing (Klipper print_stats)
+    filament_used_mm: float = 0.0
 
 
 class PrinterAdapter:

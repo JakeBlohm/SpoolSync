@@ -377,7 +377,7 @@ def test_assign_slot_direct(conn):
 
 def test_delete_spool_direct(conn):
     inventory.create_spool(conn, 3)
-    spool = delete_spool(100, conn)
+    spool = delete_spool(100, 0, conn)
     assert spool["archived"] in (1, True)
 
 

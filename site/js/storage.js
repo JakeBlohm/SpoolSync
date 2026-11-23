@@ -44,17 +44,13 @@
     top.style.display = "flex";
     top.style.alignItems = "center";
     top.style.gap = "8px";
-    const dot = SS.el("span", {});
-    dot.style.width = "12px";
-    dot.style.height = "12px";
-    dot.style.borderRadius = "50%";
-    dot.style.flex = "0 0 auto";
-    top.append(dot, SS.el("span", { class: "meta" }, slot.label || slot.name || "Slot"));
+    top.append(SS.el("span", { class: "meta" }, slot.label || slot.name || "Slot"));
     tile.append(top);
 
     if (slot.spool) {
-      dot.style.background = safeColour(slot.spool.colour_hex, "#ccc");
-      tile.append(SS.el("div", { class: "slot-label" }, spoolLabel(slot.spool)));
+      const line = SS.el("div", { class: "spool-line" });
+      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)));
+      tile.append(line);
       const info = SS.el("div", {});
       info.style.display = "flex";
       info.style.alignItems = "center";
@@ -66,7 +62,6 @@
       tile.style.cursor = "pointer";
       tile.addEventListener("click", () => openTileDialog(slot.spool));
     } else {
-      dot.style.border = "1px solid var(--border)";
       tile.append(SS.el("div", { class: "meta" }, "Empty"));
     }
     return tile;
@@ -145,6 +140,7 @@
       info.style.gap = "8px";
       info.style.flexWrap = "wrap";
       info.append(
+        SS.swatch(spool, "sm"),
         SS.el("span", {}, spoolLabel(spool)),
         SS.el("span", { class: "meta" }, SS.grams(spool.remaining_g)),
         SS.moistureBadge(spool)
