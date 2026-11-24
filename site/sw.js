@@ -1,4 +1,4 @@
-const CACHE_NAME = "spoolsync-v11";
+const CACHE_NAME = "spoolsync-v12";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

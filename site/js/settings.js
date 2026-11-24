@@ -263,7 +263,13 @@
 
       const appUrl = $("app-url");
       if (appUrl) {
+        // The phone app can't get through the Google sign-in, so use the LAN address even when
+        // this page was opened through it (a gated URL in the QR code = HTTP 401 in the app).
         appUrl.value = location.origin;
+        try {
+          const setup = await SS.api("/api/orca/setup");
+          if (setup && setup.lan_url) appUrl.value = setup.lan_url;
+        } catch (e) { /* keep the page's own address */ }
         appUrl.addEventListener("input", scheduleQr);
       }
 
