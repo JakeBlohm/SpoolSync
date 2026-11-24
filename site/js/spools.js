@@ -341,6 +341,7 @@
   async function openEdit(s) {
     editing = s;
     $("edit-title").textContent = fullName(s);
+    $("edit-number").textContent = "#" + s.id;
     $("edit-preset").value = String(s.preset_id);
     if (!editColours) {
       editColours = SS.colourChooser();

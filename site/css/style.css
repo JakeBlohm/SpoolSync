@@ -410,3 +410,5 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
 .code-row { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
 .code-row code { flex: 1 1 280px; padding: 8px 10px; word-break: break-all; }
 .job-warning { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(227,163,43,.15); color: var(--warn); font-weight: 600; }
+.spool-no { margin: -10px 0 14px; }
+.spool-no b { color: var(--text); }
