@@ -75,7 +75,13 @@
     const rules = rulesText(group);
     if (rules) card.append(SS.el("div", { class: "meta rules" }, rules));
 
-    const buttons = [SS.el("button", { class: "btn", type: "button", onclick: () => openEdit("group", group) }, "Edit")];
+    const groups = storage.groups || [];
+    const index = groups.findIndex((g) => g.id === group.id);
+    const up = SS.el("button", { class: "btn", type: "button", title: "Move up", onclick: () => moveGroup(index, -1) }, "↑");
+    const down = SS.el("button", { class: "btn", type: "button", title: "Move down", onclick: () => moveGroup(index, 1) }, "↓");
+    up.disabled = index <= 0;
+    down.disabled = index >= groups.length - 1;
+    const buttons = [up, down, SS.el("button", { class: "btn", type: "button", onclick: () => openEdit("group", group) }, "Edit")];
     if (!group.slotless) {
       buttons.push(SS.el("button", { class: "btn", type: "button", onclick: () => addGroupSlot(group) }, "Add slot"));
     }
@@ -86,6 +92,19 @@
     if (group.slotless && !(group.slots || []).length) grid.append(SS.el("div", { class: "meta" }, "Empty"));
     card.append(grid);
     return card;
+  }
+
+  async function moveGroup(index, step) {
+    const ids = (storage.groups || []).map((g) => g.id);
+    const target = index + step;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    try {
+      storage = await SS.api("/api/storage/groups/order", { method: "POST", body: { ids } });
+      render();
+    } catch (err) {
+      SS.showError(err.message);
+    }
   }
 
   function standaloneCard() {

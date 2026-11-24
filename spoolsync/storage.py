@@ -150,7 +150,8 @@ def create_group(
         try:
             cursor = conn.execute(
                 "INSERT INTO storage_groups (name, protection, sort, created_at, slotless, print_from, "
-                "materials, required_for) VALUES (?, ?, 0, ?, ?, ?, ?, ?)",
+                "materials, required_for) VALUES (?, ?, "
+                "(SELECT COALESCE(MAX(sort), 0) + 1 FROM storage_groups), ?, ?, ?, ?, ?)",
                 (name, protection, _now(), int(bool(slotless)), int(bool(print_from)),
                  _materials_text(materials), _materials_text(required_for)),
             )
@@ -209,6 +210,19 @@ def _rule_fields(protection=None, print_from=None, materials=None, required_for=
     if required_for is not None:
         fields["required_for"] = _materials_text(required_for)
     return fields
+
+
+def reorder_groups(conn: sqlite3.Connection, ids: list[int]) -> None:
+    """Set the order groups are shown in (Storage page, dashboard, pickers). Groups not listed
+    keep their relative order after the listed ones."""
+    existing = [row[0] for row in conn.execute("SELECT id FROM storage_groups ORDER BY sort, name")]
+    unknown = [i for i in ids if i not in existing]
+    if unknown:
+        raise ValueError("group not found")
+    order = list(dict.fromkeys(ids)) + [i for i in existing if i not in ids]
+    with conn:
+        for position, group_id in enumerate(order, start=1):
+            conn.execute("UPDATE storage_groups SET sort = ? WHERE id = ?", (position, group_id))
 
 
 def update_group(

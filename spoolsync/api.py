@@ -968,6 +968,19 @@ def get_storage(conn=Depends(get_conn)) -> dict:
     return _enrich_storage_spools(conn, storage.list_storage(conn))
 
 
+class GroupOrderBody(BaseModel):
+    ids: list[int]
+
+
+@router.post("/storage/groups/order")
+def order_storage_groups(body: GroupOrderBody, conn=Depends(get_conn)) -> dict:
+    try:
+        storage.reorder_groups(conn, body.ids)
+    except ValueError as e:
+        raise _storage_http_error(e)
+    return storage.list_storage(conn)
+
+
 @router.post("/storage/groups", status_code=201)
 def create_storage_group(body: StorageGroupCreate, conn=Depends(get_conn)) -> dict:
     try:

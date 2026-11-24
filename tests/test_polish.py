@@ -166,3 +166,15 @@ def test_site_files_are_revalidated(client):
         r = client.get(path)
         assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
     assert "no-cache" not in client.get("/api/health").headers.get("cache-control", "")
+
+
+def test_reorder_storage_groups(client):
+    a = client.post("/api/storage/groups", json={"name": "Containers", "slots": 2}).json()["id"]
+    b = client.post("/api/storage/groups", json={"name": "Cubby", "slotless": True}).json()["id"]
+    c = client.post("/api/storage/groups", json={"name": "S4", "slots": 4}).json()["id"]
+    names = lambda d: [g["name"] for g in d["groups"]]
+    assert names(client.get("/api/storage").json()) == ["Containers", "Cubby", "S4"]  # creation order
+    out = client.post("/api/storage/groups/order", json={"ids": [c, a]}).json()
+    assert names(out) == ["S4", "Containers", "Cubby"]
+    assert names(client.get("/api/storage").json()) == ["S4", "Containers", "Cubby"]
+    assert client.post("/api/storage/groups/order", json={"ids": [999]}).status_code == 404

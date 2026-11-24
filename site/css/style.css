@@ -373,3 +373,4 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 #app { margin-bottom: 16px; }
 .card > .btn + .btn { margin-left: 6px; }
 form > .btn.primary:last-child, form > button[type=submit] { margin-top: 12px; }
+.control-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; align-items: center; }
