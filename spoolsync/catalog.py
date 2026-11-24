@@ -97,8 +97,14 @@ class Catalog:
     def brands(self) -> list[str]:
         return sorted({r["m"] for r in self._load()}, key=str.lower)
 
+    # a typed word also matches these (brands' marketing words / spellings SpoolmanDB uses)
+    SYNONYMS = {"rapid": ["high speed"], "hs": ["high speed"], "matt": ["matte"],
+                "gray": ["grey"], "grey": ["gray"], "transparent": ["translucent", "clear"],
+                "translucent": ["transparent", "clear"], "clear": ["transparent", "translucent"]}
+
     def search(self, q: str = "", brand: str = "", material: str = "", limit: int = 40) -> list[dict]:
         words = [w for w in re.split(r"\s+", (q or "").lower().strip()) if w]
+        options = [[w] + self.SYNONYMS.get(w, []) for w in words]
         brand = (brand or "").lower()
         material = (material or "").lower()
         out = []
@@ -107,7 +113,7 @@ class Catalog:
                 continue
             if material and row["t"].lower() != material:
                 continue
-            if words and not all(w in row["_k"] for w in words):
+            if options and not all(any(o in row["_k"] for o in opts) for opts in options):
                 continue
             out.append(row)
         # prefer exact material word hits and shorter names (plain lines before speciality)

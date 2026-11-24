@@ -232,3 +232,10 @@ def test_storage_rule_covers_material_variants(conn):
     from spoolsync import storage
     assert storage.material_in("TPU-95A", ["TPU"]) and storage.material_in("petg-cf", ["PETG"])
     assert not storage.material_in("PLA+", ["PLA"]) and not storage.material_in("PLAX", ["PLA"])
+
+
+def test_catalog_synonyms():
+    from spoolsync.catalog import Catalog
+    hits = Catalog().search("sunlu matte black rapid petg")
+    assert hits and hits[0]["colour_hex"] == "#151616"
+    assert len(Catalog().search("gray petg", limit=999)) == len(Catalog().search("grey petg", limit=999))
