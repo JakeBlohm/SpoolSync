@@ -11,8 +11,19 @@ android {
         applicationId = "com.spoolsync.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI sets these so each build installs over the previous one
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("APP_VERSION_NAME") ?: "0.1.0"
+    }
+    signingConfigs {
+        // One fixed key (committed, debug-grade) so every build - CI or local - can update
+        // the installed app instead of needing an uninstall.
+        getByName("debug") {
+            storeFile = file("spoolsync-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
