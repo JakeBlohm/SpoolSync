@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.spoolsync.app.ui.AppNav
+import com.spoolsync.app.ui.SpoolSyncTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
@@ -17,7 +18,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleConnectIntent(intent)
         setContent {
-            AppNav(this, tags)
+            SpoolSyncTheme {
+                AppNav(this, tags)
+            }
         }
     }
 
