@@ -1316,3 +1316,8 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   only the two confirmed codes. Catalog-made presets no longer copy another preset's code.
 - Brand and exact colour don't need a code: the colour is its own tag field and the serial is SpoolSync's
   spool number.
+
+- 18.7 addendum (24 Nov): fixed-name "follow" profiles always exist - "SpoolSync - Loaded spool" (external
+  holder) and "SpoolSync - CFS 1A".."1D" for every connected CFS unit (unit counted when any of its slots
+  is present or assigned) - holding the current spool's settings, or a grey "(empty)" PLA placeholder, so
+  they can be set once as a project's filaments in Orca and never vanish.

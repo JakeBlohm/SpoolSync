@@ -175,6 +175,9 @@ def profile(name: str, preset: dict, colour_hex: str, finish: str, note: str) ->
     return p
 
 
+EMPTY_PRESET = {"name": "Empty", "brand": "Generic", "material": "PLA", "density_g_cm3": 1.24}
+
+
 def info_text(base: str) -> str:
     return (f"sync_info = create\nuser_id = \nsetting_id = \nbase_id = {BASES.get(base, '')}\n"
             f"updated_time = {int(time.time())}\n")
@@ -205,12 +208,31 @@ def build(conn: sqlite3.Connection) -> dict:
         note = f"{g['count']} spool(s) in stock"
         profiles.append(profile(name, preset, hex_, finish, note))
 
+    # Fixed-name profiles that follow what's on the printer, so they can be set once in Orca as the
+    # project's filaments: "Loaded spool" (external holder) and "CFS 1A".."1D" for every CFS unit
+    # that's connected. They always exist - an empty holder/slot gets a grey "(empty)" placeholder -
+    # so the names never disappear from a project.
+    from .box import slot_label
+
+    def follow(name: str, spool_id, where: str) -> dict:
+        spool = inventory.get_spool(conn, spool_id) if spool_id else None
+        if spool and spool["preset_id"] in presets:
+            label = f"{spool['colour_name'] or ''} {presets[spool['preset_id']]['name']}".strip()
+            return profile(name, presets[spool["preset_id"]], spool["colour_hex"], spool["finish"],
+                           f"{where}: {label} (roll #{spool['id']})")
+        return profile(name, EMPTY_PRESET, "#808080", "", f"{where} is empty - load a spool in SpoolSync")
+
+    fixed = []
     feeding = conn.execute("SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0").fetchone()
-    loaded = inventory.get_spool(conn, feeding[0]) if feeding and feeding[0] else None
-    if loaded and loaded["preset_id"] in presets:
-        label = f"{loaded['colour_name'] or ''} {presets[loaded['preset_id']]['name']}".strip()
-        profiles.insert(0, profile("Loaded spool", presets[loaded["preset_id"]], loaded["colour_hex"],
-                                   loaded["finish"], "the spool on the printer now: " + label))
+    fixed.append(follow("Loaded spool", feeding[0] if feeding else None, "the external holder"))
+    cfs = {row[0]: row for row in conn.execute(
+        "SELECT slot_no, spool_id, present FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16")}
+    units = sorted({(n - 1) // 4 + 1 for n, r in cfs.items() if r[1] or r[2]})
+    for unit in units:
+        for n in range((unit - 1) * 4 + 1, unit * 4 + 1):
+            row = cfs.get(n)
+            fixed.append(follow(f"CFS {slot_label(n)}", row[1] if row else None, f"CFS slot {slot_label(n)}"))
+    profiles = fixed + profiles
 
     files = []
     for p in profiles:

@@ -37,7 +37,8 @@ def test_profiles_one_per_stock_group_plus_loaded(client):
     assert black["pressure_advance"] == ["0.035"] and black["enable_pressure_advance"] == ["1"]
     assert black["filament_max_volumetric_speed"] == ["20"] and black["filament_settings_id"] == [black["name"]]
     assert "4 spool(s)" in black["filament_notes"][0]
-    assert not any(x["name"] == "SpoolSync - Loaded spool" for x in data["profiles"])
+    loaded = next(x for x in data["profiles"] if x["name"] == "SpoolSync - Loaded spool")["json"]
+    assert loaded["default_filament_colour"] == ["#808080"] and "empty" in loaded["filament_notes"][0]
 
     v1 = data["version"]
     client.post(f"/api/spools/{white['id']}/load", json={"loaded_on_printer": True})
@@ -54,7 +55,8 @@ def test_bad_tuning_rejected_and_inherits_override(client):
     assert client.patch(f"/api/presets/{p['id']}", json={"orca": {"flow_ratio": "lots"}}).status_code == 400
     out = client.patch(f"/api/presets/{p['id']}", json={"orca": {"inherits": "Generic PETG-CF @K2-all"}}).json()
     assert out["orca"] == {"inherits": "Generic PETG-CF @K2-all"}
-    prof = client.get("/api/orca/profiles").json()["profiles"][0]
+    prof = next(x for x in client.get("/api/orca/profiles").json()["profiles"]
+                if x["name"] == "SpoolSync - Sunlu Matte Rapid PETG Black")
     assert prof["json"]["inherits"] == "Generic PETG-CF @K2-all" and "base_id = LrzCY2ZsMGzQ9hZW" in prof["info"]
 
 
@@ -120,3 +122,32 @@ def test_installer_served_with_server_address(client):
     assert "def main" in client.get("/orca-tools/spoolsync-check.py").text
     assert "def apply" in client.get("/orca-tools/spoolsync-orca-sync.py").text
     assert client.get("/orca-tools/secret.txt").status_code == 404
+
+
+
+def test_cfs_slot_profiles_follow_slots_and_never_disappear(client):
+    p, white = _setup(client)
+    names = lambda: [x["name"] for x in client.get("/api/orca/profiles").json()["profiles"]]
+    first = names()[:5]
+    # the fake printer has one CFS unit -> 1A..1D always listed, right after Loaded spool
+    assert first == ["SpoolSync - Loaded spool", "SpoolSync - CFS 1A", "SpoolSync - CFS 1B",
+                     "SpoolSync - CFS 1C", "SpoolSync - CFS 1D"]
+    client.put("/api/slots/2", json={"spool_id": white["id"]})
+    prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
+    b = prof["SpoolSync - CFS 1B"]
+    assert b["default_filament_colour"] == ["#EEEEEE"] and b["inherits"] == "Generic PETG @K2-all"
+    assert f"#{white['id']}" in b["filament_notes"][0]
+    client.put("/api/slots/2", json={"spool_id": None})
+    prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
+    assert prof["SpoolSync - CFS 1B"]["default_filament_colour"] == ["#808080"]   # still there, empty
+
+
+def test_no_cfs_no_slot_profiles(client):
+    _no_cfs(client)
+    import sqlite3
+    c = sqlite3.connect(client.app.state.db_path)
+    c.execute("UPDATE slots SET present = 0, spool_id = NULL WHERE slot_no > 0")
+    c.commit()
+    c.close()
+    names = [x["name"] for x in client.get("/api/orca/profiles").json()["profiles"]]
+    assert names[0] == "SpoolSync - Loaded spool" and not any("CFS" in n for n in names)
