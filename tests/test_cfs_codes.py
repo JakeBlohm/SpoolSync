@@ -65,3 +65,15 @@ def test_blank_code_can_be_set_back_to_auto(client):
     out = client.patch(f"/api/presets/{p['id']}", json={"cfs_material_code": "", "cfs_vendor_code": ""}).json()
     assert out["cfs"] == {"material_code": "100003", "vendor_code": "0000", "name": "Generic PETG", "auto": True}
     assert client.patch(f"/api/presets/{p['id']}", json={"cfs_material_code": "12"}).status_code == 400
+
+
+def test_serial_identifies_exact_spool_but_colour_must_agree(conn):
+    preset = inventory.create_preset(conn, {"name": "Sunlu Matte Rapid PETG", "brand": "Sunlu", "material": "PETG"})
+    a = inventory.create_spool(conn, preset["id"], colour_hex="#151616")
+    b = inventory.create_spool(conn, preset["id"], colour_hex="#151616")
+    tag = lambda serial, colour: SlotReading(slot_no=1, present=True, serial=f"{serial:06d}",
+                                             material_code="100003", vendor_code="0000", colour_hex=colour)
+    assert match_slot(conn, tag(b["id"], "#151616")) == b["id"]      # exact roll out of two identical
+    assert match_slot(conn, tag(a["id"], "#151616")) == a["id"]
+    assert match_slot(conn, tag(a["id"], "#FF0000")) is None          # serial clash from a foreign tag
+    assert match_slot(conn, tag(5, "#151616")) is None                # two identical, no serial: ask

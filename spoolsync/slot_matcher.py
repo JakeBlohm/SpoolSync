@@ -11,11 +11,14 @@ def match_slot(conn: sqlite3.Connection, reading: SlotReading) -> int | None:
         return None
 
     if reading.serial.isdigit() and int(reading.serial) >= 100:
+        # SpoolSync writes its spool number as the tag serial. A genuine Creality tag has its own
+        # serial that could equal one of ours by chance, so the colour must agree too.
         row = conn.execute(
-            "SELECT id FROM spools WHERE id = ? AND archived = 0",
+            "SELECT id, colour_hex FROM spools WHERE id = ? AND archived = 0",
             (int(reading.serial),),
         ).fetchone()
-        if row is not None:
+        if row is not None and (not reading.colour_hex or not row[1]
+                                or row[1].lower() == reading.colour_hex.lower()):
             return row[0]
 
     from spoolsync.cfs_codes import effective
