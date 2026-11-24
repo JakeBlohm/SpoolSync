@@ -84,7 +84,7 @@
     spools = list.filter((s) => {
       if (stockKey && stockGroupKey(s) !== stockKey) return false;
       if (!q) return true;
-      const hay = [fullName(s), s.preset_name, s.notes, s.place && s.place.label].join(" ").toLowerCase();
+      const hay = ["#" + s.id, fullName(s), s.preset_name, s.notes, s.place && s.place.label].join(" ").toLowerCase();
       return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
     });
     SS.clearError();
@@ -161,7 +161,9 @@
     bar.title = Math.round(pct) + "% of a full spool";
 
     const type = SS.el("td", {});
-    type.append(SS.el("div", { class: "type-main" }, typeText(s) || s.preset_name), SS.el("div", { class: "meta" }, SS.spoolColourName(s)));
+    const typeTop = SS.el("div", { class: "type-main" }, typeText(s) || s.preset_name);
+    typeTop.append(" ", SS.el("span", { class: "roll-no", title: "Roll number (on its tag)" }, "#" + s.id));
+    type.append(typeTop, SS.el("div", { class: "meta" }, SS.spoolColourName(s)));
 
     const rem = SS.el("td", { class: "rem" });
     const remTop = SS.el("div", { class: "mono" }, SS.grams(s.remaining_g));
