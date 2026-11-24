@@ -239,3 +239,28 @@ def test_catalog_synonyms():
     hits = Catalog().search("sunlu matte black rapid petg")
     assert hits and hits[0]["colour_hex"] == "#151616"
     assert len(Catalog().search("gray petg", limit=999)) == len(Catalog().search("grey petg", limit=999))
+
+
+def test_preset_colours_database_and_user(client):
+    # a preset named the owner's way links itself to the right database line
+    p = client.post("/api/presets", json={"name": "Sunlu Matte Rapid PETG", "brand": "Sunlu",
+                                          "material": "PETG"}).json()
+    out = client.get(f"/api/presets/{p['id']}/colours").json()
+    assert out["catalog_key"] == "Sunlu|High Speed Matte|PETG" and out["linked_automatically"]
+    names = {c["name"]: c["hex"] for c in out["colours"]}
+    assert names["Black"] == "#151616" and len(names) >= 10
+    # user colour, tagged user, reused; same name updates instead of duplicating
+    c = client.post(f"/api/presets/{p['id']}/colours", json={"name": "Jess Green", "hex": "#b8f5a0"}).json()
+    assert c["source"] == "user" and c["hex"] == "#B8F5A0"
+    client.post(f"/api/presets/{p['id']}/colours", json={"name": "jess green", "hex": "#00ff00"})
+    user = client.get(f"/api/presets/{p['id']}/colours").json()["user"]
+    assert len(user) == 1 and user[0]["hex"] == "#00FF00"
+    assert client.post(f"/api/presets/{p['id']}/colours", json={"name": "", "hex": "#00ff00"}).status_code == 400
+    assert client.delete(f"/api/presets/{p['id']}/colours/{user[0]['id']}").status_code == 204
+    # an unclear name stays unlinked; it can be linked by hand via PATCH catalog_key
+    q = client.post("/api/presets", json={"name": "Mystery", "brand": "Nobody", "material": "PLA"}).json()
+    assert client.get(f"/api/presets/{q['id']}/colours").json()["colours"] == []
+    lines = client.get("/api/catalog/lines?q=sunlu silk").json()
+    assert lines and all(l["brand"] == "Sunlu" for l in lines)
+    client.patch(f"/api/presets/{q['id']}", json={"catalog_key": lines[0]["key"]})
+    assert client.get(f"/api/presets/{q['id']}/colours").json()["colours"]

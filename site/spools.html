@@ -56,15 +56,10 @@
       <div id="add-lookup"></div>
       <p class="meta lookup-note" id="add-lookup-note">Or fill it in yourself:</p>
       <label>Type <select id="add-preset" required></select></label>
-      <div class="colour-row">
-        <label>Colour <input type="color" id="add-colour" value="#000000"></label>
-        <label>Colour name <input type="text" id="add-colour-name" placeholder="auto"></label>
-      </div>
-      <div class="quick-colours" id="add-quick"></div>
+      <div id="add-colours"></div>
       <div class="form-grid">
-        <label>Finish <select id="add-finish"></select></label>
         <label>How many <input type="number" id="add-qty" min="1" max="50" value="1"></label>
-        <label class="full">Filament on each (g) <input type="number" id="add-remaining" step="1" min="0"></label>
+        <label>Filament on each (g) <input type="number" id="add-remaining" step="1" min="0"></label>
       </div>
       <div id="add-place"></div>
       <label>Notes <textarea id="add-notes"></textarea></label>
@@ -78,11 +73,7 @@
       <fieldset>
         <legend>Filament</legend>
         <label>Type <select id="edit-preset"></select></label>
-        <div class="colour-row">
-          <label>Colour <input type="color" id="edit-colour" value="#000000"></label>
-          <label>Colour name <input type="text" id="edit-colour-name" placeholder="auto"></label>
-        </div>
-        <label>Finish <select id="edit-finish"></select></label>
+        <div id="edit-colours"></div>
       </fieldset>
       <fieldset>
         <legend>Location</legend>

@@ -32,7 +32,9 @@
       const mine = ++seq;
       let rows = [];
       try {
-        rows = await SS.api("/api/catalog/search?limit=40&q=" + encodeURIComponent(q));
+        rows = o.lines
+          ? await SS.api("/api/catalog/lines?q=" + encodeURIComponent(q))
+          : await SS.api("/api/catalog/search?limit=40&q=" + encodeURIComponent(q));
       } catch (err) {
         SS.showError(err.message);
         return;
@@ -44,6 +46,29 @@
       }
       rows.forEach((r) => {
         const item = SS.el("button", { type: "button", class: "lookup-item", role: "option" });
+        if (o.lines) {
+          const dots = SS.el("div", { class: "lookup-dots" });
+          (r.hexes || []).forEach((h) => {
+            const d = SS.el("span", {});
+            d.style.background = h;
+            dots.append(d);
+          });
+          const t = SS.el("div", { class: "lookup-text" });
+          t.append(SS.el("div", { class: "lookup-title" }, r.name), SS.el("div", { class: "meta" }, [
+            r.colours + " colour" + (r.colours === 1 ? "" : "s"),
+            r.net_weight_g ? r.net_weight_g + " g" : "",
+            r.spool_weight_g ? "spool " + Math.round(r.spool_weight_g) + " g" : "",
+            r.nozzle_temp ? r.nozzle_temp + "°" + (r.bed_temp ? " / " + r.bed_temp + "°" : "") : "",
+          ].filter(Boolean).join(" · ")));
+          item.append(dots, t);
+          item.addEventListener("click", () => {
+            close();
+            input.value = r.name;
+            if (o.onPick) o.onPick(r);
+          });
+          list.append(item);
+          return;
+        }
         const chip = SS.swatch({ colour_hex: r.colour_hex, colour_name: r.colour_name, finish: r.finish }, "md");
         if (r.colour_hexes && r.colour_hexes.length > 1) {
           chip.style.background = "linear-gradient(135deg," + r.colour_hexes.join(",") + ")";
@@ -97,5 +122,127 @@
       close();
     };
     return box;
+  };
+})();
+
+// Colour chooser for one preset: every colour the filament comes in (from the database) plus
+// the user's own saved colours, and "Not listed" to make a new one (saved to the preset as "user").
+// SS.colourChooser() -> element with .load(presetId, current) and .value() -> {hex, name, finish, newColour}
+(function () {
+  const SS = window.SS;
+
+  SS.colourChooser = function () {
+    const root = SS.el("div", { class: "colour-chooser" });
+    const head = SS.el("div", { class: "cc-head meta" });
+    const grid = SS.el("div", { class: "cc-grid" });
+    const custom = SS.el("div", { class: "cc-custom" });
+    custom.hidden = true;
+    const hex = SS.el("input", { type: "color", value: "#000000" });
+    const name = SS.el("input", { type: "text", placeholder: "Colour name" });
+    const finish = SS.el("select", {});
+    SS.FINISHES.forEach((f) => finish.append(SS.el("option", { value: f }, f ? SS.cap(f) : "Plain / auto")));
+    const save = SS.el("input", { type: "checkbox" });
+    save.checked = true;
+    save.defaultChecked = true; // survives form.reset()
+    const row = SS.el("div", { class: "colour-row" });
+    const l1 = SS.el("label", {}, "Colour");
+    l1.append(hex);
+    const l2 = SS.el("label", {}, "Name");
+    l2.append(name);
+    row.append(l1, l2);
+    const l3 = SS.el("label", {}, "Finish");
+    l3.append(finish);
+    const l4 = SS.el("label", { class: "check-row" });
+    l4.append(save, " Save this colour to the filament (tagged user) so it's in the list next time");
+    custom.append(row, l3, l4);
+    root.append(head, grid, custom);
+
+    let selected = null; // {hex, name, finish, source}
+    let presetId = null;
+    hex.addEventListener("input", () => {
+      name.placeholder = SS.colourName(hex.value) || "Colour name";
+    });
+
+    function tile(c, label) {
+      const b = SS.el("button", { type: "button", class: "cc-tile", title: c.name + (c.hex ? " · " + c.hex : "") });
+      const chip = SS.swatch({ colour_hex: c.hex, colour_name: c.name, finish: c.finish }, "md");
+      if (c.hexes && c.hexes.length > 1) chip.style.background = "linear-gradient(135deg," + c.hexes.join(",") + ")";
+      b.append(chip, SS.el("span", { class: "cc-name" }, label || c.name));
+      if (c.source === "user") b.append(SS.el("span", { class: "badge muted cc-tag" }, "user"));
+      b.addEventListener("click", () => choose(c, b));
+      return b;
+    }
+
+    function choose(c, b) {
+      grid.querySelectorAll(".cc-tile").forEach((t) => t.classList.toggle("on", t === b));
+      if (c === "custom") {
+        selected = null;
+        custom.hidden = false;
+        name.focus();
+        return;
+      }
+      custom.hidden = true;
+      selected = c;
+    }
+
+    root.load = async function (id, current) {
+      presetId = id;
+      grid.textContent = "";
+      head.textContent = "Loading colours…";
+      selected = null;
+      custom.hidden = true;
+      let data = { colours: [], user: [], line: "" };
+      try {
+        if (id) data = await SS.api("/api/presets/" + id + "/colours");
+      } catch (err) {
+        SS.showError(err.message);
+      }
+      const all = [...data.user, ...data.colours];
+      head.textContent = data.line
+        ? data.colours.length + " colours from the database for " + data.line + (data.user.length ? " · " + data.user.length + " of yours" : "")
+        : all.length
+          ? "Your colours for this filament"
+          : "This filament isn't linked to the database - add the colour yourself (or link it on the Presets page).";
+      let chosenTile = null;
+      const cur = current && current.hex ? current : null;
+      all.forEach((c) => {
+        const t = tile(c);
+        grid.append(t);
+        if (cur && !chosenTile && c.hex.toLowerCase() === cur.hex.toLowerCase() &&
+            (!cur.name || c.name.toLowerCase() === cur.name.toLowerCase() || c.source === "database")) {
+          chosenTile = [c, t];
+        }
+      });
+      if (cur && !chosenTile) {
+        const c = { hex: cur.hex, name: cur.name || SS.colourName(cur.hex), finish: cur.finish || "", source: "current" };
+        const t = tile(c, (c.name || "Current") + " (now)");
+        grid.prepend(t);
+        chosenTile = [c, t];
+      }
+      const add = SS.el("button", { type: "button", class: "cc-tile cc-add" }, SS.el("span", { class: "cc-plus" }, "＋"), SS.el("span", { class: "cc-name" }, "Not listed"));
+      add.addEventListener("click", () => choose("custom", add));
+      grid.append(add);
+      hex.value = cur ? cur.hex.toLowerCase() : "#000000";
+      name.value = "";
+      finish.value = "";
+      name.placeholder = SS.colourName(hex.value) || "Colour name";
+      if (chosenTile) choose(chosenTile[0], chosenTile[1]);
+      else if (!all.length) choose("custom", add);
+    };
+
+    root.value = function () {
+      if (selected) return { hex: selected.hex, name: selected.name, finish: selected.finish || "", newColour: false };
+      if (custom.hidden) return null;
+      return { hex: hex.value, name: name.value.trim() || SS.colourName(hex.value), finish: finish.value, newColour: save.checked };
+    };
+
+    // save a "Not listed" colour to the preset (when asked) - call after the spool is saved
+    root.commit = async function () {
+      const v = root.value();
+      if (v && v.newColour && presetId) {
+        await SS.api("/api/presets/" + presetId + "/colours", { method: "POST", body: { name: v.name, hex: v.hex, finish: v.finish } });
+      }
+    };
+    return root;
   };
 })();

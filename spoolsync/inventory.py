@@ -88,6 +88,7 @@ _PRESET_COLUMNS = (
     "cfs_vendor_code",
     "cfs_verified",
     "moisture_rate",
+    "catalog_key",
 )
 
 
@@ -531,6 +532,45 @@ def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dic
     return get_preset(conn, preset_id)
 
 
+def list_user_colours(conn: sqlite3.Connection, preset_id: int) -> list[dict]:
+    rows = conn.execute(
+        "SELECT id, name, hex, finish FROM preset_colours WHERE preset_id = ? ORDER BY name COLLATE NOCASE",
+        (preset_id,),
+    ).fetchall()
+    return [{"id": r[0], "name": r[1], "hex": r[2], "finish": r[3], "source": "user"} for r in rows]
+
+
+def add_user_colour(conn: sqlite3.Connection, preset_id: int, name: str, hex_: str, finish: str = "") -> dict:
+    if get_preset(conn, preset_id) is None:
+        raise ValueError("unknown preset")
+    name = " ".join((name or "").split())
+    if not name:
+        raise ValueError("colour name is required")
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", hex_ or ""):
+        raise ValueError("colour_hex")
+    finish = _check_finish(finish)
+    existing = conn.execute(
+        "SELECT id FROM preset_colours WHERE preset_id = ? AND lower(name) = lower(?)", (preset_id, name)
+    ).fetchone()
+    with conn:
+        if existing:
+            conn.execute("UPDATE preset_colours SET hex = ?, finish = ? WHERE id = ?",
+                         (hex_.upper(), finish, existing[0]))
+            cid = existing[0]
+        else:
+            cid = conn.execute(
+                "INSERT INTO preset_colours (preset_id, name, hex, finish, created_at) VALUES (?, ?, ?, ?, ?)",
+                (preset_id, name, hex_.upper(), finish, _now()),
+            ).lastrowid
+    return {"id": cid, "name": name, "hex": hex_.upper(), "finish": finish, "source": "user"}
+
+
+def delete_user_colour(conn: sqlite3.Connection, preset_id: int, colour_id: int) -> bool:
+    with conn:
+        cur = conn.execute("DELETE FROM preset_colours WHERE id = ? AND preset_id = ?", (colour_id, preset_id))
+    return cur.rowcount > 0
+
+
 def preset_spool_count(conn: sqlite3.Connection, preset_id: int) -> int:
     return conn.execute("SELECT COUNT(*) FROM spools WHERE preset_id = ?", (preset_id,)).fetchone()[0]
 
@@ -541,6 +581,7 @@ def delete_preset(conn: sqlite3.Connection, preset_id: int) -> None:
     if preset_spool_count(conn, preset_id):
         raise ValueError("in use")
     with conn:
+        conn.execute("DELETE FROM preset_colours WHERE preset_id = ?", (preset_id,))
         conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
 
 

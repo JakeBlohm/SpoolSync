@@ -1460,7 +1460,11 @@ def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = 
             net, empty = match["net_g"], match["spool_g"]
     name = row["preset_name"] if net == 1000 else f"{row['preset_name']} {net / 1000:g} kg"
     for preset in inventory.list_presets(conn):
-        if (preset.get("name") or "").strip().lower() == name.lower():
+        if (preset.get("name") or "").strip().lower() == name.lower() or (
+            preset.get("catalog_key") == row["key"] and preset.get("net_weight_g") == net
+        ):
+            if not preset.get("catalog_key"):
+                preset = inventory.update_preset(conn, preset["id"], {"catalog_key": row["key"]})
             return {"preset": preset, "created": False, "filament": row}
     codes = conn.execute(
         "SELECT cfs_material_code, cfs_vendor_code FROM presets WHERE upper(material) = upper(?) "
@@ -1468,6 +1472,7 @@ def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = 
         (row["material"], row["brand"]),
     ).fetchone()
     data = {
+        "catalog_key": row["key"],
         "name": name, "brand": row["brand"], "material": row["material"],
         "colour_hex": row["colour_hex"] or "#FFFFFF", "density_g_cm3": row["density"] or 1.24,
         "net_weight_g": net, "spool_weight_g": empty, "nozzle_temp": row["nozzle_temp"],
@@ -1480,3 +1485,61 @@ def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = 
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"preset": preset, "created": True, "filament": row}
+
+
+
+# ---- colours of a preset: every database colour of its product line + the user's own -------
+
+def _preset_or_404(conn, preset_id: int) -> dict:
+    preset = inventory.get_preset(conn, preset_id)
+    if preset is None:
+        raise HTTPException(404, "preset not found")
+    return preset
+
+
+@router.get("/presets/{preset_id}/colours")
+def preset_colours(preset_id: int, request: Request, conn=Depends(get_conn)) -> dict:
+    preset = _preset_or_404(conn, preset_id)
+    cat = getattr(request.app.state, "catalog", None)
+    key = preset.get("catalog_key") or ""
+    guessed = False
+    if not key and cat is not None:
+        key = cat.guess_line(preset.get("name", ""), preset.get("brand", ""), preset.get("material", ""))
+        if key:
+            inventory.update_preset(conn, preset_id, {"catalog_key": key})
+            guessed = True
+    database = []
+    if key and cat is not None:
+        for r in cat.line_rows(key):
+            database.append({"name": r["colour_name"], "hex": r["colour_hex"], "hexes": r["colour_hexes"],
+                             "finish": r["finish"], "source": "database"})
+    database.sort(key=lambda c: c["name"].lower())
+    return {"preset_id": preset_id, "catalog_key": key, "linked_automatically": guessed,
+            "line": cat._line_name(key) if key and cat is not None else "",
+            "colours": database, "user": inventory.list_user_colours(conn, preset_id)}
+
+
+class UserColourBody(BaseModel):
+    name: str
+    hex: str
+    finish: str = ""
+
+
+@router.post("/presets/{preset_id}/colours", status_code=201)
+def add_preset_colour(preset_id: int, body: UserColourBody, conn=Depends(get_conn)) -> dict:
+    _preset_or_404(conn, preset_id)
+    try:
+        return inventory.add_user_colour(conn, preset_id, body.name, body.hex, body.finish)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.delete("/presets/{preset_id}/colours/{colour_id}", status_code=204)
+def delete_preset_colour(preset_id: int, colour_id: int, conn=Depends(get_conn)):
+    if not inventory.delete_user_colour(conn, preset_id, colour_id):
+        raise HTTPException(404, "colour not found")
+
+
+@router.get("/catalog/lines")
+def catalog_lines(request: Request, q: str = Query("")) -> list[dict]:
+    return _catalog(request).lines(q)

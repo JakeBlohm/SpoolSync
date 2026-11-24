@@ -12,7 +12,6 @@
   let searchTimer = null;
 
   const $ = (id) => document.getElementById(id);
-  const QUICK = ["#000000", "#ffffff", "#8c8c8c", "#d32f2f", "#f57c00", "#fdd835", "#2e7d32", "#1e63d6", "#7b1fa2", "#f48fb1", "#6b4226", "#c9a227"];
 
   function presetById(id) {
     return presets.find((p) => String(p.id) === String(id)) || null;
@@ -52,10 +51,7 @@
     brands.forEach((b) => brandSel.append(SS.el("option", { value: b }, b)));
     fillPresetSelect($("add-preset"));
     fillPresetSelect($("edit-preset"));
-    [$("add-finish"), $("edit-finish")].forEach((sel) => {
-      sel.textContent = "";
-      SS.FINISHES.forEach((f) => sel.append(SS.el("option", { value: f }, f ? SS.cap(f) : "Plain / auto")));
-    });
+
   }
 
   function fillPresetSelect(sel) {
@@ -237,19 +233,14 @@
   }
 
   // ---- add -------------------------------------------------------------------------------
-  function applyAddPreset() {
-    const p = presetById($("add-preset").value);
-    if (!p) return;
-    $("add-colour").value = safeColour(p.colour_hex, "#000000");
-    $("add-remaining").value = p.net_weight_g ? String(p.net_weight_g) : "";
-    $("add-finish").value = "";
-    const auto = SS.guessFinish(p.name);
-    $("add-finish").options[0].textContent = auto ? "Auto (" + SS.cap(auto) + ")" : "Plain / auto";
-    updateNamePlaceholder("add");
-  }
+  let addColours = null;
+  let editColours = null;
 
-  function updateNamePlaceholder(prefix) {
-    $(prefix + "-colour-name").placeholder = SS.colourName($(prefix + "-colour").value) || "auto";
+  function applyAddPreset(current) {
+    const p = presetById($("add-preset").value);
+    if (!p) return Promise.resolve();
+    $("add-remaining").value = p.net_weight_g ? String(p.net_weight_g) : "";
+    return addColours.load(p.id, current || null);
   }
 
   let addLookup = null;
@@ -263,11 +254,8 @@
         fillPresetSelect($("edit-preset"));
       }
       $("add-preset").value = String(out.preset.id);
-      $("add-colour").value = safeColour(row.colour_hex, "#000000");
-      $("add-colour-name").value = row.colour_name || "";
+      await applyAddPreset({ hex: row.colour_hex, name: row.colour_name, finish: row.finish });
       $("add-remaining").value = String(row.net_weight_g || out.preset.net_weight_g || "");
-      $("add-finish").value = SS.FINISHES.includes(row.finish) ? row.finish : "";
-      updateNamePlaceholder("add");
       $("add-lookup-note").textContent = out.created
         ? "Filled in - new preset “" + out.preset.name + "” made from the database (check its CFS code on the Presets page)."
         : "Filled in from the database using your preset “" + out.preset.name + "”.";
@@ -278,6 +266,10 @@
 
   async function openAdd() {
     $("form-add").reset();
+    if (!addColours) {
+      addColours = SS.colourChooser();
+      $("add-colours").append(addColours);
+    }
     if (!addLookup) {
       addLookup = SS.filamentLookup({ onPick: pickFromDatabase });
       $("add-lookup").append(addLookup);
@@ -293,7 +285,7 @@
       const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
       if (top) $("add-preset").value = top[0];
     }
-    applyAddPreset();
+    await applyAddPreset();
     try {
       addPicker = await mountPicker("add-place", null);
     } catch (err) {
@@ -307,12 +299,16 @@
     event.preventDefault();
     const qty = Math.max(1, Math.min(50, Number($("add-qty").value) || 1));
     const remaining = $("add-remaining").value;
-    const name = $("add-colour-name").value.trim() || SS.colourName($("add-colour").value);
+    const colour = addColours.value();
+    if (!colour) {
+      SS.showError("Pick a colour (or Not listed to add your own)");
+      return;
+    }
     const body = {
       preset_id: Number($("add-preset").value),
-      colour_hex: $("add-colour").value,
-      colour_name: name,
-      finish: $("add-finish").value,
+      colour_hex: colour.hex,
+      colour_name: colour.name,
+      finish: SS.FINISHES.includes(colour.finish) ? colour.finish : "",
       notes: $("add-notes").value.trim(),
     };
     if (remaining !== "") body.remaining_g = Number(remaining);
@@ -330,6 +326,7 @@
           } else unplaced += 1;
         }
       }
+      await addColours.commit();
       $("dlg-add").close();
       if (unplaced) SS.showInfo(`Added ${qty}. A slot holds one spool, so ${unplaced} ${unplaced === 1 ? "is" : "are"} unplaced - use Move.`);
       await loadSpools();
@@ -345,11 +342,11 @@
     editing = s;
     $("edit-title").textContent = fullName(s);
     $("edit-preset").value = String(s.preset_id);
-    $("edit-colour").value = safeColour(s.colour_hex, "#000000");
-    $("edit-colour-name").value = s.colour_name || "";
-    updateNamePlaceholder("edit");
-    $("edit-finish").value = s.finish_custom ? s.finish : "";
-    $("edit-finish").options[0].textContent = s.finish && !s.finish_custom ? "Auto (" + SS.cap(s.finish) + ")" : "Plain / auto";
+    if (!editColours) {
+      editColours = SS.colourChooser();
+      $("edit-colours").append(editColours);
+    }
+    await editColours.load(s.preset_id, { hex: safeColour(s.colour_hex, "#000000"), name: s.colour_name, finish: s.finish });
     $("edit-notes").value = s.notes || "";
     $("edit-low").value = s.low_threshold_g === null || s.low_threshold_g === undefined ? "" : String(Math.round(s.low_threshold_g));
     $("edit-now").textContent = SS.grams(s.remaining_g) + " left";
@@ -392,12 +389,14 @@
     event.preventDefault();
     const s = editing;
     try {
-      const body = {
-        colour_hex: $("edit-colour").value,
-        colour_name: $("edit-colour-name").value.trim(),
-        finish: $("edit-finish").value,
-        notes: $("edit-notes").value.trim(),
-      };
+      const colour = editColours.value();
+      if (!colour) throw new Error("Pick a colour (or Not listed to add your own)");
+      const body = { notes: $("edit-notes").value.trim() };
+      if (colour.hex.toLowerCase() !== String(s.colour_hex || "").toLowerCase() || colour.name !== (s.colour_name || "")) {
+        body.colour_hex = colour.hex;
+        body.colour_name = colour.name;
+      }
+      if (colour.finish !== s.finish && SS.FINISHES.includes(colour.finish)) body.finish = colour.finish;
       if (String(s.preset_id) !== $("edit-preset").value) body.preset_id = Number($("edit-preset").value);
       if ($("edit-low").value !== "") body.low_threshold_g = Number($("edit-low").value);
       await SS.api("/api/spools/" + s.id, { method: "PATCH", body });
@@ -412,6 +411,7 @@
       if (editPicker && editPicker.changed()) {
         await SS.api("/api/spools/" + s.id + "/move", { method: "POST", body: editPicker.value() });
       }
+      await editColours.commit();
       $("dlg-edit").close();
       await loadSpools();
     } catch (err) {
@@ -474,22 +474,14 @@
     $("move-cancel").addEventListener("click", () => $("move-dialog").close());
     $("form-add").addEventListener("submit", submitAdd);
     $("form-edit").addEventListener("submit", submitEdit);
-    $("add-preset").addEventListener("change", applyAddPreset);
-    ["add", "edit"].forEach((p) => $(p + "-colour").addEventListener("input", () => updateNamePlaceholder(p)));
+    $("add-preset").addEventListener("change", () => applyAddPreset());
+    $("edit-preset").addEventListener("change", () => {
+      const s = editing;
+      editColours.load(Number($("edit-preset").value), s ? { hex: s.colour_hex, name: s.colour_name, finish: s.finish } : null);
+    });
     ["weigh-gross", "weigh-empty", "weigh-filament-only"].forEach((id) => {
       $(id).addEventListener("input", updateWeighPreview);
       $(id).addEventListener("change", updateWeighPreview);
-    });
-    const quick = $("add-quick");
-    QUICK.forEach((hex) => {
-      const b = SS.el("button", { type: "button", title: SS.colourName(hex) });
-      b.style.background = hex;
-      b.addEventListener("click", () => {
-        $("add-colour").value = hex;
-        $("add-colour-name").value = "";
-        updateNamePlaceholder("add");
-      });
-      quick.append(b);
     });
     window.addEventListener("hashchange", openSpoolFromHash);
   }

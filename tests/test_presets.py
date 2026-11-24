@@ -100,5 +100,5 @@ def test_migration2_backfills_verified(tmp_path):
     assert row["cfs_verified"] == 1
 
     version = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
-    assert version == 6
+    assert version == 7
     conn.close()

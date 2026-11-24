@@ -121,6 +121,41 @@ class Catalog:
             out.sort(key=lambda r: (not any(w == r["t"].lower() for w in words), len(r["_k"])))
         return [public(r) for r in out[:limit]]
 
+    def line_rows(self, key: str) -> list[dict]:
+        """Every colour of one product line ("Sunlu|High Speed Matte|PETG")."""
+        return [public(r) for r in self._load() if line_key(r) == key]
+
+    def lines(self, q: str = "", limit: int = 30) -> list[dict]:
+        """Distinct product lines matching the words (for linking a preset)."""
+        seen = {}
+        for r in self.search(q, limit=100000):
+            if r["key"] not in seen:
+                seen[r["key"]] = {"key": r["key"], "name": r["preset_name"], "brand": r["brand"],
+                                  "material": r["material"], "colours": 0, "hexes": [],
+                                  "density": r["density"], "net_weight_g": r["net_weight_g"],
+                                  "spool_weight_g": r["spool_weight_g"], "nozzle_temp": r["nozzle_temp"],
+                                  "bed_temp": r["bed_temp"], "finish": r["finish"]}
+            if len(seen[r["key"]]["hexes"]) < 8 and r["colour_hex"]:
+                seen[r["key"]]["hexes"].append(r["colour_hex"])
+            seen[r["key"]]["colours"] += 1
+        return list(seen.values())[:limit]
+
+    def guess_line(self, name: str, brand: str, material: str) -> str:
+        """The one product line a preset name clearly means, or "" if unsure."""
+        brand_l, mat_l = (brand or "").lower(), (material or "").lower()
+        words = [w for w in re.split(r"\s+", (name or "").lower()) if w and w != brand_l]
+        keys = {r["key"] for r in self.search(" ".join(words), brand=brand, limit=100000)
+                if r["material"].lower() == mat_l}
+        if len(keys) == 1:
+            return keys.pop()
+        # several lines: an exact name match wins ("Sunlu PETG" -> the plain PETG line)
+        exact = [k for k in keys if self._line_name(k).lower() == (name or "").lower()]
+        return exact[0] if len(exact) == 1 else ""
+
+    def _line_name(self, key: str) -> str:
+        m, l, t = key.split("|")
+        return preset_name({"m": m, "l": l, "t": t})
+
     def get(self, row_id: int) -> dict | None:
         rows = self._load()
         return public(rows[row_id]) if 0 <= row_id < len(rows) else None
@@ -177,6 +212,10 @@ def finish_of(row: dict) -> str:
     return ""
 
 
+def line_key(row: dict) -> str:
+    return f"{row['m']}|{row['l']}|{row['t']}"
+
+
 def public(row: dict) -> dict:
     weights = row.get("w") or [[1000, None]]
     net, empty = next((w for w in weights if w[0] == 1000), weights[0])
@@ -197,6 +236,7 @@ def public(row: dict) -> dict:
         "nozzle_temp": row.get("e"),
         "bed_temp": row.get("b"),
         "preset_name": preset_name(row),
+        "key": line_key(row),
     }
 
 

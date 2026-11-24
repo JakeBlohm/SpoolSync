@@ -68,6 +68,13 @@ MIGRATIONS = [
     """
     ALTER TABLE spools ADD COLUMN finish TEXT NOT NULL DEFAULT '';
     """
+    ,
+    """
+    ALTER TABLE presets ADD COLUMN catalog_key TEXT NOT NULL DEFAULT '';
+    CREATE TABLE preset_colours (id INTEGER PRIMARY KEY AUTOINCREMENT,
+      preset_id INTEGER NOT NULL REFERENCES presets(id) ON DELETE CASCADE,
+      name TEXT NOT NULL, hex TEXT NOT NULL, finish TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+    """
 ]
 
 

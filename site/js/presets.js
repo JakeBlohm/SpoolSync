@@ -41,7 +41,8 @@
       if (c) code.append(p.cfs_verified ? SS.el("span", { class: "badge ok" }, "Checked") : SS.el("span", { class: "badge warn", title: "A guess - check it on the printer" }, "Guess"));
 
       const name = SS.el("td", {});
-      name.append(SS.el("div", { class: "type-main" }, p.name || "Preset " + p.id), SS.el("div", { class: "meta" }, p.brand || ""));
+      name.append(SS.el("div", { class: "type-main" }, p.name || "Preset " + p.id),
+        SS.el("div", { class: "meta" }, (p.brand || "") + (p.catalog_key ? " · in database" : "")));
 
       const del = SS.el("button", { class: "btn small danger", type: "button", onclick: () => remove(p) }, "Delete");
       if (p.spool_count) {
@@ -78,10 +79,20 @@
   }
 
   let lookup = null;
+  let catalogKey = "";
+
+  function showLink() {
+    $("preset-link").textContent = catalogKey
+      ? "Linked to the database: " + catalogKey.split("|").filter(Boolean).join(" · ") + " - its colours show up when adding spools."
+      : "Not linked to the database - search above to link it (then all its colours are listed when adding spools).";
+  }
 
   function fillFromDatabase(r) {
+    catalogKey = r.key;
+    showLink();
+    if (editing) return; // editing: just link, don't overwrite what's set
     const set = (id, v) => ($(id).value = v === null || v === undefined ? "" : String(v));
-    set("p-name", r.preset_name);
+    set("p-name", r.name);
     set("p-brand", r.brand);
     set("p-material", r.material);
     set("p-net-weight", r.net_weight_g);
@@ -89,7 +100,7 @@
     set("p-nozzle-temp", r.nozzle_temp);
     set("p-bed-temp", r.bed_temp);
     set("p-density", r.density);
-    if (/^#[0-9A-F]{6}$/i.test(r.colour_hex || "")) $("p-colour").value = r.colour_hex.toLowerCase();
+    if (r.hexes && /^#[0-9A-F]{6}$/i.test(r.hexes[0] || "")) $("p-colour").value = r.hexes[0].toLowerCase();
     if (!$("p-cfs-material").value) {
       const same = presets.find((x) => String(x.material).toUpperCase() === String(r.material).toUpperCase() && x.cfs_material_code);
       if (same) {
@@ -137,17 +148,18 @@
     $("preset-delete").title = p && p.spool_count ? p.spool_count + " spool(s) use this preset" : "";
     $("preset-save").textContent = p ? "Save" : "Add";
     if (!lookup) {
-      lookup = SS.filamentLookup({ onPick: fillFromDatabase, placeholder: "Fill from the database - e.g. sunlu matte petg" });
+      lookup = SS.filamentLookup({ lines: true, onPick: fillFromDatabase, placeholder: "Search the filament database - e.g. sunlu matte petg" });
       $("preset-lookup").append(lookup);
     }
     lookup.reset();
-    lookup.hidden = !!p;
+    catalogKey = (p && p.catalog_key) || "";
+    showLink();
     $("dlg-preset").showModal();
   }
 
   async function submit(event) {
     event.preventDefault();
-    const body = { colour_hex: $("p-colour").value, cfs_verified: $("p-verified").checked };
+    const body = { colour_hex: $("p-colour").value, cfs_verified: $("p-verified").checked, catalog_key: catalogKey };
     FIELDS.forEach(([id, key, kind]) => {
       const raw = $(id).value.trim();
       if (kind === "text") body[key] = raw;

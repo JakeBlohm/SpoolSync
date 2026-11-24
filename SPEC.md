@@ -1267,3 +1267,15 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   Add preset; Presets page shows the database size + Update button.
 - Storage rules match material families: "TPU" covers "TPU-95A", "PETG" covers "PETG-CF"; "PLA" does
   not cover "PLA+".
+
+### 18.6 Colour list per filament (24 Nov)
+- `presets.catalog_key` ("Brand|Line|Material", migration 7) links a preset to a SpoolmanDB product
+  line. Set when a preset is made from the database or linked on the Presets page; guessed and saved
+  on first use when the preset name clearly means one line ("Sunlu Matte Rapid PETG" -> Sunlu High
+  Speed Matte PETG, "rapid" = "high speed").
+- `preset_colours` table: the user's own colours per preset. `GET /api/presets/{id}/colours` ->
+  {colours (database, sorted), user, line, catalog_key}; `POST` {name, hex, finish} (same name =
+  update); `DELETE /api/presets/{id}/colours/{cid}`. `GET /api/catalog/lines?q=` for linking.
+- UI: Add/Edit spool colour = grid of every colour of the type (user colours tagged "user") +
+  "Not listed" (colour, name, finish, "save to the filament" ticked by default). Preset dialog search
+  lists whole product lines; picking one fills an empty form or just links when editing.

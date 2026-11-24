@@ -390,3 +390,17 @@ form > .btn.primary:last-child, form > button[type=submit] { margin-top: 12px; }
 .lookup-empty { padding: 12px; }
 .lookup-note { margin: 0 0 12px; }
 #catalog-line .btn { margin-left: 6px; }
+/* ---- colour chooser ------------------------------------------------------------------------ */
+.colour-chooser { margin-bottom: 12px; }
+.cc-head { margin-bottom: 8px; }
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; max-height: 260px; overflow-y: auto; padding: 2px; }
+.cc-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px 6px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; color: var(--text); cursor: pointer; font: inherit; font-size: 12px; }
+.cc-tile:hover { border-color: var(--border-strong); background: var(--surface-3); }
+.cc-tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); background: var(--accent-soft); }
+.cc-name { text-align: center; line-height: 1.2; word-break: break-word; }
+.cc-tag { position: absolute; top: 3px; right: 3px; font-size: 10px; padding: 0 5px; }
+.cc-add .cc-plus { width: 32px; height: 32px; border-radius: 9px; border: 1px dashed var(--border-strong); display: grid; place-items: center; color: var(--muted); }
+.cc-custom { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.lookup-dots { display: grid; grid-template-columns: repeat(4, 10px); gap: 3px; flex: 0 0 auto; }
+.lookup-dots span { width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
