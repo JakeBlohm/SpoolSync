@@ -1409,3 +1409,74 @@ def files_print(body: FilePathBody, request: Request) -> dict:
         raise HTTPException(409, "the printer is already printing")
     _files_call(_files(request).print, body.path)
     return {"printing": body.path}
+
+
+# ---- filament catalogue (SpoolmanDB) for auto-fill -----------------------------------------
+
+def _catalog(request: Request):
+    cat = getattr(request.app.state, "catalog", None)
+    if cat is None:
+        raise HTTPException(503, "filament database not available")
+    return cat
+
+
+@router.get("/catalog/search")
+def catalog_search(request: Request, q: str = Query(""), brand: str = Query(""),
+                   material: str = Query(""), limit: int = Query(40, ge=1, le=200)) -> list[dict]:
+    return _catalog(request).search(q, brand, material, limit)
+
+
+@router.get("/catalog/status")
+def catalog_status(request: Request) -> dict:
+    cat = _catalog(request)
+    return {**cat.status(), "brand_list": cat.brands()}
+
+
+@router.post("/catalog/refresh")
+async def catalog_refresh(request: Request) -> dict:
+    try:
+        return await asyncio.to_thread(_catalog(request).refresh)
+    except Exception as e:
+        raise HTTPException(502, f"couldn't update the filament database: {e}")
+
+
+class CatalogUseBody(BaseModel):
+    net_g: Optional[float] = None
+
+
+@router.post("/catalog/{row_id}/preset")
+def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = None,
+                   conn=Depends(get_conn)) -> dict:
+    """The preset for a catalogue filament: an existing one with the same name, else a new one
+    filled from the database (weights, temps, density; CFS code copied from a preset of the
+    same material, marked unverified)."""
+    row = _catalog(request).get(row_id)
+    if row is None:
+        raise HTTPException(404, "not in the filament database")
+    net, empty = row["net_weight_g"], row["spool_weight_g"]
+    if body and body.net_g:
+        match = next((w for w in row["weights"] if w["net_g"] == body.net_g), None)
+        if match:
+            net, empty = match["net_g"], match["spool_g"]
+    name = row["preset_name"] if net == 1000 else f"{row['preset_name']} {net / 1000:g} kg"
+    for preset in inventory.list_presets(conn):
+        if (preset.get("name") or "").strip().lower() == name.lower():
+            return {"preset": preset, "created": False, "filament": row}
+    codes = conn.execute(
+        "SELECT cfs_material_code, cfs_vendor_code FROM presets WHERE upper(material) = upper(?) "
+        "AND cfs_material_code != '' ORDER BY (upper(brand) = upper(?)) DESC, cfs_verified DESC LIMIT 1",
+        (row["material"], row["brand"]),
+    ).fetchone()
+    data = {
+        "name": name, "brand": row["brand"], "material": row["material"],
+        "colour_hex": row["colour_hex"] or "#FFFFFF", "density_g_cm3": row["density"] or 1.24,
+        "net_weight_g": net, "spool_weight_g": empty, "nozzle_temp": row["nozzle_temp"],
+        "bed_temp": row["bed_temp"], "cfs_verified": False,
+    }
+    if codes:
+        data["cfs_material_code"], data["cfs_vendor_code"] = codes[0], codes[1]
+    try:
+        preset = inventory.create_preset(conn, data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"preset": preset, "created": True, "filament": row}

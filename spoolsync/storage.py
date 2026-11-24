@@ -478,6 +478,16 @@ def _all_slot_rows(conn: sqlite3.Connection):
     return rows
 
 
+def material_in(material: str, rule_list) -> bool:
+    """A rule names a material family: "TPU" also covers "TPU-95A" / "TPU 95A", "PETG" covers
+    "PETG-CF". "PLA" does not cover "PLA+" (a different material)."""
+    material = " ".join(str(material or "").split()).upper()
+    for rule in rule_list or []:
+        if material == rule or material.startswith(rule + "-") or material.startswith(rule + " "):
+            return True
+    return False
+
+
 def print_targets(conn: sqlite3.Connection, material: str) -> list[dict]:
     """Print-from slots a spool of this material may feed from. If any print-from location
     lists the material under 'required for', only those count (e.g. TPU -> TPU holder)."""
@@ -490,9 +500,9 @@ def print_targets(conn: sqlite3.Connection, material: str) -> list[dict]:
         rules = _rules(row, group)
         if not rules["print_from"]:
             continue
-        if material in rules["required_for"]:
+        if material_in(material, rules["required_for"]):
             required.append(_slot_dict(conn, row, group, feeding_id))
-        if not rules["materials"] or material in rules["materials"]:
+        if not rules["materials"] or material_in(material, rules["materials"]):
             allowed.append(_slot_dict(conn, row, group, feeding_id))
     if required:
         return required

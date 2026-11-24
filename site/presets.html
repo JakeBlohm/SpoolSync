@@ -40,6 +40,7 @@
     <a class="btn" href="/api/presets/export" download="presets.json">Export</a>
     <label class="btn" style="color:var(--text)">Import<input type="file" id="import-file" accept=".json" hidden></label>
   </div>
+  <p class="meta" id="catalog-line"></p>
   <p class="meta">A preset is a filament type (brand + material + spool weights + temperatures). Unverified CFS codes are guesses - the printer may show the wrong material until you correct them.</p>
   <div class="table-wrap">
     <table>
@@ -51,6 +52,7 @@
   <dialog id="dlg-preset">
     <form id="form-preset">
       <h2 id="preset-title">Add preset</h2>
+      <div id="preset-lookup"></div>
       <div class="form-grid">
         <label class="full">Name <input type="text" id="p-name" required placeholder="e.g. Sunlu PLA Matte"></label>
         <label>Brand <input type="text" id="p-brand" required list="brand-list"></label>
@@ -78,6 +80,7 @@
   </dialog>
 </main>
 <script src="/js/api.js"></script>
+<script src="/js/lookup.js"></script>
 <script src="/js/presets.js"></script>
 </body>
 </html>

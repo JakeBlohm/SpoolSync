@@ -374,3 +374,19 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 .card > .btn + .btn { margin-left: 6px; }
 form > .btn.primary:last-child, form > button[type=submit] { margin-top: 12px; }
 .control-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; align-items: center; }
+
+/* ---- filament database lookup ------------------------------------------------------------ */
+.lookup { position: relative; margin-bottom: 10px; }
+.lookup-input { width: 100%; padding: 10px 12px; font-size: 15px; border-color: var(--accent); }
+.lookup-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 330px; overflow-y: auto;
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.45);
+}
+.lookup-item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0;
+  border-bottom: 1px solid var(--border); padding: 8px 12px; color: var(--text); cursor: pointer; font: inherit; }
+.lookup-item:last-child { border-bottom: 0; }
+.lookup-item:hover, .lookup-item:focus { background: var(--surface-3); outline: none; }
+.lookup-title { font-weight: 600; font-size: 14px; }
+.lookup-empty { padding: 12px; }
+.lookup-note { margin: 0 0 12px; }
+#catalog-line .btn { margin-left: 6px; }

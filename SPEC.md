@@ -1254,3 +1254,16 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   {path}` (409 while printing).
 - UI: breadcrumbs, upload button + drop files anywhere (progress bars), drag a row onto a folder or a
   breadcrumb to move, Rename/move dialog with folder browser, download, delete, Print with confirm.
+
+### 18.5 Filament database lookup (24 Nov)
+- `spoolsync/catalog.py` + bundled `catalog_data/spoolmandb.json.gz` (SpoolmanDB, MIT, 1.75 mm only,
+  ~6.7k colour entries, 74 KB). `POST /api/catalog/refresh` rebuilds it from the GitHub source tarball
+  into the data folder (falls back to the bundled copy).
+- `GET /api/catalog/search?q=&brand=&material=` (all words must match brand/line/material/colour);
+  `GET /api/catalog/status`; `POST /api/catalog/{id}/preset` returns the preset with the same name or
+  creates one (brand, material, weights, empty spool, temps, density; CFS code copied from a preset of
+  the same material, unverified).
+- UI: "Look up" box at the top of Add spool (fills type, colour, colour name, finish, grams) and of
+  Add preset; Presets page shows the database size + Update button.
+- Storage rules match material families: "TPU" covers "TPU-95A", "PETG" covers "PETG-CF"; "PLA" does
+  not cover "PLA+".

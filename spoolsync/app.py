@@ -101,6 +101,9 @@ def create_app(config_path=None) -> FastAPI:
             from .files import make_files
 
             app.state.files = make_files(adapter, Path(app.state.db_path).parent)
+            from .catalog import Catalog
+
+            app.state.catalog = Catalog(Path(app.state.db_path).parent)
             app.state.engine = engine
             app.state.watcher = watcher
             app.state.hub.loop = asyncio.get_running_loop()

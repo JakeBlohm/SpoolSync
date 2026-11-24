@@ -252,8 +252,38 @@
     $(prefix + "-colour-name").placeholder = SS.colourName($(prefix + "-colour").value) || "auto";
   }
 
+  let addLookup = null;
+
+  async function pickFromDatabase(row) {
+    try {
+      const out = await SS.api("/api/catalog/" + row.id + "/preset", { method: "POST" });
+      if (out.created) {
+        presets = await SS.api("/api/presets");
+        fillPresetSelect($("add-preset"));
+        fillPresetSelect($("edit-preset"));
+      }
+      $("add-preset").value = String(out.preset.id);
+      $("add-colour").value = safeColour(row.colour_hex, "#000000");
+      $("add-colour-name").value = row.colour_name || "";
+      $("add-remaining").value = String(row.net_weight_g || out.preset.net_weight_g || "");
+      $("add-finish").value = SS.FINISHES.includes(row.finish) ? row.finish : "";
+      updateNamePlaceholder("add");
+      $("add-lookup-note").textContent = out.created
+        ? "Filled in - new preset “" + out.preset.name + "” made from the database (check its CFS code on the Presets page)."
+        : "Filled in from the database using your preset “" + out.preset.name + "”.";
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
   async function openAdd() {
     $("form-add").reset();
+    if (!addLookup) {
+      addLookup = SS.filamentLookup({ onPick: pickFromDatabase });
+      $("add-lookup").append(addLookup);
+    }
+    addLookup.reset();
+    $("add-lookup-note").textContent = "Or fill it in yourself:";
     $("add-qty").value = "1";
     const last = localStorage.getItem("spoolsync_last_preset");
     if (last && presetById(last)) $("add-preset").value = last;
@@ -270,6 +300,7 @@
       SS.showError(err.message);
     }
     $("dlg-add").showModal();
+    addLookup.querySelector("input").focus();
   }
 
   async function submitAdd(event) {

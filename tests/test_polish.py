@@ -178,3 +178,57 @@ def test_reorder_storage_groups(client):
     assert names(out) == ["S4", "Containers", "Cubby"]
     assert names(client.get("/api/storage").json()) == ["S4", "Containers", "Cubby"]
     assert client.post("/api/storage/groups/order", json={"ids": [999]}).status_code == 404
+
+
+def test_catalog_search_and_preset(client):
+    st = client.get("/api/catalog/status").json()
+    assert st["count"] > 1000 and "Sunlu" in st["brand_list"]
+    hits = client.get("/api/catalog/search?q=sunlu matte petg black").json()
+    row = hits[0]
+    assert row["brand"] == "Sunlu" and row["material"] == "PETG" and row["finish"] == "matte"
+    assert row["colour_hex"].startswith("#") and row["spool_weight_g"]
+    out = client.post(f"/api/catalog/{row['id']}/preset").json()
+    assert out["created"] and out["preset"]["name"] == row["preset_name"]
+    assert out["preset"]["spool_weight_g"] == row["spool_weight_g"]
+    assert out["preset"]["nozzle_temp"] == row["nozzle_temp"]
+    assert out["preset"]["cfs_material_code"]  # copied from a seeded PETG preset
+    assert out["preset"]["cfs_verified"] is False
+    again = client.post(f"/api/catalog/{row['id']}/preset").json()
+    assert not again["created"] and again["preset"]["id"] == out["preset"]["id"]
+    assert client.post("/api/catalog/999999/preset").status_code == 404
+
+
+def test_catalog_finish_and_refresh(tmp_path):
+    import gzip, io, json, tarfile
+    from spoolsync.catalog import Catalog, build_rows, finish_of, preset_name
+
+    docs = [{"manufacturer": "Acme", "filaments": [
+        {"name": "Silk {color_name}", "material": "PLA", "density": 1.24, "diameters": [1.75],
+         "weights": [{"weight": 1000, "spool_weight": 150}], "extruder_temp_range": [200, 220],
+         "colors": [{"name": "Gold", "hex": "c9a227"}, {"name": "Duo", "hexes": ["ff0000", "0000ff"],
+                                                         "multi_color_direction": "coaxial"}]},
+        {"name": "{color_name}", "material": "PETG", "density": 1.27, "diameters": [2.85],
+         "weights": [{"weight": 1000}], "colors": [{"name": "Red", "hex": "ff0000"}]}]}]
+    rows = build_rows(docs)
+    assert len(rows) == 2  # 2.85 mm skipped
+    assert rows[0]["e"] == 210 and finish_of(rows[0]) == "silk" and finish_of(rows[1]) == "rainbow"
+    assert preset_name(rows[0]) == "Acme Silk PLA"
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        many = {"manufacturer": "Acme", "filaments": [dict(docs[0]["filaments"][0], colors=[
+            {"name": f"C{i}", "hex": "123456"} for i in range(150)])]}
+        data = json.dumps(many).encode()
+        info = tarfile.TarInfo("SpoolmanDB-main/filaments/acme.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    cat = Catalog(tmp_path)
+    assert cat.status()["file"] == "bundled"
+    st = cat.refresh(fetch=lambda url: buf.getvalue())
+    assert st["count"] == 150 and st["file"] == "downloaded" and cat.brands() == ["Acme"]
+
+
+def test_storage_rule_covers_material_variants(conn):
+    from spoolsync import storage
+    assert storage.material_in("TPU-95A", ["TPU"]) and storage.material_in("petg-cf", ["PETG"])
+    assert not storage.material_in("PLA+", ["PLA"]) and not storage.material_in("PLAX", ["PLA"])

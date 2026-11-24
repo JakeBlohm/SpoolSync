@@ -77,6 +77,53 @@
     render();
   }
 
+  let lookup = null;
+
+  function fillFromDatabase(r) {
+    const set = (id, v) => ($(id).value = v === null || v === undefined ? "" : String(v));
+    set("p-name", r.preset_name);
+    set("p-brand", r.brand);
+    set("p-material", r.material);
+    set("p-net-weight", r.net_weight_g);
+    set("p-empty-spool", r.spool_weight_g === null ? "" : Math.round(r.spool_weight_g));
+    set("p-nozzle-temp", r.nozzle_temp);
+    set("p-bed-temp", r.bed_temp);
+    set("p-density", r.density);
+    if (/^#[0-9A-F]{6}$/i.test(r.colour_hex || "")) $("p-colour").value = r.colour_hex.toLowerCase();
+    if (!$("p-cfs-material").value) {
+      const same = presets.find((x) => String(x.material).toUpperCase() === String(r.material).toUpperCase() && x.cfs_material_code);
+      if (same) {
+        $("p-cfs-material").value = same.cfs_material_code;
+        $("p-cfs-vendor").value = same.cfs_vendor_code || "";
+      }
+    }
+  }
+
+  async function catalogLine() {
+    const line = $("catalog-line");
+    try {
+      const st = await SS.api("/api/catalog/status");
+      line.textContent = "Filament database: " + st.count + " filaments from " + st.brands + " brands (SpoolmanDB" +
+        (st.built ? ", " + st.built : "") + ") - used by the Look up boxes. ";
+      const b = SS.el("button", { class: "btn small", type: "button" }, "Update it");
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        b.textContent = "Updating…";
+        try {
+          await SS.api("/api/catalog/refresh", { method: "POST" });
+          await catalogLine();
+        } catch (err) {
+          SS.showError(err.message);
+          b.disabled = false;
+          b.textContent = "Update it";
+        }
+      });
+      line.append(b);
+    } catch (err) {
+      line.textContent = "";
+    }
+  }
+
   function openDialog(p, copyFrom) {
     editing = p || null;
     $("form-preset").reset();
@@ -89,6 +136,12 @@
     $("preset-delete").disabled = !!(p && p.spool_count);
     $("preset-delete").title = p && p.spool_count ? p.spool_count + " spool(s) use this preset" : "";
     $("preset-save").textContent = p ? "Save" : "Add";
+    if (!lookup) {
+      lookup = SS.filamentLookup({ onPick: fillFromDatabase, placeholder: "Fill from the database - e.g. sunlu matte petg" });
+      $("preset-lookup").append(lookup);
+    }
+    lookup.reset();
+    lookup.hidden = !!p;
     $("dlg-preset").showModal();
   }
 
@@ -159,6 +212,7 @@
     try {
       bind();
       await load();
+      catalogLine();
     } catch (err) {
       SS.showError(err.message);
     }
