@@ -84,6 +84,8 @@ class UsageEngine:
             "start_progress": progress,
             "progress": progress,
             "usage_known": usage_known,
+            "types": usage.get("types") or [],
+            "colours": usage.get("colours") or [],
         }
         self.bus.publish("print_started", {"print_id": print_id, "filename": filename})
         return print_id
@@ -117,6 +119,8 @@ class UsageEngine:
 
         self.active["plan"] = plan
         self.active["usage_known"] = 1
+        self.active["types"] = usage.get("types") or []
+        self.active["colours"] = usage.get("colours") or []
         with self.conn:
             self.conn.execute(
                 "UPDATE prints SET usage_known = 1 WHERE id = ?",
@@ -241,4 +245,6 @@ class UsageEngine:
             "filename": self.active["filename"],
             "progress": progress,
             "needed": needed,
+            "types": self.active.get("types") or [],
+            "colours": self.active.get("colours") or [],
         }

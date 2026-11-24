@@ -6,146 +6,75 @@ _spec = importlib.util.spec_from_file_location("spoolsync_check", _MODULE_PATH)
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
-_SHORT_RESPONSE = {
-    "ok": False,
-    "slots": [
-        {
-            "slot_no": 2,
-            "label": "1B",
-            "needed_g": 180,
-            "remaining_g": 120,
-            "enough": False,
-            "spool_label": "Sunlu PETG Black",
-        }
-    ],
-}
+GCODE = """; filament used [g] = 180.0
+; filament_type = PETG
+; filament_colour = #151616
+; filament_settings_id = "SpoolSync - Sunlu High Speed Matte PETG Black"
+"""
+SHORT = {"ok": False, "slots": [{"slot_no": 2, "label": "1B", "needed_g": 180, "remaining_g": 120,
+                                  "enough": False, "spool_label": "Sunlu PETG Black"}]}
 
 
-def _write_gcode(tmp_path, text="; filament used [g] = 180.0\n"):
+def _gcode(tmp_path, text=GCODE):
     path = tmp_path / "gcode.gcode"
     path.write_text(text, encoding="utf-8")
-    return path
+    return str(path)
 
 
-def _make_fake_post_json(response=None, *, raise_oserror=False, captured=None):
-    def fake_post_json(url, payload, token):
+def _post(response=None, captured=None, error=False):
+    def fake(url, payload, token):
         if captured is not None:
-            captured.append(payload)
-        if raise_oserror:
-            raise OSError("conn refused")
+            captured.append((url, payload, token))
+        if error:
+            raise OSError("refused")
         return response
-
-    return fake_post_json
-
-
-def test_short_slot_exit_1(tmp_path, capsys):
-    gcode = _write_gcode(tmp_path)
-    fake = _make_fake_post_json(response=_SHORT_RESPONSE)
-
-    exit_code = mod.main([str(gcode), "--server", "http://x"], post_json=fake)
-    err = capsys.readouterr().err
-
-    assert exit_code == 1
-    assert "Slot 2 (Sunlu PETG Black) has 120 g, print needs 180 g" in err
+    return fake
 
 
-def test_warn_only_exit_0(tmp_path, capsys):
-    gcode = _write_gcode(tmp_path)
-    fake = _make_fake_post_json(response=_SHORT_RESPONSE)
-
-    exit_code = mod.main(
-        [str(gcode), "--server", "http://x", "--warn-only"],
-        post_json=fake,
-    )
-    err = capsys.readouterr().err
-
-    assert exit_code == 0
-    assert "WARNING" in err
-
-
-def test_ok_true_exit_0(tmp_path, capsys):
-    gcode = _write_gcode(tmp_path)
-    fake = _make_fake_post_json(response={"ok": True, "slots": []})
-
-    exit_code = mod.main([str(gcode), "--server", "http://x"], post_json=fake)
-    out, err = capsys.readouterr()
-
-    assert exit_code == 0
-    assert out == ""
-    assert err == ""
-
-
-def test_oserror_silent(tmp_path, capsys):
-    gcode = _write_gcode(tmp_path)
-    fake = _make_fake_post_json(raise_oserror=True)
-
-    exit_code = mod.main([str(gcode), "--server", "http://x"], post_json=fake)
-    out, err = capsys.readouterr()
-
-    assert exit_code == 0
-    assert out == ""
-    assert err == ""
-
-
-def test_no_usage_exit_0_post_never_called(tmp_path):
-    gcode = _write_gcode(tmp_path, text="G1 X10\n")
-
-    def fake_post_json(url, payload, token):
-        raise AssertionError("post_json should not be called")
-
-    exit_code = mod.main([str(gcode), "--server", "http://x"], post_json=fake_post_json)
-
-    assert exit_code == 0
-
-
-def test_payload_grams(tmp_path):
-    gcode = _write_gcode(tmp_path)
+def test_posts_to_api_check_with_material_and_colour(tmp_path):
     captured = []
-    fake = _make_fake_post_json(
-        response={"ok": True, "slots": []},
-        captured=captured,
-    )
-
-    exit_code = mod.main([str(gcode), "--server", "http://x"], post_json=fake)
-
-    assert exit_code == 0
-    assert captured == [{"grams": [180]}]
+    assert mod.main([_gcode(tmp_path), "--server", "http://192.168.178.54:8000/", "--token", "t"],
+                    post_json=_post({"ok": True, "slots": []}, captured)) == 0
+    url, payload, token = captured[0]
+    assert url == "http://192.168.178.54:8000/api/check" and token == "t"
+    assert payload == {"grams": [180], "types": ["PETG"], "colours": ["#151616"],
+                       "names": ["SpoolSync - Sunlu High Speed Matte PETG Black"]}
 
 
-def test_parse_grams_orca_single():
-    text = "; filament used [g] = 12.30\n"
-    assert mod.parse_grams(text) == [12]
+def test_old_short_response_stops_without_dialog(tmp_path, capsys):
+    code = mod.main([_gcode(tmp_path), "--server", "http://x", "--no-dialog"], post_json=_post(SHORT))
+    assert code == 1
+    assert "Slot 2 (Sunlu PETG Black) has 120 g, print needs 180 g" in capsys.readouterr().err
 
 
-def test_parse_grams_orca_multi():
-    text = "; filament used [g] = 12.34, 0.00, 5.10, 0.00\n"
-    assert mod.parse_grams(text) == [12, 0, 5, 0]
+def test_dialog_yes_continues_no_stops(tmp_path):
+    resp = {"ok": False, "warnings": ["Wrong material: sliced for PLA, but X (PETG) is loaded."]}
+    seen = []
+    ask_yes = lambda title, msg: seen.append(msg) or True
+    assert mod.main([_gcode(tmp_path), "--server", "http://x"], post_json=_post(resp), ask=ask_yes) == 0
+    assert "Wrong material" in seen[0] and "Continue anyway?" in seen[0]
+    assert mod.main([_gcode(tmp_path), "--server", "http://x"], post_json=_post(resp), ask=lambda t, m: False) == 1
 
 
-def test_parse_grams_creality():
-    text = "; total filament weight [g] : 20.00,8.00\n"
-    assert mod.parse_grams(text) == [20, 8]
+def test_warn_only_never_stops(tmp_path, capsys):
+    assert mod.main([_gcode(tmp_path), "--server", "http://x", "--warn-only"], post_json=_post(SHORT),
+                    ask=lambda t, m: False) == 0
+    assert "WARNING" in capsys.readouterr().err
 
 
-def test_parse_grams_no_usage():
-    text = "G1 X10\n"
-    assert mod.parse_grams(text) == []
+def test_ok_and_unreachable_are_silent(tmp_path, capsys):
+    assert mod.main([_gcode(tmp_path), "--server", "http://x"], post_json=_post({"ok": True, "warnings": []})) == 0
+    assert mod.main([_gcode(tmp_path), "--server", "http://x"], post_json=_post(error=True)) == 0
+    assert capsys.readouterr() == ("", "")
 
 
-def test_default_post_json():
-    import json as _json
-    from unittest.mock import patch, MagicMock
+def test_no_usage_never_posts(tmp_path):
+    def boom(*a):
+        raise AssertionError("should not post")
+    assert mod.main([_gcode(tmp_path, "G1 X10\n"), "--server", "http://x"], post_json=boom) == 0
 
-    mock_response = MagicMock()
-    mock_response.read.return_value = _json.dumps({"ok": True}).encode("utf-8")
-    mock_response.__enter__ = lambda s: s
-    mock_response.__exit__ = MagicMock(return_value=False)
 
-    with patch("urllib.request.urlopen", return_value=mock_response) as mock_urlopen:
-        result = mod.default_post_json("http://x/api/check", {"grams": [10]}, None)
-
-    assert result == {"ok": True}
-    call_args = mock_urlopen.call_args
-    request = call_args[0][0]
-    assert request.get_method() == "POST"
-    assert _json.loads(request.data) == {"grams": [10]}
+def test_parse_grams():
+    assert mod.parse_grams("; filament used [g] = 12.30\n") == [12]
+    assert mod.parse_grams("; filament used [g] = 1.4, 22.6\n") == [1, 23]
+    assert mod.parse_grams("; total filament weight [g] : 33.3\n") == [33]

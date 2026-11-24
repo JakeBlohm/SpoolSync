@@ -283,6 +283,22 @@ def create_app(config_path=None) -> FastAPI:
 
     app.include_router(api.router)
 
+    @app.get("/orca-tools/{name}")
+    def orca_tool(name: str, request: Request):
+        """PC helpers for OrcaSlicer: the installer (with this server's address filled in) and
+        the two scripts it downloads. Outside /api so they download without a token."""
+        from fastapi.responses import PlainTextResponse
+
+        folder = Path(__file__).resolve().parent.parent / "orca"
+        files = {"install.ps1": "install-orca-sync.ps1", "spoolsync-orca-sync.py": "spoolsync-orca-sync.py",
+                 "spoolsync-check.py": "spoolsync-check.py"}
+        if name not in files:
+            return JSONResponse(status_code=404, content={"detail": "not found"})
+        text = (folder / files[name]).read_text(encoding="utf-8")
+        if name == "install.ps1":
+            text = text.replace("__SERVER__", str(request.base_url).rstrip("/"))
+        return PlainTextResponse(text)
+
     app.mount(
         "/",
         StaticFiles(directory=Path(__file__).resolve().parent.parent / "site", html=True),

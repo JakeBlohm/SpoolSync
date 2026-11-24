@@ -1279,3 +1279,25 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
 - UI: Add/Edit spool colour = grid of every colour of the type (user colours tagged "user") +
   "Not listed" (colour, name, finish, "save to the filament" ticked by default). Preset dialog search
   lists whole product lines; picking one fills an empty form or just links when editing.
+
+### 18.7 OrcaSlicer integration (24 Nov)
+- `spoolsync/orca.py`: Orca user filament presets - "SpoolSync - Loaded spool" (feeding spool) + one per
+  stock group (preset + colour + finish). Each inherits an Orca built-in K2 profile (`BASES`, auto by
+  material/finish, or the preset's `orca.inherits`), `compatible_printers: []`, overrides type, vendor,
+  colour, density, diameter, spool weight, nozzle/bed (all plates + first layer) and preset tuning.
+- Preset tuning `presets.orca` (JSON, migration 8): inherits, first_layer_nozzle, first_layer_bed,
+  flow_ratio, pressure_advance (+enable), max_volumetric_speed, fan_min, fan_max, retraction_length,
+  retraction_speed, cost_per_kg. Edited in the preset dialog ("Orca settings").
+- API: `GET /api/orca/profiles` {version, profiles[file, name, json, info]}, `/api/orca/profiles.zip`,
+  `/api/orca/bases`, `/api/orca/setup` (LAN URL, token set?). `/orca-tools/install.ps1|spoolsync-orca-sync.py|
+  spoolsync-check.py` outside /api (no token); install.ps1 gets this server's address filled in.
+- PC: `irm http://192.168.178.54:8000/orca-tools/install.ps1 | iex` -> %LOCALAPPDATA%\SpoolSync, Startup
+  shortcut running `pythonw spoolsync-orca-sync.py --server ...` (every 30 s, writes/removes only
+  "SpoolSync - *" files in %APPDATA%\OrcaSlicer\user\*\filament; Orca sees changes on restart), copies the
+  post-processing line to the clipboard. Log %LOCALAPPDATA%\SpoolSync\orca-sync.log.
+- Export check (orca/spoolsync-check.py, rewritten - it used to POST to the server root): sends grams,
+  types, colours, filament names to `/api/check`; server answers `warnings` (not enough filament; wrong
+  material family - PLA+ counts as PLA; colour > RGB 90 away). Windows Yes/No box "Continue anyway?";
+  unreachable server never blocks.
+- Dashboard: job card shows a warning when the running print's G-code material/colour doesn't match the
+  loaded spool (`job.warning`).

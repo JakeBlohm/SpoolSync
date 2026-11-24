@@ -108,6 +108,7 @@
       }
       if (job.filament_used_m) stat("Filament", job.filament_used_m.toFixed(1) + " m");
       main.append(stats);
+      if (job.warning) main.append(SS.el("div", { class: "job-warning" }, "⚠ " + job.warning));
     }
 
     const current = p.current;

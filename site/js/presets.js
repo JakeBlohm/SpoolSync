@@ -20,6 +20,31 @@
     ["p-moisture", "moisture_rate", "numnull"],
   ];
 
+  const ORCA = ["first_layer_nozzle", "first_layer_bed", "flow_ratio", "pressure_advance", "max_volumetric_speed",
+    "cost_per_kg", "fan_min", "fan_max", "retraction_length", "retraction_speed"];
+  let bases = [];
+
+  function fillOrca(p) {
+    const o = (p && p.orca) || {};
+    const sel = $("o-inherits");
+    sel.textContent = "";
+    sel.append(SS.el("option", { value: "" }, "Automatic (from the material and finish)"));
+    bases.forEach((b) => sel.append(SS.el("option", { value: b }, b)));
+    if (o.inherits && !bases.includes(o.inherits)) sel.append(SS.el("option", { value: o.inherits }, o.inherits));
+    sel.value = o.inherits || "";
+    ORCA.forEach((k) => ($("o-" + k).value = o[k] === undefined || o[k] === null ? "" : String(o[k])));
+  }
+
+  function readOrca() {
+    const o = {};
+    if ($("o-inherits").value) o.inherits = $("o-inherits").value;
+    ORCA.forEach((k) => {
+      const v = $("o-" + k).value.trim();
+      if (v !== "") o[k] = Number(v);
+    });
+    return o;
+  }
+
   function render() {
     const q = $("preset-q").value.trim().toLowerCase();
     const usedOnly = $("preset-used").checked;
@@ -143,6 +168,7 @@
     FIELDS.forEach(([id, key]) => ($(id).value = src && src[key] !== null && src[key] !== undefined ? String(src[key]) : ""));
     $("p-colour").value = src && /^#[0-9a-f]{6}$/i.test(src.colour_hex || "") ? src.colour_hex.toLowerCase() : "#000000";
     $("p-verified").checked = !!(src && src.cfs_verified);
+    fillOrca(src);
     $("preset-delete").hidden = !p;
     $("preset-delete").disabled = !!(p && p.spool_count);
     $("preset-delete").title = p && p.spool_count ? p.spool_count + " spool(s) use this preset" : "";
@@ -159,7 +185,8 @@
 
   async function submit(event) {
     event.preventDefault();
-    const body = { colour_hex: $("p-colour").value, cfs_verified: $("p-verified").checked, catalog_key: catalogKey };
+    const body = { colour_hex: $("p-colour").value, cfs_verified: $("p-verified").checked, catalog_key: catalogKey,
+      orca: readOrca() };
     FIELDS.forEach(([id, key, kind]) => {
       const raw = $(id).value.trim();
       if (kind === "text") body[key] = raw;
@@ -223,6 +250,7 @@
   async function init() {
     try {
       bind();
+      bases = await SS.api("/api/orca/bases").catch(() => []);
       await load();
       catalogLine();
     } catch (err) {

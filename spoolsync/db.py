@@ -75,6 +75,10 @@ MIGRATIONS = [
       preset_id INTEGER NOT NULL REFERENCES presets(id) ON DELETE CASCADE,
       name TEXT NOT NULL, hex TEXT NOT NULL, finish TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
     """
+    ,
+    """
+    ALTER TABLE presets ADD COLUMN orca TEXT NOT NULL DEFAULT '';
+    """
 ]
 
 

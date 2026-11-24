@@ -89,6 +89,19 @@
     <button id="save-btn" class="btn primary" type="submit">Save</button>
     <p id="save-message"></p>
   </form>
+  <div class="card" id="orca-card">
+    <h2>OrcaSlicer</h2>
+    <p class="meta">Orca and the PC helpers must use the LAN address - they can't get past the Google sign-in.</p>
+    <ol class="orca-steps">
+      <li><b>Connect:</b> in Orca click the Wi-Fi icon next to the printer → Host type <b>Octo/Klipper</b> → Hostname <code class="orca-host">…</code> → Test.</li>
+      <li><b>Your filaments in Orca + the filament check:</b> open <b>PowerShell</b> on your PC and run
+        <div class="code-row"><code id="orca-install">…</code><button class="btn small" type="button" id="orca-copy">Copy</button></div>
+        It keeps "SpoolSync - …" filament profiles in Orca up to date (restart Orca to see changes) and copies the
+        post-processing line for Orca to your clipboard - paste it into Process → Others → Post-processing scripts.</li>
+    </ol>
+    <p class="meta" id="orca-token-note" hidden>SpoolSync has an API token: run <code>$env:SPOOLSYNC_TOKEN = "your token"</code> in the same PowerShell window first.</p>
+    <p><a class="btn small" href="/api/orca/profiles.zip">Download the profiles as a zip</a> <span class="meta">(by hand: unzip into %APPDATA%\OrcaSlicer\user\default\filament)</span></p>
+  </div>
   <div class="card" id="updates-card">
     <h2>Updates</h2>
     <div id="updates-body" class="meta">Checking…</div>
@@ -107,5 +120,6 @@
 <script src="/js/api.js"></script>
 <script src="/js/settings.js"></script>
 <script src="/js/updates.js"></script>
+<script src="/js/orca_setup.js"></script>
 </body>
 </html>

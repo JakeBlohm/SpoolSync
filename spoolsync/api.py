@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import re
 import asyncio
 from datetime import date, datetime
 
@@ -80,6 +81,9 @@ class PresetCodesPatch(BaseModel):
 
 class CheckBody(BaseModel):
     grams: list[float]
+    types: list[str] = []
+    colours: list[str] = []
+    names: list[str] = []
 
 
 class SlotAssign(BaseModel):
@@ -763,6 +767,26 @@ def list_prints(limit: int = Query(50), conn=Depends(get_conn)) -> list[dict]:
     return _list_prints(conn, limit)
 
 
+def _filament_warnings(spool: dict | None, body) -> list[str]:
+    """Compare what a slice was made for with the spool that's loaded (no-CFS printing)."""
+    from .feed import colour_distance
+    from .orca import family
+
+    if spool is None:
+        return []
+    out = []
+    used = [i for i, g in enumerate(body.grams) if g and g > 0] or [0]
+    name = spool.get("label") or "the loaded spool"
+    types = [body.types[i] for i in used if i < len(body.types) and body.types[i]]
+    if types and family(types[0]) != family(spool.get("material")):
+        out.append(f"Wrong material: sliced for {types[0]}, but {name} ({spool.get('material')}) is loaded.")
+    colours = [body.colours[i] for i in used if i < len(body.colours) and body.colours[i]]
+    if colours and spool.get("colour_hex") and colour_distance(colours[0], spool["colour_hex"]) > 90:
+        out.append(f"Different colour: sliced as {colours[0].upper()}, loaded spool is "
+                   f"{(spool.get('colour_name') or spool['colour_hex'])} ({spool['colour_hex'].upper()}).")
+    return out
+
+
 @router.post("/check")
 def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
     positive_grams = [grams for grams in body.grams if grams > 0]
@@ -787,8 +811,14 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
             spool_label = spool["label"]
             enough = remaining >= total
 
+        warnings = _filament_warnings(spool, body)
+        if not enough:
+            warnings.insert(0, f"Not enough filament: {spool_label} has {round(remaining)} g, "
+                               f"this print needs {round(total)} g." if spool else
+                               "No spool is loaded in SpoolSync.")
         return {
-            "ok": enough,
+            "ok": enough and not any(w.startswith("Wrong material") for w in warnings),
+            "warnings": warnings,
             "slots": [
                 {
                     "slot_no": 0,
@@ -831,7 +861,11 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
             }
         )
 
-    return {"ok": all(entry["enough"] for entry in entries), "slots": entries}
+    warnings = [
+        f"Not enough filament in {e['label']}: {e['spool_label']} has {round(e['remaining_g'])} g, "
+        f"this print needs {round(e['needed_g'])} g." for e in entries if not e["enough"]
+    ]
+    return {"ok": all(entry["enough"] for entry in entries), "warnings": warnings, "slots": entries}
 
 
 @router.get("/printer")
@@ -870,11 +904,33 @@ def printer(request: Request) -> dict:
         "camera_stream": camera_stream,
         "current": engine.status(),
         "external": _printer_external(request),
-        "job": _job_info(snap),
+        "job": _job_info(snap, engine, request),
     }
 
 
-def _job_info(snap) -> dict | None:
+def _print_warning(engine, request) -> str:
+    """A print that doesn't match the loaded spool (no CFS): material family, then colour."""
+    status = engine.status() if engine is not None else None
+    if not status or not status.get("types"):
+        return ""
+    conn = db.connect(request.app.state.db_path)
+    try:
+        spool = _get_slot(conn, 0).get("spool")
+    finally:
+        conn.close()
+    if spool is None:
+        return ""
+
+    class _B:  # same shape as CheckBody
+        grams = [1.0]
+        types = status.get("types") or []
+        colours = status.get("colours") or []
+
+    warnings = _filament_warnings(spool, _B)
+    return warnings[0] if warnings else ""
+
+
+def _job_info(snap, engine=None, request=None) -> dict | None:
     """Friendly print info for the dashboard: file name without folders, time printing and an
     estimate of time left (from progress), thumbnail path."""
     if snap is None or not snap.filename:
@@ -898,6 +954,7 @@ def _job_info(snap) -> dict | None:
         "print_duration": duration,
         "time_left": left,
         "filament_used_m": round(float(getattr(snap, "filament_used_mm", 0.0) or 0.0) / 1000, 2),
+        "warning": _print_warning(engine, request) if request is not None and snap.state in ("printing", "paused") else "",
     }
 
 
@@ -1543,3 +1600,60 @@ def delete_preset_colour(preset_id: int, colour_id: int, conn=Depends(get_conn))
 @router.get("/catalog/lines")
 def catalog_lines(request: Request, q: str = Query("")) -> list[dict]:
     return _catalog(request).lines(q)
+
+
+
+# ---- OrcaSlicer filament profiles + PC tools -------------------------------------------------
+
+@router.get("/orca/profiles")
+def orca_profiles(conn=Depends(get_conn)) -> dict:
+    from . import orca
+
+    return orca.build(conn)
+
+
+@router.get("/orca/profiles.zip")
+def orca_profiles_zip(conn=Depends(get_conn)):
+    import io as _io
+    import json as _json
+    import zipfile
+    from fastapi.responses import Response
+    from . import orca
+
+    data = orca.build(conn)
+    buf = _io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in data["profiles"]:
+            z.writestr(p["file"], _json.dumps(p["json"], indent=4))
+            z.writestr(p["file"][:-5] + ".info", p["info"])
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="spoolsync-orca-filaments.zip"'})
+
+
+@router.get("/orca/bases")
+def orca_bases() -> list[str]:
+    from . import orca
+
+    return sorted(orca.BASES)
+
+
+@router.get("/orca/setup")
+def orca_setup(request: Request) -> dict:
+    """Addresses for the Orca setup card. Orca and the PC scripts must use the LAN address
+    (they can't get through the Google sign-in), so work it out even when the page came via it."""
+    import socket
+
+    host = request.url.hostname or ""
+    lan = ""
+    if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host) or host in ("localhost",):
+        lan = f"{request.url.scheme}://{host}:{request.url.port or 80}"
+    else:
+        try:
+            target = request.app.state.cfg.get("printer", {}).get("host") or "192.168.0.1"
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect((target, 9))
+                lan = f"http://{sock.getsockname()[0]}:8000"
+        except OSError:
+            lan = ""
+    return {"lan_url": lan, "printer_host": request.app.state.cfg.get("printer", {}).get("host", ""),
+            "token_set": bool(request.app.state.cfg.get("api", {}).get("token"))}

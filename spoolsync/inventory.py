@@ -89,6 +89,7 @@ _PRESET_COLUMNS = (
     "cfs_verified",
     "moisture_rate",
     "catalog_key",
+    "orca",
 )
 
 
@@ -153,6 +154,13 @@ def _normalize_preset(row, cursor: sqlite3.Cursor | None = None) -> dict | None:
         data = dict(zip(columns, row))
     if "cfs_verified" in data:
         data["cfs_verified"] = bool(data["cfs_verified"])
+    if "orca" in data:
+        from .orca import parse_tuning
+
+        try:
+            data["orca"] = parse_tuning(data["orca"])
+        except ValueError:
+            data["orca"] = {}
     return data
 
 
@@ -177,6 +185,11 @@ def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
         if column in data and data[column] is not None:
             values[column] = data[column]
 
+    if "orca" in values:
+        from .orca import parse_tuning
+        import json as _json
+
+        values["orca"] = _json.dumps(parse_tuning(values["orca"]))
     values.setdefault("colour_hex", "#FFFFFF")
     values.setdefault("density_g_cm3", 1.24)
     values.setdefault("diameter_mm", 1.75)
@@ -516,6 +529,11 @@ def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dic
     for key in ("name", "brand", "material"):
         if key in other and not str(other[key] or "").strip():
             raise ValueError(f"{key} is required")
+    if "orca" in other:
+        from .orca import parse_tuning
+        import json as _json
+
+        other["orca"] = _json.dumps(parse_tuning(other["orca"] or {}))
     if "colour_hex" in other and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(other["colour_hex"] or "")):
         raise ValueError("colour_hex")
     if codes:
