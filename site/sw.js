@@ -1,4 +1,4 @@
-const CACHE_NAME = "spoolsync-v4";
+const CACHE_NAME = "spoolsync-v5";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -49,7 +49,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: "no-cache" });
 
         if (response && response.ok) {
           const cache = await caches.open(CACHE_NAME);

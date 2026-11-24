@@ -159,3 +159,10 @@ def test_job_info():
     assert job["time_left"] == pytest.approx(3 * 3600)
     assert job["filament_used_m"] == 12.35
     assert _job_info(PrinterSnapshot(connected=True, state="standby")) is None
+
+
+def test_site_files_are_revalidated(client):
+    for path in ("/", "/spools.html", "/js/api.js", "/css/style.css"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache", path
+    assert "no-cache" not in client.get("/api/health").headers.get("cache-control", "")

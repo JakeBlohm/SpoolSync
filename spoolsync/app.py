@@ -231,6 +231,17 @@ def create_app(config_path=None) -> FastAPI:
         open_paths.update(p for p in PROXY_EXACT if p.startswith("/api/"))
 
     @app.middleware("http")
+    async def revalidate_site_files(request: Request, call_next):
+        # The web pages, scripts and styles must always be rechecked: without this the browser
+        # guesses a cache lifetime and after an update can mix a new page with an old api.js
+        # ("SS.colourName is not a function"). Unchanged files still come back as a cheap 304.
+        response = await call_next(request)
+        path = request.url.path
+        if not path.startswith(("/api/", "/ws", "/rtc/")) and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.middleware("http")
     async def token_middleware(request: Request, call_next):
         token = cfg["api"]["token"]
         if (
