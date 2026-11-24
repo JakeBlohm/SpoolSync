@@ -31,8 +31,10 @@ def printer_base_url(cfg: dict) -> str:
 
 
 def make_router(
-    base_url: str, transport: httpx.AsyncBaseTransport | None = None
+    base_url: str, transport: httpx.AsyncBaseTransport | None = None, lane_provider=None
 ) -> APIRouter:
+    """Forward Moonraker calls to the printer. `lane_provider()` (if given) answers Orca's
+    Load AMS request - Moonraker's `lane_data` database namespace - from SpoolSync's own spools."""
     client = httpx.AsyncClient(
         timeout=httpx.Timeout(30, read=None),
         transport=transport,
@@ -81,6 +83,23 @@ def make_router(
         )
 
     methods = ["GET", "POST", "PUT", "DELETE"]
+
+    async def _database_item(request: Request):
+        if lane_provider is not None and request.method == "GET" \
+                and request.query_params.get("namespace") == "lane_data":
+            import asyncio
+
+            lanes = await asyncio.to_thread(lane_provider)
+            key = request.query_params.get("key")
+            if key:
+                if key not in lanes:
+                    return JSONResponse({"error": {"code": 404, "message": f"Key '{key}' in namespace 'lane_data' not found"}},
+                                        status_code=404)
+                return {"result": {"namespace": "lane_data", "key": key, "value": lanes[key]}}
+            return {"result": {"namespace": "lane_data", "key": None, "value": lanes}}
+        return await _forward(request)
+
+    router.add_api_route("/server/database/item", _database_item, methods=methods)
 
     for prefix in PROXY_PREFIXES:
         router.add_api_route(prefix + "{path:path}", _forward, methods=methods)

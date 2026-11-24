@@ -13,6 +13,8 @@ import json
 import re
 import sqlite3
 import time
+from functools import lru_cache
+from pathlib import Path
 
 from . import inventory
 
@@ -99,6 +101,20 @@ def default_base(material: str, finish: str = "", name: str = "") -> str:
     }.get(f, "Generic PLA @K2-all")
 
 
+@lru_cache(maxsize=1)
+def _bases() -> dict:
+    """Orca's K2 generic profiles with their inherits chain resolved (orca_data/k2_bases.json),
+    so SpoolSync profiles can be standalone ("root") presets with their own filament_id - Orca's
+    Load AMS matches a slot's filament_id only against root presets."""
+    path = Path(__file__).resolve().parent / "orca_data" / "k2_bases.json"
+    return json.loads(path.read_text(encoding="utf-8"))["bases"]
+
+
+def filament_id(profile_name: str) -> str:
+    """Stable id for a SpoolSync profile, in the form Orca gives user-made filaments ("P" + 7)."""
+    return "P" + hashlib.md5(profile_name.encode("utf-8")).hexdigest()[:7]
+
+
 def parse_tuning(value) -> dict:
     if isinstance(value, dict):
         data = value
@@ -135,12 +151,14 @@ def profile(name: str, preset: dict, colour_hex: str, finish: str, note: str) ->
     tuning = parse_tuning(preset.get("orca"))
     base = tuning.get("inherits") or default_base(preset.get("material", ""), finish, preset.get("name", ""))
     full = PREFIX + name
-    p = {
+    p = dict(_bases().get(base, {}))
+    p.update({
         "type": "filament",
         "name": full,
         "filament_settings_id": [full],
+        "filament_id": filament_id(full),
         "from": "User",
-        "inherits": base,
+        "inherits": "",
         "is_custom_defined": "0",
         "version": ORCA_VERSION,
         "compatible_printers": [],
@@ -150,8 +168,9 @@ def profile(name: str, preset: dict, colour_hex: str, finish: str, note: str) ->
         "default_filament_colour": [(colour_hex or "#FFFFFF").upper()],
         "filament_diameter": _s(float(preset.get("diameter_mm") or 1.75)),
         "filament_density": _s(float(preset.get("density_g_cm3") or 1.24)),
-        "filament_notes": [f"Made by SpoolSync - {note}. Change it on SpoolSync's Presets page; edits here get overwritten."],
-    }
+        "filament_notes": [f"Made by SpoolSync - {note} (based on {base}). Change it on SpoolSync's Presets page; edits here get overwritten."],
+    })
+    p["_base"] = base
     if preset.get("spool_weight_g"):
         p["filament_spool_weight"] = _s(float(preset["spool_weight_g"]))
     nozzle = preset.get("nozzle_temp")
@@ -179,8 +198,8 @@ EMPTY_PRESET = {"name": "Empty", "brand": "Generic", "material": "PLA", "density
 
 
 def info_text(base: str) -> str:
-    return (f"sync_info = create\nuser_id = \nsetting_id = \nbase_id = {BASES.get(base, '')}\n"
-            f"updated_time = {int(time.time())}\n")
+    # standalone preset: no parent, so no base_id
+    return f"sync_info = create\nuser_id = \nsetting_id = \nbase_id = \nupdated_time = {int(time.time())}\n"
 
 
 def build(conn: sqlite3.Connection) -> dict:
@@ -189,12 +208,14 @@ def build(conn: sqlite3.Connection) -> dict:
     groups: dict[tuple, dict] = {}
     for s in inventory.list_spools(conn):
         key = (s["preset_id"], (s["colour_hex"] or "").upper(), (s["colour_name"] or "").strip().lower(), s["finish"])
-        g = groups.setdefault(key, {"spool": s, "count": 0, "grams": 0.0})
+        g = groups.setdefault(key, {"spool": s, "count": 0, "grams": 0.0, "ids": []})
         g["count"] += 1
+        g["ids"].append(s["id"])
         g["grams"] += s["remaining_g"] or 0
 
     profiles = []
     used = set()
+    spool_profile: dict[int, str] = {}
     for (pid, hex_, _, finish), g in sorted(groups.items(), key=lambda kv: (presets.get(kv[0][0], {}).get("name", ""), kv[0][2])):
         preset = presets.get(pid)
         if preset is None:
@@ -207,6 +228,8 @@ def build(conn: sqlite3.Connection) -> dict:
         used.add(name.lower())
         note = f"{g['count']} spool(s) in stock"
         profiles.append(profile(name, preset, hex_, finish, note))
+        for sid in g["ids"]:
+            spool_profile[sid] = PREFIX + name
 
     # Fixed-name profiles that follow what's on the printer, so they can be set once in Orca as the
     # project's filaments: "Loaded spool" (external holder) and "CFS 1A".."1D" for every CFS unit
@@ -236,7 +259,50 @@ def build(conn: sqlite3.Connection) -> dict:
 
     files = []
     for p in profiles:
+        base = p.pop("_base", "")
         files.append({"file": _safe(p["name"]) + ".json", "name": p["name"], "json": p,
-                      "info": info_text(p["inherits"])})
+                      "info": info_text(base)})
     digest = hashlib.sha1(json.dumps([f["json"] for f in files], sort_keys=True).encode()).hexdigest()[:16]
-    return {"version": digest, "prefix": PREFIX, "profiles": files}
+    return {"version": digest, "prefix": PREFIX, "profiles": files, "spool_profile": spool_profile}
+
+
+def lane_data(conn: sqlite3.Connection) -> dict:
+    """What Orca's Load AMS button reads (Moonraker `lane_data` namespace): one lane per slot.
+    With a CFS connected: lane 0..3 = 1A..1D (more units follow); without one: lane 0 = the spool
+    on the external holder. Each lane names the exact SpoolSync profile via its filament_id."""
+    built = build(conn)
+    by_name = {f["name"]: f["json"] for f in built["profiles"]}
+    spool_profile = built["spool_profile"]
+
+    def lane(index: int, spool_id) -> dict:
+        entry = {"lane": str(index), "material": "", "color": "", "filament_id": ""}
+        spool = inventory.get_spool(conn, spool_id) if spool_id else None
+        name = spool_profile.get(spool["id"]) if spool else None
+        prof = by_name.get(name) if name else None
+        if spool and prof:
+            entry.update({
+                "material": prof["filament_type"][0],
+                "color": (spool["colour_hex"] or "#FFFFFF").upper(),
+                "filament_id": prof["filament_id"],
+                "name": name,
+                "spool_id": spool["id"],
+            })
+            if prof.get("nozzle_temperature"):
+                entry["nozzle_temp"] = int(prof["nozzle_temperature"][0])
+            if prof.get("hot_plate_temp"):
+                entry["bed_temp"] = int(prof["hot_plate_temp"][0])
+        return entry
+
+    lanes = {}
+    cfs = {row[0]: row for row in conn.execute(
+        "SELECT slot_no, spool_id, present FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16")}
+    units = sorted({(n - 1) // 4 + 1 for n, r in cfs.items() if r[1] or r[2]})
+    if units:
+        for unit in units:
+            for n in range((unit - 1) * 4 + 1, unit * 4 + 1):
+                row = cfs.get(n)
+                lanes[f"lane{n}"] = lane(n - 1, row[1] if row else None)
+    else:
+        feeding = conn.execute("SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0").fetchone()
+        lanes["lane1"] = lane(0, feeding[0] if feeding else None)
+    return lanes

@@ -277,7 +277,16 @@ def create_app(config_path=None) -> FastAPI:
     if cfg["orca_proxy"]["enabled"]:
         from . import orca_proxy
 
-        proxy_router = orca_proxy.make_router(orca_proxy.printer_base_url(cfg))
+        def _lanes():
+            from . import orca
+
+            conn = db_connect(app.state.db_path)
+            try:
+                return orca.lane_data(conn)
+            finally:
+                conn.close()
+
+        proxy_router = orca_proxy.make_router(orca_proxy.printer_base_url(cfg), lane_provider=_lanes)
         app.state.orca_proxy_router = proxy_router
         app.include_router(proxy_router)
 

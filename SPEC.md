@@ -1321,3 +1321,15 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   holder) and "SpoolSync - CFS 1A".."1D" for every connected CFS unit (unit counted when any of its slots
   is present or assigned) - holding the current spool's settings, or a grey "(empty)" PLA placeholder, so
   they can be set once as a project's filaments in Orca and never vanish.
+
+### 18.9 Orca "Load AMS" from SpoolSync (24 Nov)
+- Orca 2.3.2+ filament sync: for Creality printers `CrealityPrintAgent` tries the printer's own port
+  9999 at the print host's IP (= SpoolSync, so it fails) and falls back to `MoonrakerPrinterAgent`, which
+  first reads Moonraker's `lane_data` database namespace (`GET /server/database/item?namespace=lane_data`;
+  per lane: lane (0-based string), material, color, filament_id, nozzle_temp, bed_temp). The Orca proxy now
+  answers that from SpoolSync (`orca.lane_data`): CFS connected -> lane n-1 per slot of every unit; no CFS
+  -> lane 0 = feeding spool. Other namespaces still go to the printer.
+- A lane's filament_id only matches *root* presets, so SpoolSync profiles are now standalone: the K2
+  generic base (inherits chain resolved from Orca's profiles, bundled in `orca_data/k2_bases.json`) + our
+  overrides, `inherits: ""`, own `filament_id` = "P" + md5(profile name)[:7] (Orca's user-filament form),
+  .info base_id empty. Lanes point at the stock-group profile of the spool in that slot.

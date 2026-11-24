@@ -30,7 +30,10 @@ def test_profiles_one_per_stock_group_plus_loaded(client):
     names = [x["name"] for x in data["profiles"] if "Sunlu" in x["name"]]
     assert names == ["SpoolSync - Sunlu Matte Rapid PETG Black", "SpoolSync - Sunlu Matte Rapid PETG White"]
     black = next(x for x in data["profiles"] if x["name"].endswith("PETG Black"))["json"]
-    assert black["inherits"] == "Generic PETG @K2-all" and black["from"] == "User"
+    assert black["inherits"] == "" and black["from"] == "User"          # standalone (root) preset
+    assert "Generic PETG @K2-all" in black["filament_notes"][0]
+    assert black["filament_id"] == orca.filament_id(black["name"]) and black["filament_id"].startswith("P")
+    assert black["filament_max_volumetric_speed"] and black["filament_start_gcode"]  # base settings copied in
     assert black["filament_type"] == ["PETG"] and black["default_filament_colour"] == ["#151616"]
     assert black["nozzle_temperature"] == ["240"] and black["nozzle_temperature_initial_layer"] == ["245"]
     assert black["hot_plate_temp"] == ["75"] and black["filament_flow_ratio"] == ["0.97"]
@@ -57,7 +60,8 @@ def test_bad_tuning_rejected_and_inherits_override(client):
     assert out["orca"] == {"inherits": "Generic PETG-CF @K2-all"}
     prof = next(x for x in client.get("/api/orca/profiles").json()["profiles"]
                 if x["name"] == "SpoolSync - Sunlu Matte Rapid PETG Black")
-    assert prof["json"]["inherits"] == "Generic PETG-CF @K2-all" and "base_id = LrzCY2ZsMGzQ9hZW" in prof["info"]
+    assert prof["json"]["inherits"] == "" and "Generic PETG-CF @K2-all" in prof["json"]["filament_notes"][0]
+    assert "base_id = \n" in prof["info"]
 
 
 def test_default_bases():
@@ -135,7 +139,7 @@ def test_cfs_slot_profiles_follow_slots_and_never_disappear(client):
     client.put("/api/slots/2", json={"spool_id": white["id"]})
     prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
     b = prof["SpoolSync - CFS 1B"]
-    assert b["default_filament_colour"] == ["#EEEEEE"] and b["inherits"] == "Generic PETG @K2-all"
+    assert b["default_filament_colour"] == ["#EEEEEE"] and "Generic PETG @K2-all" in b["filament_notes"][0]
     assert f"#{white['id']}" in b["filament_notes"][0]
     client.put("/api/slots/2", json={"spool_id": None})
     prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
@@ -151,3 +155,73 @@ def test_no_cfs_no_slot_profiles(client):
     c.close()
     names = [x["name"] for x in client.get("/api/orca/profiles").json()["profiles"]]
     assert names[0] == "SpoolSync - Loaded spool" and not any("CFS" in n for n in names)
+
+
+
+def test_lane_data_points_at_exact_profiles(client):
+    _no_cfs(client)
+    p, white = _setup(client)
+    lanes = orca.lane_data(_conn(client))
+    assert lanes == {"lane1": {"lane": "0", "material": "", "color": "", "filament_id": ""}}  # nothing loaded
+    client.post(f"/api/spools/{white['id']}/load", json={"loaded_on_printer": True})
+    lane = orca.lane_data(_conn(client))["lane1"]
+    assert lane["material"] == "PETG" and lane["color"] == "#EEEEEE" and lane["spool_id"] == white["id"]
+    assert lane["name"] == "SpoolSync - Sunlu Matte Rapid PETG White"
+    assert lane["filament_id"] == orca.filament_id(lane["name"]) and lane["nozzle_temp"] == 240
+    # the profile with that id exists in what the PC sync writes
+    ids = {x["json"]["filament_id"] for x in client.get("/api/orca/profiles").json()["profiles"]}
+    assert lane["filament_id"] in ids
+
+
+def test_lane_data_with_cfs(client):
+    p, white = _setup(client)
+    client.put("/api/slots/3", json={"spool_id": white["id"]})
+    lanes = orca.lane_data(_conn(client))
+    assert sorted(lanes) == ["lane1", "lane2", "lane3", "lane4"]
+    assert lanes["lane3"]["lane"] == "2" and lanes["lane3"]["color"] == "#EEEEEE"
+    assert lanes["lane1"]["material"] == ""
+
+
+def test_proxy_answers_lane_data_and_forwards_the_rest():
+    import json as _json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from spoolsync.orca_proxy import make_router
+
+    seen = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            body = _json.dumps({"result": {"namespace": "fluidd", "value": {}}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        app = FastAPI()
+        app.include_router(make_router(f"http://127.0.0.1:{server.server_address[1]}",
+                                       lane_provider=lambda: {"lane1": {"lane": "0", "material": "PLA"}}))
+        c = TestClient(app)
+        r = c.get("/server/database/item?namespace=lane_data").json()
+        assert r["result"]["value"]["lane1"]["material"] == "PLA" and not seen
+        assert c.get("/server/database/item?namespace=lane_data&key=lane1").json()["result"]["value"]["lane"] == "0"
+        assert c.get("/server/database/item?namespace=lane_data&key=lane9").status_code == 404
+        assert c.get("/server/database/item?namespace=fluidd").json()["result"]["namespace"] == "fluidd"
+        assert seen == ["/server/database/item?namespace=fluidd"]
+    finally:
+        server.shutdown()
+
+
+def _conn(client):
+    from spoolsync import db
+    return db.connect(client.app.state.db_path)
