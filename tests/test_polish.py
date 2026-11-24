@@ -191,7 +191,9 @@ def test_catalog_search_and_preset(client):
     assert out["created"] and out["preset"]["name"] == row["preset_name"]
     assert out["preset"]["spool_weight_g"] == row["spool_weight_g"]
     assert out["preset"]["nozzle_temp"] == row["nozzle_temp"]
-    assert out["preset"]["cfs_material_code"]  # copied from a seeded PETG preset
+    assert out["preset"]["cfs_material_code"] == ""  # automatic
+    assert out["preset"]["cfs"] == {"material_code": "100003", "vendor_code": "0000",
+                                    "name": "Generic PETG", "auto": True}
     assert out["preset"]["cfs_verified"] is False
     again = client.post(f"/api/catalog/{row['id']}/preset").json()
     assert not again["created"] and again["preset"]["id"] == out["preset"]["id"]

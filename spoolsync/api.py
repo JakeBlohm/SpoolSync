@@ -1523,11 +1523,6 @@ def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = 
             if not preset.get("catalog_key"):
                 preset = inventory.update_preset(conn, preset["id"], {"catalog_key": row["key"]})
             return {"preset": preset, "created": False, "filament": row}
-    codes = conn.execute(
-        "SELECT cfs_material_code, cfs_vendor_code FROM presets WHERE upper(material) = upper(?) "
-        "AND cfs_material_code != '' ORDER BY (upper(brand) = upper(?)) DESC, cfs_verified DESC LIMIT 1",
-        (row["material"], row["brand"]),
-    ).fetchone()
     data = {
         "catalog_key": row["key"],
         "name": name, "brand": row["brand"], "material": row["material"],
@@ -1535,8 +1530,6 @@ def catalog_preset(row_id: int, request: Request, body: CatalogUseBody | None = 
         "net_weight_g": net, "spool_weight_g": empty, "nozzle_temp": row["nozzle_temp"],
         "bed_temp": row["bed_temp"], "cfs_verified": False,
     }
-    if codes:
-        data["cfs_material_code"], data["cfs_vendor_code"] = codes[0], codes[1]
     try:
         preset = inventory.create_preset(conn, data)
     except ValueError as e:

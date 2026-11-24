@@ -1301,3 +1301,18 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   unreachable server never blocks.
 - Dashboard: job card shows a warning when the running print's G-code material/colour doesn't match the
   loaded spool (`job.warning`).
+
+### 18.8 Automatic CFS material codes (24 Nov)
+- The tag's 6-char material code = "1" + Creality's `filament_id`, a key into the printer's built-in
+  material list (unknown codes can't work, so codes are never invented). Real list taken from Creality
+  Print's K2 profiles (`spoolsync/cfs_codes.py`): 00001 Generic PLA, 00002 PLA-Silk, 00003 PETG, 00004 ABS,
+  00005 TPU, 00006 PLA-CF, 00007 ASA, 00008 PA, 00014 PETG-CF, 00016 PAHT-CF, 00020 PET, ... and
+  Creality's own (01001 Hyper PLA, 06002 Hyper PETG - both confirmed on the K2, 04001 CR-PLA, ...).
+- A preset with blank codes = Automatic: closest generic code from the material family (+ silk), vendor
+  0000; Creality-brand presets named like a Creality product get that product's code + vendor 0276.
+  `effective()` is used for tag writing (`tagcodec.payload_for_spool`) and CFS slot matching.
+- Presets API adds `cfs` {material_code, vendor_code, name, auto}. Blank codes are allowed (= Automatic).
+- Migration 9: unverified codes -> blank (old seeded TPU 100008 and ASA 100005 were wrong); seeding stores
+  only the two confirmed codes. Catalog-made presets no longer copy another preset's code.
+- Brand and exact colour don't need a code: the colour is its own tag field and the serial is SpoolSync's
+  spool number.

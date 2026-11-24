@@ -237,13 +237,16 @@ def seed_presets(conn: sqlite3.Connection) -> None:
     if count:
         return
 
-    rows = [
-        {
+    # only codes confirmed on a real K2 are stored; everything else is Automatic (cfs_codes.py)
+    rows = []
+    for preset in PRESETS:
+        verified = preset["cfs_material_code"] in VERIFIED_CFS_CODES
+        rows.append({
             **preset,
-            "cfs_verified": 1 if preset["cfs_material_code"] in VERIFIED_CFS_CODES else 0,
-        }
-        for preset in PRESETS
-    ]
+            "cfs_material_code": preset["cfs_material_code"] if verified else "",
+            "cfs_vendor_code": preset["cfs_vendor_code"] if verified else "",
+            "cfs_verified": 1 if verified else 0,
+        })
 
     conn.executemany(
         """

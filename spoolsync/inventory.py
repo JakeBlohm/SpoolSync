@@ -154,6 +154,10 @@ def _normalize_preset(row, cursor: sqlite3.Cursor | None = None) -> dict | None:
         data = dict(zip(columns, row))
     if "cfs_verified" in data:
         data["cfs_verified"] = bool(data["cfs_verified"])
+    if "cfs_material_code" in data:
+        from .cfs_codes import effective
+
+        data["cfs"] = effective(data)
     if "orca" in data:
         from .orca import parse_tuning
 
@@ -228,13 +232,13 @@ def update_preset_codes(conn: sqlite3.Connection, preset_id: int, fields: dict) 
 
     if "cfs_material_code" in fields:
         value = fields["cfs_material_code"]
-        if not isinstance(value, str) or re.fullmatch(r"[0-9A-Z]{6}", value) is None:
+        if not isinstance(value, str) or (value != "" and re.fullmatch(r"[0-9A-Z]{6}", value) is None):
             raise ValueError("cfs_material_code")
         updates["cfs_material_code"] = value
 
     if "cfs_vendor_code" in fields:
         value = fields["cfs_vendor_code"]
-        if not isinstance(value, str) or re.fullmatch(r"[0-9A-Z]{4}", value) is None:
+        if not isinstance(value, str) or (value != "" and re.fullmatch(r"[0-9A-Z]{4}", value) is None):
             raise ValueError("cfs_vendor_code")
         updates["cfs_vendor_code"] = value
 
@@ -537,8 +541,6 @@ def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dic
     if "colour_hex" in other and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(other["colour_hex"] or "")):
         raise ValueError("colour_hex")
     if codes:
-        # blank codes are allowed when editing the whole preset
-        codes = {k: v for k, v in codes.items() if not (k.startswith("cfs_") and k != "cfs_verified" and v == "")}
         update_preset_codes(conn, preset_id, codes)
     if other:
         cols = sorted(other)

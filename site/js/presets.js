@@ -61,9 +61,15 @@
     }
     rows.forEach((p) => {
       const code = SS.el("td", {});
-      const c = [p.cfs_material_code, p.cfs_vendor_code].filter(Boolean).join(" / ");
-      code.append(SS.el("span", { class: "mono" }, c || "–"), " ");
-      if (c) code.append(p.cfs_verified ? SS.el("span", { class: "badge ok" }, "Checked") : SS.el("span", { class: "badge warn", title: "A guess - check it on the printer" }, "Guess"));
+      const cfs = p.cfs || {};
+      code.append(SS.el("div", { class: "mono" }, cfs.material_code || "–"));
+      if (cfs.auto) {
+        code.append(SS.el("div", { class: "meta", title: "Picked automatically from the material - the printer shows this Creality material" }, "Auto · " + (cfs.name || "")));
+      } else {
+        const sub = SS.el("div", { class: "meta" }, (cfs.name || "own code") + " ");
+        sub.append(p.cfs_verified ? SS.el("span", { class: "badge ok" }, "Checked") : SS.el("span", { class: "badge warn", title: "Not checked on the printer yet" }, "Own"));
+        code.append(sub);
+      }
 
       const name = SS.el("td", {});
       name.append(SS.el("div", { class: "type-main" }, p.name || "Preset " + p.id),
@@ -126,13 +132,6 @@
     set("p-bed-temp", r.bed_temp);
     set("p-density", r.density);
     if (r.hexes && /^#[0-9A-F]{6}$/i.test(r.hexes[0] || "")) $("p-colour").value = r.hexes[0].toLowerCase();
-    if (!$("p-cfs-material").value) {
-      const same = presets.find((x) => String(x.material).toUpperCase() === String(r.material).toUpperCase() && x.cfs_material_code);
-      if (same) {
-        $("p-cfs-material").value = same.cfs_material_code;
-        $("p-cfs-vendor").value = same.cfs_vendor_code || "";
-      }
-    }
   }
 
   async function catalogLine() {
@@ -169,6 +168,12 @@
     $("p-colour").value = src && /^#[0-9a-f]{6}$/i.test(src.colour_hex || "") ? src.colour_hex.toLowerCase() : "#000000";
     $("p-verified").checked = !!(src && src.cfs_verified);
     fillOrca(src);
+    $("p-cfs-material").placeholder = p && p.cfs && p.cfs.auto ? "Auto (" + p.cfs.material_code + ")" : "Auto";
+    $("p-cfs-vendor").placeholder = p && p.cfs && p.cfs.auto ? "Auto (" + p.cfs.vendor_code + ")" : "Auto";
+    $("cfs-auto-note").textContent = p && p.cfs
+      ? (p.cfs.auto ? "Automatic: the printer will show " + p.cfs.name + " (" + p.cfs.material_code + "). " : "Own code: " + (p.cfs.name || p.cfs.material_code) + ". ") +
+        "Leave both blank for automatic - fill them only to use one of Creality's own materials."
+      : "Leave blank: SpoolSync picks the matching Creality material code from the type.";
     $("preset-delete").hidden = !p;
     $("preset-delete").disabled = !!(p && p.spool_count);
     $("preset-delete").title = p && p.spool_count ? p.spool_count + " spool(s) use this preset" : "";

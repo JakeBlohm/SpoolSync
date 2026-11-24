@@ -41,7 +41,7 @@
     <label class="btn" style="color:var(--text)">Import<input type="file" id="import-file" accept=".json" hidden></label>
   </div>
   <p class="meta" id="catalog-line"></p>
-  <p class="meta">A preset is a filament type (brand + material + spool weights + temperatures). Unverified CFS codes are guesses - the printer may show the wrong material until you correct them.</p>
+  <p class="meta">A preset is a filament type (brand + material + spool weights + temperatures). CFS codes are picked automatically from Creality's own material list (the printer only knows those); the tag also stores the exact colour and SpoolSync's spool number.</p>
   <div class="table-wrap">
     <table>
       <thead><tr><th></th><th>Name</th><th>Material</th><th>Temps</th><th>Weights</th><th>CFS code</th><th>Spools</th><th></th></tr></thead>
@@ -68,6 +68,7 @@
         <label>CFS vendor code <input type="text" id="p-cfs-vendor" maxlength="4"></label>
         <label>Moisture per day <input type="number" id="p-moisture" step="0.01" min="0" placeholder="material default"></label>
         <label class="check-row" style="align-self:end"><input type="checkbox" id="p-verified"> CFS code checked on my printer</label>
+        <p class="meta full" id="cfs-auto-note"></p>
       </div>
       <fieldset class="orca-tuning">
         <legend>Orca settings <span class="meta">(blank = Orca's default for the base profile)</span></legend>

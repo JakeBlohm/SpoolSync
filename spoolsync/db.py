@@ -79,6 +79,12 @@ MIGRATIONS = [
     """
     ALTER TABLE presets ADD COLUMN orca TEXT NOT NULL DEFAULT '';
     """
+    ,
+    """
+    -- CFS codes: unchecked guesses become Automatic (Creality's real list, cfs_codes.py);
+    -- the old seeded TPU (100008 = PA) and ASA (100005 = TPU) codes were wrong.
+    UPDATE presets SET cfs_material_code = '', cfs_vendor_code = '' WHERE cfs_verified = 0;
+    """
 ]
 
 

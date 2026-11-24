@@ -94,11 +94,14 @@ def sector_trailer(uid: bytes) -> bytes:
 
 
 def payload_for_spool(spool: dict, preset: dict, today: date) -> str:
+    from .cfs_codes import effective
+
+    codes = effective(preset, spool.get("finish", ""))
     fields = {
         "date": date_code(today),
-        "vendor": preset["cfs_vendor_code"],
+        "vendor": codes["vendor_code"],
         "batch": "A2",
-        "material": preset["cfs_material_code"],
+        "material": codes["material_code"],
         "colour": "0" + spool["colour_hex"].lstrip("#").upper(),
         "length": length_code(
             spool["remaining_g"],
