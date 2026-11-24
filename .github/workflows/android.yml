@@ -5,7 +5,7 @@ name: Android app
 on:
   push:
     branches: [overnight-main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", ".github/workflows/android.yml", "tools/export_real_api.py"]
   workflow_dispatch:
 
 permissions:
