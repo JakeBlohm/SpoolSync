@@ -1,13 +1,14 @@
 """Write REAL server JSON (demo data, temp DB) for the Android contract tests
 (android/app/src/test/resources/real_api/*.json). Used by check.sh and the GitHub app build."""
-import json
 import os
+import sys
 import tempfile
 import warnings
 
 import yaml
 
 warnings.filterwarnings("ignore")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from spoolsync.app import create_app  # noqa: E402
