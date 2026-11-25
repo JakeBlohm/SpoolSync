@@ -225,3 +225,20 @@ def test_proxy_answers_lane_data_and_forwards_the_rest():
 def _conn(client):
     from spoolsync import db
     return db.connect(client.app.state.db_path)
+
+
+def test_sync_keeps_cloud_id_and_marks_update(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("orcasync", _SYNC)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    d = tmp_path / "user" / "acct" / "filament"; d.mkdir(parents=True)
+    # what Orca's cloud sync left behind: old inheriting preset with a cloud id
+    (d / "SpoolSync - X.json").write_text('{"name": "SpoolSync - X", "inherits": "Generic PLA @K2-all"}')
+    (d / "SpoolSync - X.info").write_text("sync_info = \nuser_id = 7ce8\nsetting_id = abc-123\nbase_id = VVc\nupdated_time = 1\n")
+    data = {"profiles": [{"file": "SpoolSync - X.json", "json": {"name": "SpoolSync - X", "inherits": "", "filament_id": "P1234567"},
+                          "info": "sync_info = create\nuser_id = \nsetting_id = \nbase_id = \nupdated_time = 5\n"}]}
+    assert m.apply(data, [d])["written"] == 1
+    info = m.read_info(d / "SpoolSync - X.info")
+    assert info["sync_info"] == "update" and info["setting_id"] == "abc-123" and info["user_id"] == "7ce8"
+    assert info["base_id"] == "" and int(info["updated_time"]) > 1
+    assert m.apply(data, [d])["written"] == 0  # unchanged afterwards

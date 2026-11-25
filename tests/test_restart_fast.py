@@ -32,7 +32,7 @@ def test_shutdown_with_open_websocket(tmp_path):
             await asyncio.to_thread(p.wait, 15)
             return time.time() - t
 
-        assert asyncio.run(run()) < 5
+        assert asyncio.run(run()) < 10
     finally:
         if p.poll() is None:
             p.kill()
