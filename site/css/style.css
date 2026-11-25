@@ -413,3 +413,5 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
 .spool-no { margin: -10px 0 14px; }
 .spool-no b { color: var(--text); }
 .roll-no { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.probe-out { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  font-size: 12px; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
