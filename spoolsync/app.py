@@ -156,13 +156,15 @@ def create_app(config_path=None) -> FastAPI:
                 while True:
                     keep = int((app.state.cfg.get("files") or {}).get("keep_on_printer") or 0)
                     snap = getattr(app.state.watcher, "last_snapshot", None)
-                    if keep > 0 and not (snap and snap.state in ("printing", "paused")):
+                    busy = snap and snap.state in ("printing", "paused")
+                    # keep > 0: hold the newest N; 0 with an archive left: put everything back
+                    if (keep > 0 or app.state.files.has_archive()) and not busy:
                         try:
                             protect = {snap.filename} if snap and snap.filename else set()
                             stats = await asyncio.to_thread(app.state.files.trim, keep,
                                                             recent_prints(trim_conn), protect)
-                            if stats.get("archived"):
-                                print(f"files: moved {stats['archived']} old file(s) off the printer")
+                            if stats.get("archived") or stats.get("restored"):
+                                print(f"files: {stats['archived']} moved off the printer, {stats['restored']} put back")
                         except Exception as e:
                             print("files trim error:", e)
                     await asyncio.sleep(600)

@@ -76,11 +76,11 @@
   function showKeep() {
     const keep = Number(listing.keep_on_printer || 0);
     if (document.activeElement !== $("keep-n")) $("keep-n").value = keep;
-    $("keep-tidy").hidden = !keep;
     const t = listing.last_tidy;
-    let note = keep ? "Older files move to SpoolSync (☁) every 10 min while the printer is idle." : "0 = keep everything on the printer.";
+    let note = keep ? "The newest " + keep + " are kept on the printer, the rest on SpoolSync (☁) - checked every 10 min while idle."
+      : "0 = everything on the printer (☁ files are put back).";
     if (listing.printer_offline) note = "Printer offline - showing what SpoolSync keeps.";
-    else if (t && t.archived) note += " Last tidy moved " + t.archived + " file(s), " + SS.bytes(t.freed_bytes) + " freed.";
+    else if (t && (t.archived || t.restored)) note += " Last tidy: " + t.archived + " moved off, " + t.restored + " put back.";
     $("keep-note").textContent = note;
   }
 
@@ -88,8 +88,8 @@
     const n = Math.max(0, Math.round(Number($("keep-n").value) || 0));
     try {
       await SS.api("/api/files/keep", { method: "POST", body: { keep_on_printer: n } });
-      SS.showInfo(n ? "The newest " + n + " files stay on the printer; older ones move to SpoolSync." : "All files stay on the printer.");
       await load();
+      await tidyNow();  // apply it straight away (moves off or puts back)
     } catch (err) {
       SS.showError(err.message);
     }
@@ -101,8 +101,11 @@
     b.textContent = "Tidying…";
     try {
       const r = await SS.api("/api/files/tidy", { method: "POST" });
-      SS.showInfo(r.archived ? "Moved " + r.archived + " file(s) to SpoolSync, " + SS.bytes(r.freed_bytes) + " freed on the printer." +
-        (r.failed ? " " + r.failed + " couldn't be moved: " + r.errors[0] : "") : "Nothing to move - the printer has " + r.kept + " file(s).");
+      const did = [];
+      if (r.archived) did.push(r.archived + " moved to SpoolSync (" + SS.bytes(r.freed_bytes) + " freed)");
+      if (r.restored) did.push(r.restored + " put back on the printer");
+      SS.showInfo((did.length ? did.join(", ") + "." : "Nothing to change - the printer has the newest " + r.kept + ".") +
+        (r.failed ? " " + r.failed + " failed: " + r.errors[0] : ""));
     } catch (err) {
       SS.showError(err.message);
     }

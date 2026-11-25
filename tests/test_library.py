@@ -85,3 +85,16 @@ def test_api_keep_and_tidy(client):
     listing = client.get("/api/files").json()
     assert listing["keep_on_printer"] == 1
     assert sorted(f["on_printer"] for f in listing["files"]) == [False, True]
+
+
+def test_raising_keep_puts_newest_back_and_zero_restores_all(tmp_path):
+    printer, lib = make(tmp_path, ["a.gcode", "b.gcode", "c.gcode", "d.gcode"])
+    assert lib.trim(1)["archived"] == 3
+    s = lib.trim(3)
+    assert s["restored"] == 2 and s["archived"] == 0
+    assert (printer.root / "c.gcode").exists() and (printer.root / "b.gcode").exists()
+    assert lib.archived("a.gcode")
+    s = lib.trim(0)
+    assert s["restored"] == 1 and not lib.has_archive()
+    assert sorted(p.name for p in printer.root.iterdir()) == ["a.gcode", "b.gcode", "c.gcode", "d.gcode"]
+    assert lib.trim(3)["archived"] == 1  # back down again

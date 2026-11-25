@@ -6,9 +6,10 @@ SpoolSync (the "library") and are still shown, printed, moved and deleted from t
   on the printer (on_printer=False - the UI shows a small "on SpoolSync only" icon);
 - print()/download()/thumbnail()/metadata() fall back to the library; printing an archived file
   uploads it back to the printer first (it's then the newest, so it stays there);
-- trim(keep, recent): archives everything past the newest `keep` (newest = latest of upload time
-  and last print). A file is only deleted on the printer after its copy is on disk with the same
-  size. The printing file is never touched.
+- trim(keep, recent): the printer ends up holding exactly the newest `keep` files (newest = latest
+  of upload time and last print): older ones are archived, archived ones now within the newest
+  `keep` are put back; keep 0 puts everything back. A file is only deleted on the printer after
+  its copy is on disk with the same size. The printing file is never touched.
 
 Library layout: <data>/library/<path>, thumbnails in <data>/library/.thumbs/<path>.png, details
 (size, times, estimates) in <data>/library/index.json.
@@ -210,17 +211,23 @@ class ArchivingFiles:
         return out
 
     def trim(self, keep: int, recent: dict | None = None, protect: set | None = None) -> dict:
-        """Archive every printer file past the newest `keep`. `recent`: path -> last printed (epoch)."""
-        stats = {"archived": 0, "kept": 0, "failed": 0, "freed_bytes": 0, "errors": []}
-        if keep <= 0:
-            return stats
+        """Make the printer hold exactly the newest `keep` files (0 = all of them).
+        Newest = latest of upload time and last print (`recent`: path -> epoch). Files past the
+        newest `keep` move to the library; archived files that are now within it go back."""
+        stats = {"archived": 0, "restored": 0, "kept": 0, "failed": 0, "freed_bytes": 0, "errors": []}
         recent = recent or {}
         protect = {clean_path(p) for p in (protect or set()) if p}
-        files = self._walk("")
-        files.sort(key=lambda pf: -max(pf[1].get("modified") or 0, recent.get(pf[0], 0)))
-        stats["kept"] = min(keep, len(files))
-        for path, f in files[keep:]:
-            if path in protect:
+        on_printer = self._walk("")
+        here = {p for p, _ in on_printer}
+        idx = self._index()
+        items = [(p, max(f.get("modified") or 0, recent.get(p, 0)), True, f) for p, f in on_printer]
+        items += [(p, max(m.get("modified") or 0, recent.get(p, 0)), False, m) for p, m in idx.items()
+                  if p not in here and self._lib(p).is_file()]
+        items.sort(key=lambda it: -it[1])
+        cut = len(items) if keep <= 0 else keep
+        # first free space: move the old ones off ...
+        for path, _, printer, f in items[cut:]:
+            if not printer or path in protect:
                 continue
             try:
                 self._archive(path, f)
@@ -229,9 +236,23 @@ class ArchivingFiles:
             except Exception as e:
                 stats["failed"] += 1
                 stats["errors"].append(f"{path}: {e}")
+        # ... then put back archived files that are now among the newest
+        for path, _, printer, _m in items[:cut]:
+            if printer:
+                continue
+            try:
+                self.restore(path)
+                stats["restored"] += 1
+            except Exception as e:
+                stats["failed"] += 1
+                stats["errors"].append(f"{path}: {e}")
+        stats["kept"] = sum(1 for it in items[:cut])
         stats["at"] = time.time()
         self.last_trim = stats
         return stats
+
+    def has_archive(self) -> bool:
+        return bool(self._index())
 
     def _archive(self, path: str, f: dict) -> None:
         data = self.backend.download(path)

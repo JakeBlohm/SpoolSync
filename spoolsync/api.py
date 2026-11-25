@@ -1434,12 +1434,11 @@ def files_keep(body: dict, request: Request) -> dict:
 
 @router.post("/files/tidy")
 async def files_tidy(request: Request) -> dict:
-    """Move old files off the printer now (same as the 10-minute background job)."""
+    """Make the printer hold the newest N files now (0 = put everything back); same as the
+    10-minute background job."""
     from .library import recent_prints
 
     keep = int((request.app.state.cfg.get("files") or {}).get("keep_on_printer") or 0)
-    if keep <= 0:
-        raise HTTPException(400, "set how many files to keep on the printer first")
     if _printing(request):
         raise HTTPException(409, "printing - tidy up after the print")
     files = _files(request)
