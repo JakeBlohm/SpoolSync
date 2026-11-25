@@ -9,6 +9,19 @@
     $Dir = Join-Path $env:LOCALAPPDATA "SpoolSync"
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 
+    # optional: a PC folder whose gcode is uploaded to the printer automatically
+    #   $env:SPOOLSYNC_GCODE_DIR='C:\path\to\folder'; irm __SERVER__/orca-tools/install.ps1 | iex
+    $SettingsFile = Join-Path $Dir "settings.json"
+    $Settings = @{}
+    if (Test-Path $SettingsFile) {
+        try { (Get-Content $SettingsFile -Raw | ConvertFrom-Json).psobject.Properties | ForEach-Object { $Settings[$_.Name] = $_.Value } } catch {}
+    }
+    if ($env:SPOOLSYNC_GCODE_DIR) {
+        if (-not (Test-Path -LiteralPath $env:SPOOLSYNC_GCODE_DIR -PathType Container)) { throw "Folder not found: $env:SPOOLSYNC_GCODE_DIR" }
+        $Settings["gcode_folder"] = $env:SPOOLSYNC_GCODE_DIR
+    }
+    $Settings | ConvertTo-Json | Set-Content -Path $SettingsFile -Encoding UTF8
+
     foreach ($f in "spoolsync-orca-sync.py", "spoolsync-check.py") {
         Invoke-WebRequest -UseBasicParsing "$Server/orca-tools/$f" -OutFile (Join-Path $Dir $f)
     }
@@ -53,6 +66,9 @@
     Write-Host ""
     Write-Host "Done. The filament sync now runs in the background and at every log-on." -ForegroundColor Green
     Write-Host "Restart OrcaSlicer to see the 'SpoolSync - ...' filaments."
+    if ($Settings["gcode_folder"]) {
+        Write-Host "Gcode saved in $($Settings['gcode_folder']) (and its subfolders) is uploaded to the printer automatically." -ForegroundColor Green
+    }
     Write-Host ""
     Write-Host "For the filament check, paste this (already on your clipboard) into Orca:" -ForegroundColor Cyan
     Write-Host "  Process -> Others -> Post-processing scripts"

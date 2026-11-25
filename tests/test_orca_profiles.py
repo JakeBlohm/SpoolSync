@@ -242,3 +242,53 @@ def test_sync_keeps_cloud_id_and_marks_update(tmp_path):
     assert info["sync_info"] == "update" and info["setting_id"] == "abc-123" and info["user_id"] == "7ce8"
     assert info["base_id"] == "" and int(info["updated_time"]) > 1
     assert m.apply(data, [d])["written"] == 0  # unchanged afterwards
+
+
+def _sync_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("orcasync2", _SYNC)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    return m
+
+
+def test_gcode_folder_sync(tmp_path):
+    import os, time as _t
+    m = _sync_module()
+    root = tmp_path / "K2"; (root / "Jess").mkdir(parents=True)
+    old = _t.time() - 60
+    for rel, data in {"cube.gcode": b"abc", "Jess/cat.gcode": b"meow!", "notes.txt": b"x", "Jess/on.gcode": b"12"}.items():
+        (root / rel).write_bytes(data); os.utime(root / rel, (old, old))
+    sent = []
+    g = m.GcodeSync("http://s", None, tmp_path / "state.json",
+                    uploader=lambda folder, f: sent.append((folder, f.name)),
+                    lister=lambda folder: {"on.gcode": 2} if folder == "Jess" else {})
+    assert g.run(root)["uploaded"] == 0          # first look: wait until files stop changing
+    s = g.run(root)
+    assert sorted(sent) == [("", "cube.gcode"), ("Jess", "cat.gcode")] and s["already_there"] == 1
+    assert g.run(root)["uploaded"] == 0          # nothing new
+    (root / "cube.gcode").write_bytes(b"changed"); os.utime(root / "cube.gcode", (old + 5, old + 5))
+    g.run(root); g.run(root)
+    assert sent[-1] == ("", "cube.gcode")
+    # a fresh process remembers what was sent
+    g2 = m.GcodeSync("http://s", None, tmp_path / "state.json", uploader=lambda *a: sent.append(a), lister=lambda f: {})
+    n = len(sent); g2.run(root); g2.run(root)
+    assert len(sent) == n
+
+
+def test_upload_gcode_multipart(tmp_path, monkeypatch):
+    m = _sync_module()
+    f = tmp_path / "a b.gcode"; f.write_bytes(b"G28\n")
+    seen = {}
+
+    class R:
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def read(self): return b"{}"
+
+    def fake(req, timeout):
+        seen["body"] = req.data; seen["ct"] = req.headers["Content-type"]; seen["url"] = req.full_url
+        return R()
+    monkeypatch.setattr(m.urllib.request, "urlopen", fake)
+    m.upload_gcode("http://s:8000", None, "Jess", f)
+    assert seen["url"] == "http://s:8000/api/files/upload" and "boundary=" in seen["ct"]
+    assert b'name="path"\r\n\r\nJess' in seen["body"] and b'filename="a b.gcode"' in seen["body"] and b"G28" in seen["body"]
