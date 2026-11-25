@@ -416,7 +416,12 @@
     if (f.phase === "unload") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is unloading filament…"));
     if (f.pending && f.pending.spool) {
       box.append(SS.el("div", { class: "feed-msg feed-ready" }, "Ready to load: " + (f.pending.spool.label || "spool") + " - press Load on the printer and feed it."));
-      box.append(row(button("Cancel", () => act(() => SS.api("/api/feed/pending", { method: "DELETE" })), "small")));
+      const pendingId = f.pending.spool_id;
+      box.append(row(
+        button("It's already loaded", () => act(() => SS.api("/api/spools/" + pendingId + "/load",
+          { method: "POST", body: { loaded_on_printer: true } })), "small primary"),
+        button("Cancel", () => act(() => SS.api("/api/feed/pending", { method: "DELETE" })), "small")
+      ));
     }
     if (f.ask) {
       box.append(SS.el("div", { class: "feed-msg" }, f.ask.message));

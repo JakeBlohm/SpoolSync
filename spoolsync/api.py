@@ -1146,7 +1146,9 @@ def load_spool(spool_id: int, request: Request, body: Optional[LoadBody] = None,
                 tracker.set_pending(spool_id)
                 result["pending"] = True
             else:
+                # "It's already loaded": mark it feeding now and drop any Ready-to-load wait
                 tracker.dismiss_ask()
+                tracker.cancel_pending()
         result["printer"] = _write_printer_material(request, conn, spool_id)
         result["spool"] = inventory.get_spool(conn, spool_id)
     return _enrich_load_result(conn, result)

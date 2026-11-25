@@ -210,3 +210,15 @@ def test_color_match_is_saved_on_the_running_print(conn):
     tr.process(conn, real)
     meta = json.loads(conn.execute("SELECT box_meta FROM prints WHERE id = ?", (print_id,)).fetchone()[0])
     assert meta["color_match"][1] == {"id": "T1B", "boxId": 1, "materialId": 1}
+
+
+def test_already_loaded_skips_the_wait(client):
+    spool = client.post("/api/spools", json={"preset_id": 1}).json()
+    from spoolsync.feed import FeedTracker
+
+    client.app.state.feed = FeedTracker(bus=client.app.state.bus)   # as with a real printer link
+    client.post(f"/api/spools/{spool['id']}/load", json={})
+    assert client.get("/api/feed").json()["pending"]["spool_id"] == spool["id"]
+    client.post(f"/api/spools/{spool['id']}/load", json={"loaded_on_printer": True})
+    assert client.get("/api/feed").json()["pending"] is None
+    assert client.get(f"/api/spools/{spool['id']}").json()["place"]["feeding"]
