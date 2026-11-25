@@ -357,11 +357,21 @@ def create_app(config_path=None) -> FastAPI:
         folder = Path(__file__).resolve().parent.parent / "orca"
         files = {"install.ps1": "install-orca-sync.ps1", "spoolsync-orca-sync.py": "spoolsync-orca-sync.py",
                  "spoolsync-check.py": "spoolsync-check.py"}
+        if name == "version":
+            # the PC helper's version = first 8 hex of SHA-256 of the sync script as served; the
+            # BranchLab agent hashes the installed copy the same way (dashboard update button)
+            import hashlib
+
+            data = (folder / "spoolsync-orca-sync.py").read_bytes()
+            return {"latest": hashlib.sha256(data).hexdigest()[:8]}
         if name not in files:
             return JSONResponse(status_code=404, content={"detail": "not found"})
+        if name != "install.ps1":  # served byte-for-byte so the installed copy's hash matches /version
+            from fastapi.responses import Response
+
+            return Response((folder / files[name]).read_bytes(), media_type="text/plain; charset=utf-8")
         text = (folder / files[name]).read_text(encoding="utf-8")
-        if name == "install.ps1":
-            text = text.replace("__SERVER__", str(request.base_url).rstrip("/"))
+        text = text.replace("__SERVER__", str(request.base_url).rstrip("/"))
         return PlainTextResponse(text)
 
     app.mount(

@@ -214,12 +214,13 @@ def self_update(server: str, argv) -> None:
     """Replace this script with SpoolSync's current copy and restart it, if they differ."""
     try:
         with urllib.request.urlopen(server.rstrip("/") + "/orca-tools/spoolsync-orca-sync.py", timeout=10) as r:
-            new = r.read().decode("utf-8")
+            raw = r.read()
         me = Path(__file__)
-        if "def main(" not in new or new == me.read_text(encoding="utf-8"):
+        new = raw.decode("utf-8")
+        if "def main(" not in new or raw == me.read_bytes():
             return
         compile(new, str(me), "exec")
-        me.write_text(new, encoding="utf-8")
+        me.write_bytes(raw)  # bytes as served (no CRLF on Windows) so its hash matches /orca-tools/version
         log("updated the sync script from SpoolSync - restarting it")
         os.execv(sys.executable, [sys.executable, str(me), *(argv if argv is not None else sys.argv[1:])])
     except Exception as e:

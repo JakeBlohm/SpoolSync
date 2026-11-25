@@ -292,3 +292,10 @@ def test_upload_gcode_multipart(tmp_path, monkeypatch):
     m.upload_gcode("http://s:8000", None, "Jess", f)
     assert seen["url"] == "http://s:8000/api/files/upload" and "boundary=" in seen["ct"]
     assert b'name="path"\r\n\r\nJess' in seen["body"] and b'filename="a b.gcode"' in seen["body"] and b"G28" in seen["body"]
+
+
+def test_helper_version_matches_served_bytes(client):
+    import hashlib
+    v = client.get("/orca-tools/version").json()["latest"]
+    body = client.get("/orca-tools/spoolsync-orca-sync.py").content
+    assert v == hashlib.sha256(body).hexdigest()[:8] == hashlib.sha256(_SYNC.read_bytes()).hexdigest()[:8]
