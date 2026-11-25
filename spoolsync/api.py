@@ -1166,10 +1166,26 @@ def _write_printer_material(request: Request, conn, spool_id: int) -> dict:
         return {"ok": False, "skipped": True, "message": "printing - set the filament after the print"}
     spool = inventory.get_spool(conn, spool_id)
     preset = inventory.get_preset(conn, spool["preset_id"]) if spool else None
-    try:
-        return link.set_external_material(spool, preset)
-    except Exception as exc:
-        return {"ok": False, "message": f"printer link error: {type(exc).__name__}"}
+
+    # Talking to the printer takes 1-3 s (connect, write, read back), so do it in the background
+    # and answer the button straight away. The result is announced on the event bus.
+    import threading
+
+    bus = request.app.state.bus
+
+    def write() -> None:
+        try:
+            result = link.set_external_material(spool, preset)
+        except Exception as exc:
+            result = {"ok": False, "message": f"printer link error: {type(exc).__name__}"}
+        request.app.state.last_printer_write = {"spool_id": spool_id, **result}
+        try:
+            bus.publish("printer_material", {"spool_id": spool_id, "ok": result.get("ok")})
+        except Exception:
+            pass
+
+    threading.Thread(target=write, name="printer-material", daemon=True).start()
+    return {"ok": None, "queued": True, "message": "setting the printer's filament"}
 
 
 @router.post("/spools/{spool_id}/unload")

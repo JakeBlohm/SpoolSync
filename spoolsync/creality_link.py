@@ -137,7 +137,7 @@ class CrealityLink:
                     state.update(data)
                     if wait_for and wait_for in data:
                         # got what we came for - read a moment longer for the rest, then stop
-                        end = min(end, time.monotonic() + 0.5)
+                        end = min(end, time.monotonic() + 0.2)
         return state
 
     def fetch(self) -> dict | None:
@@ -165,7 +165,8 @@ class CrealityLink:
 
     def set_external_material(self, spool: dict, preset: dict | None) -> dict:
         """Write the spool's filament to the external holder and read it back."""
-        current = external_material(self.fetch())
+        # box/slot ids come from the cached state (the feed poll refreshes it every 2 s)
+        current = external_material(self.state(max_age=10))
         if current is None:
             return {"ok": False, "message": "printer's Creality link (port 9999) not reachable"}
         payload = material_payload(spool, preset, current["box_id"], current["slot_id"])

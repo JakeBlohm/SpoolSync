@@ -25,11 +25,16 @@
   const $ = (id) => document.getElementById(id);
 
   async function act(fn, reload = true) {
+    // show the press straight away: the clicked button greys out until the action is done
+    const btn = document.activeElement && document.activeElement.tagName === "BUTTON" ? document.activeElement : null;
+    if (btn) btn.disabled = true;
     try {
       await fn();
       if (reload) await load();
     } catch (err) {
       SS.showError(err.message);
+    } finally {
+      if (btn && btn.isConnected) btn.disabled = false;
     }
   }
 
@@ -556,7 +561,7 @@
     return card;
   }
 
-  async function renderSlots(slots) {
+  function renderSlots(slots, spools, storage) {
     const grid = $("slots");
     if (!grid) return;
     const normalized = (Array.isArray(slots) ? slots : Object.values(slots || {})).map(normalizeSlot);
@@ -564,10 +569,6 @@
     normalized.forEach((slot) => {
       if (!Number.isNaN(slot.n)) byNumber.set(slot.n, slot);
     });
-    const [spools, storage] = await Promise.all([
-      SS.api("/api/spools?archived=0").catch(() => []),
-      SS.api("/api/storage").catch(() => null),
-    ]);
 
     const frag = document.createDocumentFragment();
     collectSlotNumbers(slots).forEach((n) => {
@@ -586,17 +587,42 @@
   }
 
   // ---------------------------------------------------------------------------------------
+  // One round of requests, all at once (they used to go in three rounds, one after another).
+  let loading = null;
+  let loadAgain = false;
+
   async function load() {
+    if (loading) {
+      loadAgain = true; // a refresh is already running - do one more after it, not several
+      return loading;
+    }
+    loading = (async () => {
+      try {
+        const [slots, printer, feed, spools, storage] = await Promise.all([
+          SS.api("/api/slots"),
+          SS.api("/api/printer"),
+          SS.api("/api/feed").catch(() => null),
+          SS.api("/api/spools?archived=0").catch(() => []),
+          SS.api("/api/storage").catch(() => null),
+        ]);
+        lastPrinter = printer || null;
+        lastFeed = feed;
+        SS.clearError();
+        renderPrinter(printer);
+        renderCamera(printer, controlStatus);
+        renderSlots(slots, spools, storage);
+      } catch (e) {
+        SS.showError(e.message);
+      }
+    })();
     try {
-      const [slots, printer] = await Promise.all([SS.api("/api/slots"), SS.api("/api/printer")]);
-      lastPrinter = printer || null;
-      lastFeed = await SS.api("/api/feed").catch(() => null);
-      SS.clearError();
-      renderPrinter(printer);
-      renderCamera(printer, controlStatus);
-      await renderSlots(slots);
-    } catch (e) {
-      SS.showError(e.message);
+      await loading;
+    } finally {
+      loading = null;
+    }
+    if (loadAgain) {
+      loadAgain = false;
+      return load();
     }
   }
 

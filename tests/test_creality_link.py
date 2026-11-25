@@ -132,8 +132,17 @@ def test_load_route_writes_printer_material(client):
     printer = FakePrinter()
     client.app.state.creality = cl.CrealityLink("10.0.0.9", connect=printer.connect, timeout=0.5)
     spool = client.post("/api/spools", json={"preset_id": 5, "colour_hex": "#FF0000", "remaining_g": 500}).json()
+    import time
+
+    t0 = time.monotonic()
     r = client.post(f"/api/spools/{spool['id']}/load").json()
-    assert r["status"] == "loaded" and r["printer"]["ok"] is True
+    assert r["status"] == "loaded" and r["printer"]["queued"] is True     # answered at once...
+    for _ in range(50):                                                     # ...written in the background
+        done = getattr(client.app.state, "last_printer_write", None)
+        if done:
+            break
+        time.sleep(0.05)
+    assert done["ok"] is True and done["spool_id"] == spool["id"]
     assert client.get("/api/printer").json()["external"]["type"] == "TPU"
 
 
