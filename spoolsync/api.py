@@ -1297,28 +1297,6 @@ def system_version(request: Request) -> dict:
     return u.version() if u is not None else dict(_UPDATES_OFF)
 
 
-@router.post("/system/probe/timelapse")
-async def probe_timelapse(request: Request) -> dict:
-    """Run tools/probe_timelapse.py against the printer and return its report (read-only)."""
-    import subprocess
-    import sys
-    from pathlib import Path
-
-    host = request.app.state.cfg.get("printer", {}).get("host")
-    if not host:
-        raise HTTPException(400, "no printer host set")
-    script = Path(__file__).resolve().parent.parent / "tools" / "probe_timelapse.py"
-
-    def run() -> str:
-        try:
-            out = subprocess.run([sys.executable, str(script), host], capture_output=True, text=True, timeout=150)
-            return (out.stdout or "") + (("\n[stderr]\n" + out.stderr) if out.stderr else "")
-        except subprocess.TimeoutExpired:
-            return "probe timed out after 150 s"
-
-    return {"report": await asyncio.to_thread(run)}
-
-
 @router.post("/system/check")
 def system_check(request: Request) -> dict:
     u = _updater(request)

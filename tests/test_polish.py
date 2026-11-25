@@ -266,7 +266,3 @@ def test_preset_colours_database_and_user(client):
     assert lines and all(l["brand"] == "Sunlu" for l in lines)
     client.patch(f"/api/presets/{q['id']}", json={"catalog_key": lines[0]["key"]})
     assert client.get(f"/api/presets/{q['id']}/colours").json()["colours"]
-
-
-def test_timelapse_probe_needs_a_printer_host(client):
-    assert client.post("/api/system/probe/timelapse").status_code == 400

@@ -112,13 +112,6 @@
     </div>
     <ul id="updates-list" class="updates-list"></ul>
   </div>
-  <div class="card" id="probe-card">
-    <h2>Printer checks</h2>
-    <p class="meta">Read-only tests against the printer. Copy the report into the chat when asked.</p>
-    <div class="control-row"><button class="btn" type="button" id="probe-timelapse">Find timelapses (≈ 40 s)</button>
-      <button class="btn" type="button" id="probe-copy" hidden>Copy report</button></div>
-    <pre id="probe-out" class="probe-out" hidden></pre>
-  </div>
   <div class="card" id="status-card">
     <h2>Status</h2>
     <div id="status-body"></div>
@@ -128,21 +121,5 @@
 <script src="/js/settings.js"></script>
 <script src="/js/updates.js"></script>
 <script src="/js/orca_setup.js"></script>
-<script>
-(function () {
-  const run = document.getElementById("probe-timelapse"), out = document.getElementById("probe-out"),
-        copy = document.getElementById("probe-copy");
-  run.addEventListener("click", async () => {
-    run.disabled = true; run.textContent = "Checking the printer…"; out.hidden = false; out.textContent = "";
-    try { out.textContent = (await SS.api("/api/system/probe/timelapse", { method: "POST" })).report; copy.hidden = false; }
-    catch (e) { out.textContent = "Failed: " + e.message; }
-    run.disabled = false; run.textContent = "Find timelapses (≈ 40 s)";
-  });
-  copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(out.textContent); copy.textContent = "Copied"; }
-    catch (e) { window.prompt("Copy this:", out.textContent); }
-  });
-})();
-</script>
 </body>
 </html>
