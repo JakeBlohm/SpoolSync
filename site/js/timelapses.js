@@ -29,7 +29,7 @@
       $("tl-sync").hidden = true;
     } else {
       const last = data.last_sync;
-      $("tl-note").textContent = items.length + " saved · copied from the printer every 5 min" +
+      $("tl-note").textContent = items.length + " saved · copied off the printer every 5 min (then deleted there)" +
         (last && last.errors && last.errors.length ? " · last check: " + last.errors[0] : "");
     }
     if (!items.length) {

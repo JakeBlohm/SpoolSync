@@ -160,6 +160,22 @@ class CrealityLink:
             return self._cache
         return self.fetch()
 
+    def video_list(self) -> list[dict]:
+        """The printer's own timelapse list (what the Creality app shows): reqElapseVideoList.
+        Items have videoname, video (full path), size, starttime, printtime, gcodename, printId.
+        Raises if the printer can't be reached."""
+        state = self._exchange([{"method": "get", "params": {"reqElapseVideoList": 1}}],
+                               wait_for="elapseVideoList", seconds=max(self.timeout, 6.0))
+        for key, value in state.items():
+            if "video" in key.lower() and isinstance(value, list):
+                return [v for v in value if isinstance(v, dict) and (v.get("videoname") or v.get("video"))]
+        return []
+
+    def remove_video(self, path: str, print_id: str = "") -> None:
+        """Delete one timelapse on the printer (the app's delete: ctrlVideoFiles remove)."""
+        self._exchange([{"method": "set", "params": {"ctrlVideoFiles": {
+            "cmd": "remove", "printId": print_id or "", "file": path}}}], wait_for=None, seconds=1.0)
+
     def external(self, max_age: float = 20.0) -> dict | None:
         return external_material(self.state(max_age))
 

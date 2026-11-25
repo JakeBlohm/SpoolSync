@@ -1,14 +1,14 @@
-"""Copy the K2's own timelapse videos to SpoolSync.
+"""Copy the K2's own timelapse videos to SpoolSync, then delete them on the printer.
 
-The stock K2 records timelapses into /mnt/UDISK/creality/userdata/delay_image/video/. Its web
-server (port 80) has a browsable /downloads/ folder whose "video" entry is a link to exactly that
-folder (found with tools/probe_timelapse.py, 25 Nov 2026), so new videos are listed at
-http://<printer>/downloads/video/ and downloaded from there - no root needed.
-
-Each new video is downloaded to <data>/timelapses/, checked (size matches the listing), recorded
-in the `timelapses` table and linked to the print it belongs to (closest print that ended before
-the video was written). Deleting from the printer needs a printer command that isn't known yet
-(the web server only serves files) - see `delete_remote`.
+The stock K2 records timelapses into /mnt/UDISK/creality/userdata/delay_image/video/<id>.mp4.
+- List: the printer's port-9999 websocket, {"method":"get","params":{"reqElapseVideoList":1}} -
+  the same list the Creality app shows (videoname, video path, size, starttime, printtime,
+  gcodename, printId). The web server's /downloads/video/ folder can't be listed (25 Nov 2026),
+  so the HTML listing is only a fallback.
+- Download: http://<printer>/downloads/video/<videoname> (port 80, no root needed).
+- Delete: {"method":"set","params":{"ctrlVideoFiles":{"cmd":"remove","printId":..,"file":<path>}}}
+  (the app's own delete), sent only after the copy is complete (size equals the printer's).
+API source: github.com/Erinell/Creality-K2-websocket API.md.
 """
 from __future__ import annotations
 
@@ -44,8 +44,13 @@ def parse_listing(html: str) -> list[dict]:
 
 
 class TimelapseCopier:
-    def __init__(self, host: str, data_dir: Path, opener=None, delete_after_copy: bool = True):
+    def __init__(self, host: str, data_dir: Path, opener=None, delete_after_copy: bool = True, link=None):
         self.host = host
+        if link is None:
+            from .creality_link import CrealityLink
+
+            link = CrealityLink(host)
+        self.link = link
         self.dir = Path(data_dir) / "timelapses"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.open = opener or (lambda url, timeout: urllib.request.urlopen(url, timeout=timeout))
@@ -57,6 +62,31 @@ class TimelapseCopier:
         return f"http://{self.host}/downloads/video/"
 
     def list_remote(self) -> list[dict]:
+        """Videos on the printer: from its websocket list, else the web folder listing."""
+        try:
+            items = self.link.video_list()
+        except Exception:
+            items = None
+        if items is not None:
+            out = []
+            for v in items:
+                name = v.get("videoname") or Path(v.get("video", "")).name
+                if not name:
+                    continue
+                start, ptime = v.get("starttime"), v.get("printtime")
+                when = None
+                if isinstance(start, (int, float)) and start > 0:
+                    when = datetime.fromtimestamp(start + (ptime if isinstance(ptime, (int, float)) else 0))
+                size = v.get("size")
+                out.append({"name": name, "path": v.get("video") or "", "modified": when,
+                            "size": int(size) if isinstance(size, (int, float)) and size > 0 else None,
+                            "gcode": v.get("gcodename") or Path(v.get("name", "")).name,
+                            "print_id": v.get("printId") or ""})
+            if out:
+                return out
+        return self._list_html()
+
+    def _list_html(self) -> list[dict]:
         with self.open(self.base, 10) as r:
             ctype = r.headers.get("Content-Type", "")
             body = r.read(2_000_000)
@@ -77,11 +107,14 @@ class TimelapseCopier:
         known = {r[0] for r in conn.execute("SELECT remote_name FROM timelapses")}
         for entry in remote:
             if entry["name"] in known:
+                # copied before but still on the printer (delete failed / was off): try again
+                if self.delete_after_copy and entry.get("path") and self.delete_remote(entry):
+                    stats["deleted_on_printer"] += 1
                 stats["skipped"] += 1
                 continue
             try:
                 path = self._download(entry)
-                print_id = match_print(conn, entry["modified"], entry["name"])
+                print_id = match_print(conn, entry["modified"], entry.get("gcode") or entry["name"])
                 with conn:
                     conn.execute(
                         "INSERT INTO timelapses (remote_name, file, size, recorded_at, copied_at, print_id) "
@@ -90,7 +123,7 @@ class TimelapseCopier:
                          entry["modified"].isoformat(timespec="seconds") if entry["modified"] else None,
                          datetime.now().isoformat(timespec="seconds"), print_id))
                 stats["copied"] += 1
-                if self.delete_after_copy and self.delete_remote(entry["name"]):
+                if self.delete_after_copy and self.delete_remote(entry):
                     stats["deleted_on_printer"] += 1
             except Exception as e:
                 stats["failed"] += 1
@@ -116,10 +149,17 @@ class TimelapseCopier:
         tmp.rename(target)
         return target
 
-    def delete_remote(self, name: str) -> bool:
-        """Delete a copied video from the printer. The command for this isn't known yet (the
-        printer's web server is download-only), so videos stay on the printer for now."""
-        return False
+    def delete_remote(self, entry: dict) -> bool:
+        """Delete a copied video on the printer, then check it's gone from the printer's list."""
+        path = entry.get("path")
+        if not path:
+            return False  # only known from the web listing - no path to give the printer
+        try:
+            self.link.remove_video(path, entry.get("print_id", ""))
+            names = {v.get("videoname") or Path(v.get("video", "")).name for v in self.link.video_list()}
+        except Exception:
+            return False
+        return entry["name"] not in names
 
 
 def match_print(conn: sqlite3.Connection, recorded: datetime | None, name: str = "") -> int | None:
