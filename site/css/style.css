@@ -413,3 +413,16 @@ code { background: var(--surface-2); border: 1px solid var(--border); border-rad
 .spool-no { margin: -10px 0 14px; }
 .spool-no b { color: var(--text); }
 .roll-no { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---- timelapses --------------------------------------------------------------------------- */
+.tl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.tl-item { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; gap: 0 10px; align-items: center;
+  text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+  color: var(--text); font: inherit; cursor: pointer; }
+.tl-item:hover { border-color: var(--border-strong); background: var(--surface-3); }
+.tl-play { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #071316;
+  display: grid; place-items: center; font-size: 15px; }
+.tl-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tl-dialog { width: min(900px, 96vw); }
+#tl-video { width: 100%; max-height: 70vh; background: #000; border-radius: 10px; }
+.card-head .btn { flex: 0 0 auto; }

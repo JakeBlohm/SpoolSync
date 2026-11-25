@@ -1668,3 +1668,59 @@ def orca_setup(request: Request) -> dict:
             lan = ""
     return {"lan_url": lan, "printer_host": request.app.state.cfg.get("printer", {}).get("host", ""),
             "token_set": bool(request.app.state.cfg.get("api", {}).get("token"))}
+
+
+# ---- timelapses (copied from the K2) -----------------------------------------------------------
+
+def _timelapse_dir(request: Request):
+    from pathlib import Path
+
+    return Path(request.app.state.db_path).parent / "timelapses"
+
+
+@router.get("/timelapses")
+def timelapses_list(request: Request, conn=Depends(get_conn)) -> dict:
+    from . import timelapse as tl
+
+    copier = getattr(request.app.state, "timelapse", None)
+    return {"enabled": copier is not None, "items": tl.list_local(conn),
+            "last_sync": getattr(copier, "last", None) if copier else None}
+
+
+@router.post("/timelapses/sync")
+async def timelapses_sync(request: Request) -> dict:
+    copier = getattr(request.app.state, "timelapse", None)
+    if copier is None:
+        raise HTTPException(400, "timelapse copying is off (needs the real printer)")
+
+    def run():
+        c = db.connect(request.app.state.db_path)
+        try:
+            return copier.sync(c)
+        finally:
+            c.close()
+
+    return await asyncio.to_thread(run)
+
+
+@router.get("/timelapses/{tl_id}/video")
+def timelapse_video(tl_id: int, request: Request, download: int = Query(0), conn=Depends(get_conn)):
+    from fastapi.responses import FileResponse
+
+    row = conn.execute("SELECT file, remote_name FROM timelapses WHERE id = ?", (tl_id,)).fetchone()
+    path = _timelapse_dir(request) / row[0] if row else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "timelapse not found")
+    media = "video/mp4" if path.suffix.lower() == ".mp4" else "application/octet-stream"
+    return FileResponse(path, media_type=media, filename=row[1] if download else None,
+                        content_disposition_type="attachment" if download else "inline")
+
+
+@router.delete("/timelapses/{tl_id}", status_code=204)
+def timelapse_delete(tl_id: int, request: Request, conn=Depends(get_conn)):
+    row = conn.execute("SELECT file FROM timelapses WHERE id = ?", (tl_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "timelapse not found")
+    (_timelapse_dir(request) / row[0]).unlink(missing_ok=True)
+    with conn:
+        conn.execute("DELETE FROM timelapses WHERE id = ?", (tl_id,))

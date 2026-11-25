@@ -143,6 +143,39 @@ def create_app(config_path=None) -> FastAPI:
 
             app.state.update_task = asyncio.create_task(update_check())
 
+            # Orca's Load AMS calls the host on port 80 whatever port is set - answer there too.
+            if app.state.cfg["orca_proxy"].get("enabled") and app.state.cfg["orca_proxy"].get("port80", True):
+                from . import port80
+
+                app.state.port80 = await port80.start(80, int(os.environ.get("SPOOLSYNC_PORT", "8000")))
+
+            # Timelapses: copy the K2's own videos off the printer (moonraker adapter only).
+            app.state.timelapse = None
+            tl_cfg = app.state.cfg.get("timelapse", {}) or {}
+            if app.state.cfg["printer"].get("adapter") == "moonraker" and app.state.cfg["printer"].get("host") \
+                    and tl_cfg.get("enabled", True):
+                from .timelapse import TimelapseCopier
+
+                app.state.timelapse = TimelapseCopier(
+                    app.state.cfg["printer"]["host"], Path(app.state.db_path).parent,
+                    delete_after_copy=tl_cfg.get("delete_after_copy", True))
+
+                async def timelapse_sync() -> None:
+                    await asyncio.sleep(90)
+                    tl_conn = db_connect(app.state.db_path)
+                    while True:
+                        snap = getattr(app.state.watcher, "last_snapshot", None)
+                        if not (snap and snap.state in ("printing", "paused")):
+                            try:
+                                stats = await asyncio.to_thread(app.state.timelapse.sync, tl_conn)
+                                if stats.get("copied"):
+                                    app.state.bus.publish("timelapse", stats)
+                            except Exception as e:
+                                print("timelapse sync error:", e)
+                        await asyncio.sleep(300)
+
+                app.state.timelapse_task = asyncio.create_task(timelapse_sync())
+
             app.state.feed_task = None
             if app.state.creality is not None:
                 from .feed import FeedTracker
@@ -181,6 +214,13 @@ def create_app(config_path=None) -> FastAPI:
             update_task = getattr(app.state, "update_task", None)
             if update_task is not None:
                 update_task.cancel()
+            for name in ("timelapse_task",):
+                t = getattr(app.state, name, None)
+                if t is not None:
+                    t.cancel()
+            p80 = getattr(app.state, "port80", None)
+            if p80 is not None:
+                p80.close()
             if moisture_task is not None:
                 moisture_task.cancel()
                 try:

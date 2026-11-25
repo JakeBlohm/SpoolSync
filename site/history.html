@@ -26,6 +26,11 @@
 <main class="container">
   <h1>History</h1>
   <div class="error-banner" id="error"></div>
+  <div class="card" id="tl-card">
+    <div class="card-head"><h2>Timelapses</h2><span class="meta" id="tl-note"></span>
+      <button class="btn small" type="button" id="tl-sync">Check printer now</button></div>
+    <div class="tl-grid" id="tl-grid"></div>
+  </div>
   <div class="card">
     <h2>Prints</h2>
     <div class="table-wrap" id="prints-table"></div>
@@ -36,8 +41,20 @@
     <select id="spool-select"></select>
     <div id="chart-container"></div>
   </div>
+  <dialog id="tl-dialog">
+    <h2 id="tl-title">Timelapse</h2>
+    <video id="tl-video" controls playsinline preload="metadata"></video>
+    <p class="meta" id="tl-info"></p>
+    <div class="dialog-actions">
+      <button class="btn danger" type="button" id="tl-delete">Delete</button>
+      <span class="spacer"></span>
+      <a class="btn" id="tl-download" href="#">Download</a>
+      <button class="btn primary" type="button" id="tl-close">Close</button>
+    </div>
+  </dialog>
 </main>
 <script src="/js/api.js"></script>
 <script src="/js/history.js"></script>
+<script src="/js/timelapses.js"></script>
 </body>
 </html>

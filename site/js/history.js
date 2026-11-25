@@ -116,12 +116,13 @@
         notesCell.appendChild(SS.el("span", { class: "warn" }, "grams unknown - weigh the spool"));
       }
 
+      const fileCell = SS.el("td", { "data-print-id": String(print.id) }, print.filename || "");
       tbody.appendChild(
         SS.el(
           "tr",
           {},
           SS.el("td", {}, SS.date(print.started_at)),
-          SS.el("td", {}, print.filename || ""),
+          fileCell,
           SS.el("td", {}, SS.el("span", { class: "badge" }, print.state || "")),
           usageCell,
           notesCell
@@ -130,7 +131,21 @@
     }
 
     table.appendChild(tbody);
+    addTimelapseButtons();
   }
+
+  // ▶ next to prints that have a timelapse (timelapses.js fills window.SSTimelapses)
+  function addTimelapseButtons() {
+    const tl = window.SSTimelapses;
+    if (!tl) return;
+    document.querySelectorAll("td[data-print-id]").forEach((td) => {
+      const t = tl.byPrint[td.dataset.printId];
+      if (!t || td.querySelector(".tl-btn")) return;
+      td.append(" ", SS.el("button", { class: "btn small tl-btn", type: "button", title: "Watch the timelapse",
+        onclick: () => tl.open(t) }, "▶ Timelapse"));
+    });
+  }
+  document.addEventListener("timelapses-ready", addTimelapseButtons);
 
   function renderChart(container, rows) {
     clearNode(container);

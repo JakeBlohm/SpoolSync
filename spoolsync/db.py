@@ -85,6 +85,12 @@ MIGRATIONS = [
     -- the old seeded TPU (100008 = PA) and ASA (100005 = TPU) codes were wrong.
     UPDATE presets SET cfs_material_code = '', cfs_vendor_code = '' WHERE cfs_verified = 0;
     """
+    ,
+    """
+    CREATE TABLE timelapses (id INTEGER PRIMARY KEY AUTOINCREMENT, remote_name TEXT NOT NULL UNIQUE,
+      file TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, recorded_at TEXT, copied_at TEXT NOT NULL,
+      print_id INTEGER REFERENCES prints(id));
+    """
 ]
 
 

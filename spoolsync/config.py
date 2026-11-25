@@ -36,6 +36,7 @@ DEFAULTS = {
     },
     "orca_proxy": {
         "enabled": False,
+        "port80": True,   # also listen on port 80 - Orca's Load AMS ignores the :8000 port
     },
     "control": {
         "enabled": True,
