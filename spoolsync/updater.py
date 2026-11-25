@@ -141,11 +141,13 @@ class Updater:
             if not check.get("can_update"):
                 return {"ok": False, "message": check.get("message")}
             before = self._out("rev-parse", "HEAD")
+            reqs_before = self._reqs()
             code, out = self._git("merge", "-q", "--ff-only", self._upstream())
             if code != 0:
                 return {"ok": False, "message": "update failed: " + out[-300:]}
             self._previous_path().write_text(before + "\n")
-            pip_ok, pip_out = self._pip()
+            # pip takes a while on the 1-core container - only run it when requirements changed
+            pip_ok, pip_out = self._pip() if self._reqs() != reqs_before else (True, "")
             self.last_check = None
             self._restart()
             return {
@@ -175,6 +177,10 @@ class Updater:
             self._restart()
             return {"ok": True, "rolled_back_to": self._commit("HEAD"), "from": self._commit(current),
                     "message": "Rolled back - restarting (Update will offer the newer version again)"}
+
+    def _reqs(self) -> str:
+        req = self.root / "requirements.txt"
+        return req.read_text() if req.exists() else ""
 
     def _pip(self) -> tuple[bool, str]:
         req = self.root / "requirements.txt"

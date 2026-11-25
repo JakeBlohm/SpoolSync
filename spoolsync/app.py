@@ -305,13 +305,29 @@ def create_app(config_path=None) -> FastAPI:
         await websocket.accept()
         queue: asyncio.Queue = asyncio.Queue()
         app.state.hub.queues.add(queue)
-        try:
+        async def sender():
             await websocket.send_json({"type": "hello"})
             while True:
                 await websocket.send_json(await queue.get())
+
+        async def receiver():
+            # Notice the browser leaving / the server shutting down straight away. Without this
+            # the handler sat in queue.get() and uvicorn waited for it forever on restart, so
+            # every update/restart hung until systemd killed it (~90 s) whenever a page was open.
+            while True:
+                msg = await websocket.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+
+        tasks = [asyncio.create_task(sender()), asyncio.create_task(receiver())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         except WebSocketDisconnect:
             pass
         finally:
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             app.state.hub.queues.discard(queue)
 
     if cfg["orca_proxy"]["enabled"]:
