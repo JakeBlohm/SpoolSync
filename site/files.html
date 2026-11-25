@@ -40,6 +40,14 @@
     <span style="flex:1"></span>
     <input type="search" id="file-q" placeholder="Filter this folder…" style="flex:0 1 240px">
   </div>
+  <div class="keep-bar" id="keep-bar">
+    <label title="The newest files stay on the printer; older ones move to SpoolSync to save the printer's storage. They still show here (☁) and print from here - SpoolSync puts them back on the printer first.">
+      Keep the newest <input type="number" id="keep-n" min="0" max="10000" step="1" style="width:5.5em"> files on the printer
+    </label>
+    <button class="btn small" type="button" id="keep-save">Save</button>
+    <button class="btn small" type="button" id="keep-tidy">Tidy now</button>
+    <span class="meta" id="keep-note"></span>
+  </div>
   <div class="uploads" id="uploads"></div>
   <div class="dropzone" id="dropzone">Drop gcode files here to upload into this folder · drag a file onto a folder to move it</div>
 

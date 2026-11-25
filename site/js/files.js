@@ -37,6 +37,7 @@
     try {
       listing = await SS.api("/api/files?path=" + encodeURIComponent(path));
       SS.clearError();
+      showKeep();
     } catch (err) {
       SS.showError(err.message);
       listing = { dirs: [], files: [] };
@@ -69,6 +70,45 @@
       const target = parts.slice(0, i + 1).join("/");
       nav.append(i === parts.length - 1 ? SS.el("span", { class: "here" }, part) : crumb(part, target));
     });
+  }
+
+  // ---- keep the newest N on the printer ---------------------------------------------------
+  function showKeep() {
+    const keep = Number(listing.keep_on_printer || 0);
+    if (document.activeElement !== $("keep-n")) $("keep-n").value = keep;
+    $("keep-tidy").hidden = !keep;
+    const t = listing.last_tidy;
+    let note = keep ? "Older files move to SpoolSync (☁) every 10 min while the printer is idle." : "0 = keep everything on the printer.";
+    if (listing.printer_offline) note = "Printer offline - showing what SpoolSync keeps.";
+    else if (t && t.archived) note += " Last tidy moved " + t.archived + " file(s), " + SS.bytes(t.freed_bytes) + " freed.";
+    $("keep-note").textContent = note;
+  }
+
+  async function saveKeep() {
+    const n = Math.max(0, Math.round(Number($("keep-n").value) || 0));
+    try {
+      await SS.api("/api/files/keep", { method: "POST", body: { keep_on_printer: n } });
+      SS.showInfo(n ? "The newest " + n + " files stay on the printer; older ones move to SpoolSync." : "All files stay on the printer.");
+      await load();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
+  async function tidyNow() {
+    const b = $("keep-tidy");
+    b.disabled = true;
+    b.textContent = "Tidying…";
+    try {
+      const r = await SS.api("/api/files/tidy", { method: "POST" });
+      SS.showInfo(r.archived ? "Moved " + r.archived + " file(s) to SpoolSync, " + SS.bytes(r.freed_bytes) + " freed on the printer." +
+        (r.failed ? " " + r.failed + " couldn't be moved: " + r.errors[0] : "") : "Nothing to move - the printer has " + r.kept + " file(s).");
+    } catch (err) {
+      SS.showError(err.message);
+    }
+    b.disabled = false;
+    b.textContent = "Tidy now";
+    load();
   }
 
   // ---- table -----------------------------------------------------------------------------
@@ -116,6 +156,7 @@
     name.addEventListener("click", () => go(full));
     const actions = SS.el("div", { class: "btn-group" });
     actions.append(btn("Open", () => go(full)), btn("Rename / move", () => openMove(d.name, true)), btn("Delete", () => removeItem(d.name, true), "danger"));
+    if (d.archived_only) name.append(" ", SS.el("span", { class: "offprinter", title: "Only on SpoolSync - not on the printer" }, "☁"));
     tr.append(SS.el("td", { class: "f-icon" }, SS.el("div", { class: "file-thumb" }, "📁")), name,
       SS.el("td", { class: "f-size meta" }, ""), SS.el("td", { class: "f-date meta" }, when(d.modified)), SS.el("td", { class: "actions" }, actions));
     tr.addEventListener("dblclick", () => go(full));
@@ -140,10 +181,16 @@
       img.src = url;
     }
     const name = SS.el("td", {});
-    name.append(SS.el("div", { class: "f-name" }, f.name));
+    const title = SS.el("div", { class: "f-name" }, f.name);
+    if (f.on_printer === false) {
+      title.append(" ", SS.el("span", { class: "offprinter", title: "Not on the printer - kept on SpoolSync to save the printer's storage. Print puts it back on the printer first." }, "☁"));
+      tr.classList.add("off-printer");
+    }
+    name.append(title);
     const bits = [];
     if (f.estimated_time) bits.push("⏱ " + SS.duration(f.estimated_time));
     if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g");
+    if (f.on_printer === false) bits.push("on SpoolSync only");
     if (bits.length) name.append(SS.el("div", { class: "meta" }, bits.join(" · ")));
 
     const actions = SS.el("div", { class: "btn-group" });
@@ -368,6 +415,7 @@
     const bits = [SS.bytes(f.size)];
     if (f.estimated_time) bits.push("about " + SS.duration(f.estimated_time));
     if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g filament");
+    if (f.on_printer === false) bits.push("☁ copied back to the printer first");
     $("print-info").textContent = bits.join(" · ");
     const thumb = $("print-thumb");
     thumb.style.backgroundImage = "";
@@ -392,6 +440,9 @@
 
   function bind() {
     $("btn-refresh").addEventListener("click", load);
+    $("keep-save").addEventListener("click", saveKeep);
+    $("keep-n").addEventListener("keydown", (e) => { if (e.key === "Enter") saveKeep(); });
+    $("keep-tidy").addEventListener("click", tidyNow);
     $("btn-folder").addEventListener("click", newFolder);
     $("upload-input").addEventListener("change", (e) => {
       uploadFiles(e.target.files);

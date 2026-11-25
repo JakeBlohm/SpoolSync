@@ -661,8 +661,9 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None, link: bool = True)
     }
 
 
-_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api")
+_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api", "files")
 _SETTINGS_ALLOWED = {
+    "files": {"keep_on_printer"},
     "printer": {"adapter", "host", "port", "poll_seconds"},
     "camera": {"go2rtc_url"},
     "spools": {"low_threshold_g"},
@@ -1411,7 +1412,48 @@ def files_list(request: Request, path: str = Query("")) -> dict:
     out = _files_call(files.list, path)
     out["kind"] = files.kind
     out["printing"] = _printing(request)
+    out["keep_on_printer"] = int((request.app.state.cfg.get("files") or {}).get("keep_on_printer") or 0)
+    out["last_tidy"] = getattr(files, "last_trim", None) or None
     return out
+
+
+@router.post("/files/keep")
+def files_keep(body: dict, request: Request) -> dict:
+    """Set how many files stay on the printer (0 = all). Takes effect without a restart."""
+    try:
+        keep = int(body.get("keep_on_printer"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "keep_on_printer must be a whole number")
+    if keep < 0 or keep > 10000:
+        raise HTTPException(400, "keep_on_printer must be 0-10000")
+    cfg = config.deep_merge(request.app.state.cfg, {"files": {"keep_on_printer": keep}})
+    config.save_config(request.app.state.config_path, cfg)
+    request.app.state.cfg = cfg
+    return {"keep_on_printer": keep}
+
+
+@router.post("/files/tidy")
+async def files_tidy(request: Request) -> dict:
+    """Move old files off the printer now (same as the 10-minute background job)."""
+    from .library import recent_prints
+
+    keep = int((request.app.state.cfg.get("files") or {}).get("keep_on_printer") or 0)
+    if keep <= 0:
+        raise HTTPException(400, "set how many files to keep on the printer first")
+    if _printing(request):
+        raise HTTPException(409, "printing - tidy up after the print")
+    files = _files(request)
+    if not hasattr(files, "trim"):
+        raise HTTPException(503, "archiving not available")
+
+    def run():
+        c = db.connect(request.app.state.db_path)
+        try:
+            return files.trim(keep, recent_prints(c))
+        finally:
+            c.close()
+
+    return await asyncio.to_thread(run)
 
 
 @router.get("/files/thumb")

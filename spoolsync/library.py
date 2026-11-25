@@ -1,0 +1,276 @@
+"""Keep the printer's storage small: the newest N files stay on the printer, older ones move to
+SpoolSync (the "library") and are still shown, printed, moved and deleted from the Files tab.
+
+`ArchivingFiles` wraps the printer backend (MoonrakerFiles / LocalFiles) with the same interface:
+- list(): the printer's files (on_printer=True) plus library files in that folder that aren't
+  on the printer (on_printer=False - the UI shows a small "on SpoolSync only" icon);
+- print()/download()/thumbnail()/metadata() fall back to the library; printing an archived file
+  uploads it back to the printer first (it's then the newest, so it stays there);
+- trim(keep, recent): archives everything past the newest `keep` (newest = latest of upload time
+  and last print). A file is only deleted on the printer after its copy is on disk with the same
+  size. The printing file is never touched.
+
+Library layout: <data>/library/<path>, thumbnails in <data>/library/.thumbs/<path>.png, details
+(size, times, estimates) in <data>/library/index.json.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import threading
+import time
+from pathlib import Path, PurePosixPath
+
+from .files import FilesError, _join, _sorted, clean_path
+
+
+class ArchivingFiles:
+    def __init__(self, backend, library_dir: Path):
+        self.backend = backend
+        self.kind = backend.kind
+        self.dir = Path(library_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self.last_trim: dict = {}
+
+    # ---- library index --------------------------------------------------------------------------
+    def _index_path(self) -> Path:
+        return self.dir / "index.json"
+
+    def _index(self) -> dict:
+        try:
+            return json.loads(self._index_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save_index(self, idx: dict) -> None:
+        tmp = self._index_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(idx, indent=1), encoding="utf-8")
+        tmp.replace(self._index_path())
+
+    def _lib(self, path: str) -> Path:
+        return self.dir / clean_path(path, allow_root=False)
+
+    def _thumb(self, path: str) -> Path:
+        return self.dir / ".thumbs" / (clean_path(path, allow_root=False) + ".png")
+
+    def archived(self, path: str) -> bool:
+        path = clean_path(path, allow_root=False)
+        return path in self._index() and self._lib(path).is_file()
+
+    def _forget(self, path: str) -> None:
+        with self._lock:
+            idx = self._index()
+            idx.pop(path, None)
+            self._save_index(idx)
+        self._lib(path).unlink(missing_ok=True)
+        self._thumb(path).unlink(missing_ok=True)
+
+    # ---- the backend interface -------------------------------------------------------------------
+    def list(self, path: str = "") -> dict:
+        path = clean_path(path)
+        try:
+            out = self.backend.list(path)
+            offline = False
+        except FilesError as e:
+            if e.status == 404 and self._has_dir(path):
+                out, offline = _sorted(path, [], []), False   # folder only in the library
+            elif e.status >= 500:
+                out, offline = _sorted(path, [], []), True    # printer off: still show the library
+            else:
+                raise
+        for f in out["files"]:
+            f["on_printer"] = True
+        names = {f["name"] for f in out["files"]}
+        dirs = {d["name"] for d in out["dirs"]}
+        prefix = path + "/" if path else ""
+        for p, meta in self._index().items():
+            if not p.startswith(prefix):
+                continue
+            rest = p[len(prefix):]
+            if "/" in rest:
+                top = rest.split("/", 1)[0]
+                if top not in dirs:
+                    dirs.add(top)
+                    out["dirs"].append({"name": top, "modified": meta.get("modified"), "size": 0, "archived_only": True})
+            elif rest not in names:
+                out["files"].append({
+                    "name": rest, "size": meta.get("size", 0), "modified": meta.get("modified"),
+                    "estimated_time": meta.get("estimated_time"), "filament_weight": meta.get("filament_weight"),
+                    "has_thumbnail": self._thumb(p).is_file(), "on_printer": False,
+                    "archived_at": meta.get("archived_at"),
+                })
+        out = {**_sorted(path, out["dirs"], out["files"]), "printer_offline": offline}
+        return out
+
+    def _has_dir(self, path: str) -> bool:
+        prefix = path + "/" if path else ""
+        return any(p.startswith(prefix) for p in self._index())
+
+    def metadata(self, path: str) -> dict:
+        if self.archived(path):
+            return {"filename": clean_path(path), **self._index().get(clean_path(path), {}), "on_printer": False}
+        return self.backend.metadata(path)
+
+    def thumbnail(self, path: str):
+        if self.archived(path):
+            t = self._thumb(path)
+            return (t.read_bytes(), "image/png") if t.is_file() else None
+        return self.backend.thumbnail(path)
+
+    def download(self, path: str):
+        if self.archived(path):
+            return self._lib(path).read_bytes()
+        return self.backend.download(path)
+
+    def upload(self, folder: str, name: str, fileobj) -> dict:
+        res = self.backend.upload(folder, name, fileobj)
+        p = clean_path(res.get("path", _join(clean_path(folder), name)), allow_root=False)
+        if p in self._index():
+            self._forget(p)  # the new upload replaces the archived copy
+        return res
+
+    def mkdir(self, path: str) -> None:
+        self.backend.mkdir(path)
+
+    def move(self, source: str, dest: str) -> None:
+        source = clean_path(source, allow_root=False)
+        dest = clean_path(dest, allow_root=False)
+        moved = False
+        try:
+            self.backend.move(source, dest)
+            moved = True
+        except FilesError as e:
+            if e.status != 404 or not (self.archived(source) or self._has_dir(source)):
+                raise
+        with self._lock:  # move archived copies along (a file, or everything under a folder)
+            idx = self._index()
+            changed = False
+            for p in list(idx):
+                if p == source or p.startswith(source + "/"):
+                    np = dest + p[len(source):]
+                    for old, new in ((self._lib(p), self._lib(np)), (self._thumb(p), self._thumb(np))):
+                        if old.is_file():
+                            new.parent.mkdir(parents=True, exist_ok=True)
+                            old.replace(new)
+                    idx[np] = idx.pop(p)
+                    changed = True
+            if changed:
+                self._save_index(idx)
+        if not moved and not changed:
+            raise FilesError("not found", 404)
+
+    def delete(self, path: str, is_dir: bool) -> None:
+        path = clean_path(path, allow_root=False)
+        removed = False
+        try:
+            self.backend.delete(path, is_dir)
+            removed = True
+        except FilesError as e:
+            if e.status != 404:
+                raise
+        with self._lock:
+            idx = self._index()
+            gone = [p for p in idx if p == path or (is_dir and p.startswith(path + "/"))]
+            for p in gone:
+                idx.pop(p)
+                self._lib(p).unlink(missing_ok=True)
+                self._thumb(p).unlink(missing_ok=True)
+            if gone:
+                self._save_index(idx)
+        if is_dir:
+            shutil.rmtree(self.dir / path, ignore_errors=True)
+            shutil.rmtree(self.dir / ".thumbs" / path, ignore_errors=True)
+        if not removed and not gone:
+            raise FilesError("not found", 404)
+
+    def print(self, path: str) -> None:
+        path = clean_path(path, allow_root=False)
+        if self.archived(path):
+            self.restore(path)
+        self.backend.print(path)
+
+    def restore(self, path: str) -> None:
+        """Put an archived file back on the printer (then it's no longer archived)."""
+        path = clean_path(path, allow_root=False)
+        folder = str(PurePosixPath(path).parent)
+        folder = "" if folder == "." else folder
+        with open(self._lib(path), "rb") as fh:
+            self.backend.upload(folder, PurePosixPath(path).name, fh)
+        self._forget(path)
+
+    # ---- keep the printer small --------------------------------------------------------------------
+    def _walk(self, path: str = "") -> list[tuple[str, dict]]:
+        out = []
+        listing = self.backend.list(path)
+        for f in listing["files"]:
+            out.append((_join(path, f["name"]), f))
+        for d in listing["dirs"]:
+            out.extend(self._walk(_join(path, d["name"])))
+        return out
+
+    def trim(self, keep: int, recent: dict | None = None, protect: set | None = None) -> dict:
+        """Archive every printer file past the newest `keep`. `recent`: path -> last printed (epoch)."""
+        stats = {"archived": 0, "kept": 0, "failed": 0, "freed_bytes": 0, "errors": []}
+        if keep <= 0:
+            return stats
+        recent = recent or {}
+        protect = {clean_path(p) for p in (protect or set()) if p}
+        files = self._walk("")
+        files.sort(key=lambda pf: -max(pf[1].get("modified") or 0, recent.get(pf[0], 0)))
+        stats["kept"] = min(keep, len(files))
+        for path, f in files[keep:]:
+            if path in protect:
+                continue
+            try:
+                self._archive(path, f)
+                stats["archived"] += 1
+                stats["freed_bytes"] += f.get("size") or 0
+            except Exception as e:
+                stats["failed"] += 1
+                stats["errors"].append(f"{path}: {e}")
+        stats["at"] = time.time()
+        self.last_trim = stats
+        return stats
+
+    def _archive(self, path: str, f: dict) -> None:
+        data = self.backend.download(path)
+        if f.get("size") and len(data) != f["size"]:
+            raise IOError(f"download incomplete ({len(data)} of {f['size']} bytes)")
+        target = self._lib(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + ".part")
+        tmp.write_bytes(data)
+        if tmp.stat().st_size != len(data):
+            tmp.unlink(missing_ok=True)
+            raise IOError("couldn't write the copy")
+        tmp.replace(target)
+        try:
+            thumb = self.backend.thumbnail(path) if f.get("has_thumbnail") else None
+            if thumb:
+                t = self._thumb(path)
+                t.parent.mkdir(parents=True, exist_ok=True)
+                t.write_bytes(thumb[0])
+        except Exception:
+            pass  # a missing thumbnail is fine
+        with self._lock:
+            idx = self._index()
+            idx[path] = {"size": len(data), "modified": f.get("modified"), "archived_at": time.time(),
+                         "estimated_time": f.get("estimated_time"), "filament_weight": f.get("filament_weight")}
+            self._save_index(idx)
+        self.backend.delete(path, False)  # only now: the copy is safe on disk
+
+
+def recent_prints(conn) -> dict:
+    """path -> latest print start (epoch) from SpoolSync's print history."""
+    from datetime import datetime
+
+    out: dict = {}
+    for filename, started in conn.execute("SELECT filename, MAX(started_at) FROM prints GROUP BY filename"):
+        if not filename or not started:
+            continue
+        try:
+            out[clean_path(filename)] = datetime.fromisoformat(started).timestamp()
+        except (ValueError, FilesError):
+            continue
+    return out

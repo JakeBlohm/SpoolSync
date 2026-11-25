@@ -100,7 +100,11 @@ def create_app(config_path=None) -> FastAPI:
             app.state.adapter = adapter
             from .files import make_files
 
-            app.state.files = make_files(adapter, Path(app.state.db_path).parent)
+            from .library import ArchivingFiles
+
+            # printer files + the archive of older ones kept on SpoolSync (library.py)
+            app.state.files = ArchivingFiles(make_files(adapter, Path(app.state.db_path).parent),
+                                             Path(app.state.db_path).parent / "library")
             from .catalog import Catalog
 
             app.state.catalog = Catalog(Path(app.state.db_path).parent)
@@ -142,6 +146,28 @@ def create_app(config_path=None) -> FastAPI:
                     await asyncio.sleep(6 * 3600)
 
             app.state.update_task = asyncio.create_task(update_check())
+
+            # Keep only the newest N files on the printer (Files tab setting; 0 = keep everything).
+            async def files_trim() -> None:
+                from .library import recent_prints
+
+                await asyncio.sleep(120)
+                trim_conn = db_connect(app.state.db_path)
+                while True:
+                    keep = int((app.state.cfg.get("files") or {}).get("keep_on_printer") or 0)
+                    snap = getattr(app.state.watcher, "last_snapshot", None)
+                    if keep > 0 and not (snap and snap.state in ("printing", "paused")):
+                        try:
+                            protect = {snap.filename} if snap and snap.filename else set()
+                            stats = await asyncio.to_thread(app.state.files.trim, keep,
+                                                            recent_prints(trim_conn), protect)
+                            if stats.get("archived"):
+                                print(f"files: moved {stats['archived']} old file(s) off the printer")
+                        except Exception as e:
+                            print("files trim error:", e)
+                    await asyncio.sleep(600)
+
+            app.state.files_task = asyncio.create_task(files_trim())
 
             # Orca's Load AMS calls the host on port 80 whatever port is set - answer there too.
             if app.state.cfg["orca_proxy"].get("enabled") and app.state.cfg["orca_proxy"].get("port80", True):
@@ -214,7 +240,7 @@ def create_app(config_path=None) -> FastAPI:
             update_task = getattr(app.state, "update_task", None)
             if update_task is not None:
                 update_task.cancel()
-            for name in ("timelapse_task",):
+            for name in ("timelapse_task", "files_task"):
                 t = getattr(app.state, name, None)
                 if t is not None:
                     t.cancel()

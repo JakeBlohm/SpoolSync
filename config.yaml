@@ -17,6 +17,8 @@ api:
   token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
 updates:
   enabled: auto            # Update button in Settings: auto = on unless the fake adapter is used
+files:
+  keep_on_printer: 0   # newest N files stay on the printer, older ones move to SpoolSync (0 = off)
 orca_proxy:
   enabled: false
   port80: true   # also answer on port 80 - Orca's Load AMS ignores the :8000 port

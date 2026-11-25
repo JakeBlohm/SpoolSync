@@ -34,6 +34,9 @@ DEFAULTS = {
     "updates": {
         "enabled": "auto",   # auto = on unless the fake printer adapter is in use (tests, demo)
     },
+    "files": {
+        "keep_on_printer": 0,   # newest N gcode files stay on the printer, older ones move to SpoolSync (0 = off)
+    },
     "orca_proxy": {
         "enabled": False,
         "port80": True,   # also listen on port 80 - Orca's Load AMS ignores the :8000 port
