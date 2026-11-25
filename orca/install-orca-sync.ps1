@@ -62,7 +62,8 @@
     Start-Process -FilePath $PyW -ArgumentList $SyncArgs -WorkingDirectory $Dir -WindowStyle Hidden
 
     $Check = "`"$PyW`" `"$(Join-Path $Dir 'spoolsync-check.py')`" --server $Server$TokenArg;"
-    Set-Clipboard -Value $Check
+    # SPOOLSYNC_QUIET: run by the BranchLab agent (dashboard update button) - leave the clipboard alone
+    if (-not $env:SPOOLSYNC_QUIET) { try { Set-Clipboard -Value $Check } catch {} }
     Write-Host ""
     Write-Host "Done. The filament sync now runs in the background and at every log-on." -ForegroundColor Green
     Write-Host "Restart OrcaSlicer to see the 'SpoolSync - ...' filaments."
