@@ -117,6 +117,19 @@ class Watcher:
             self._gcode_retries = 0
 
         if self.engine.active is not None and snap.state in ("printing", "paused"):
+            # Spool swapped on the holder mid-print (no CFS): loaded from the dashboard, the app or
+            # the printer's own Load detection - all end up in slot 0. Count it as a swap.
+            plan0 = self.engine.active.get("plan", {}).get(0)
+            if plan0 is not None:
+                row = self.conn.execute(
+                    "SELECT spool_id FROM slots WHERE printer_id = ? AND slot_no = 0", (self.printer_id,)
+                ).fetchone()
+                current = row["spool_id"] if row is not None else None
+                segs = plan0.get("segments") or []
+                if current is not None and (not segs or segs[-1][0] != current):
+                    self.engine.swap(0, current, snap.progress)
+                    self.bus.publish("print_spool_swap", {"print_id": self.engine.active["print_id"],
+                                                          "spool_id": current, "progress": snap.progress})
             self.engine.update_progress(snap.progress)
             if (
                 self._last_published_progress is None

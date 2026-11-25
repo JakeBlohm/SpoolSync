@@ -287,3 +287,37 @@ def test_start_stores_box_meta(conn):
     assert row[0] == json.dumps(box_meta)
 
     engine.finish("complete", 1.0)
+
+
+def _pla_preset(conn):
+    return conn.execute("SELECT id FROM presets WHERE material = 'PLA' ORDER BY id LIMIT 1").fetchone()[0]
+
+
+TWO_COLOUR = ("; filament used [g] = 30.00, 10.00\n; filament_type = PLA;PLA\n"
+              "; filament_colour = #000000;#FFFFFF\n")
+
+
+def test_manual_swap_charges_each_colour_to_its_spool(conn):
+    pid = _pla_preset(conn)
+    black = inventory.create_spool(conn, pid, colour_hex="#050505", remaining_g=500)
+    white = inventory.create_spool(conn, pid, colour_hex="#FAFAFA", remaining_g=500)
+    storage._set_feeding(conn, black["id"])
+    engine = make_engine(conn)
+    engine.start("two.gcode", TWO_COLOUR, {0: black["id"]}, cfs_connected=False)
+    engine.swap(0, white["id"], 0.6)            # paused, unloaded, loaded white
+    engine.swap(0, black["id"], 0.8)            # and back again
+    engine.finish("complete", 1.0)
+    assert inventory.get_spool(conn, black["id"])["remaining_g"] == 470.0
+    assert inventory.get_spool(conn, white["id"])["remaining_g"] == 490.0
+
+
+def test_manual_swap_not_told_uses_clear_stock_match(conn):
+    pid = _pla_preset(conn)
+    black = inventory.create_spool(conn, pid, colour_hex="#000000", remaining_g=500)
+    white = inventory.create_spool(conn, pid, colour_hex="#FFFFFF", remaining_g=500)
+    engine = make_engine(conn)
+    print_id = engine.start("two.gcode", TWO_COLOUR, {0: black["id"]}, cfs_connected=False)
+    engine.finish("complete", 1.0)
+    assert inventory.get_spool(conn, black["id"])["remaining_g"] == 470.0
+    assert inventory.get_spool(conn, white["id"])["remaining_g"] == 490.0
+    assert conn.execute("SELECT estimated FROM prints WHERE id = ?", (print_id,)).fetchone()[0] == 0

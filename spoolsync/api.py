@@ -788,6 +788,49 @@ def _filament_warnings(spool: dict | None, body) -> list[str]:
     return out
 
 
+def _check_manual_swaps(conn, body, used: list[int], slot: dict, loaded) -> dict:
+    """A multi-colour slice printed from one holder (no CFS): you swap spools by hand. Each
+    filament is matched to a spool - the loaded one if it fits, else the best fitting spool in
+    stock - and checked for enough filament. Grams of filaments that share a spool add up."""
+    stock = inventory.list_spools(conn)
+    pool = ([loaded] if loaded else []) + [s for s in stock if not loaded or s["id"] != loaded["id"]]
+    entries, warnings, need = [], [], {}
+    for n, i in enumerate(used, start=1):
+        grams = body.grams[i]
+        material = body.types[i] if i < len(body.types) else ""
+        colour = body.colours[i] if i < len(body.colours) else ""
+        sp = usage.best_spool(pool, material, colour, max_distance=90)
+        what = " ".join(x for x in (material, colour.upper()) if x) or f"filament {i + 1}"
+        if sp is None:
+            warnings.append(f"Filament {n} ({what}, {round(grams)} g): no matching spool in stock.")
+            entries.append({"slot_no": 0, "label": f"Filament {n}", "needed_g": grams, "remaining_g": 0.0,
+                            "enough": False, "spool_label": "No matching spool"})
+            continue
+        need[sp["id"]] = need.get(sp["id"], 0.0) + grams
+        entries.append({"slot_no": 0, "label": f"Filament {n}", "needed_g": grams, "remaining_g": sp["remaining_g"],
+                        "enough": True, "spool_label": sp["label"], "spool_id": sp["id"],
+                        "loaded": bool(loaded and sp["id"] == loaded["id"])})
+    by_id = {s["id"]: s for s in pool}
+    for sid, total in need.items():
+        sp = by_id[sid]
+        if sp["remaining_g"] < total:
+            warnings.append(f"Not enough filament: {sp['label']} has {round(sp['remaining_g'])} g, "
+                            f"this print needs {round(total)} g of it.")
+            for e in entries:
+                if e.get("spool_id") == sid:
+                    e["enough"] = False
+    first = entries[0] if entries else None
+    if loaded is None:
+        warnings.append("No spool is loaded in SpoolSync - load the first colour before printing.")
+    elif first and not first.get("loaded"):
+        warnings.append(f"The loaded spool ({loaded['label']}) isn't filament 1 - load {first['spool_label']} first.")
+    ok = all(e["enough"] for e in entries)
+    plan = " > ".join(f"{e['label']}: {e['spool_label']}" for e in entries)
+    return {"ok": ok, "warnings": warnings, "slots": entries, "manual_swaps": True,
+            "info": f"Multi-colour print from one holder ({plan}). At each pause, unload and load the "
+                    "next spool - SpoolSync counts each load as a swap."}
+
+
 @router.post("/check")
 def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
     positive_grams = [grams for grams in body.grams if grams > 0]
@@ -802,6 +845,10 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
         total = sum(positive_grams)
         slot = _get_slot(conn, 0)
         spool = slot.get("spool")
+        used = [i for i, g in enumerate(body.grams) if g > 0]
+
+        if len(used) > 1:
+            return _check_manual_swaps(conn, body, used, slot, spool)
 
         if spool is None:
             remaining = 0.0

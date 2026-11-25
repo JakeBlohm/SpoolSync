@@ -78,3 +78,19 @@ def test_parse_grams():
     assert mod.parse_grams("; filament used [g] = 12.30\n") == [12]
     assert mod.parse_grams("; filament used [g] = 1.4, 22.6\n") == [1, 23]
     assert mod.parse_grams("; total filament weight [g] : 33.3\n") == [33]
+
+
+def test_check_multi_colour_one_holder(client):
+    import sqlite3
+    c = sqlite3.connect(client.app.state.db_path)
+    c.execute("UPDATE slots SET present = 0, spool_id = NULL WHERE slot_no > 0")
+    c.commit(); c.close()
+    conn_pid = client.get("/api/presets").json()
+    pla = next(p["id"] for p in conn_pid if p["material"] == "PLA")
+    b = client.post("/api/spools", json={"preset_id": pla, "colour_hex": "#000000", "remaining_g": 500}).json()
+    client.post("/api/spools", json={"preset_id": pla, "colour_hex": "#FFFFFF", "remaining_g": 5}).json()
+    client.put("/api/slots/0", json={"spool_id": b["id"]})
+    r = client.post("/api/check", json={"grams": [30, 10], "types": ["PLA", "PLA"], "colours": ["#000000", "#FFFFFF"]}).json()
+    assert r["manual_swaps"] and not r["ok"]
+    assert [e["label"] for e in r["slots"]] == ["Filament 1", "Filament 2"]
+    assert any("Not enough filament" in w for w in r["warnings"])

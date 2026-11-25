@@ -18,6 +18,26 @@ def filament_to_slot(index: int, count: int, loaded_slot: int | None = None) -> 
     return index + 1
 
 
+def best_spool(spools: list[dict], material: str, colour: str, max_distance: float | None = None):
+    """The spool that best fits one filament of a slice: same material family first, then the
+    closest colour. `max_distance` (RGB distance) rejects poor colour matches."""
+    from .feed import colour_distance
+    from .orca import family
+
+    best, best_key = None, None
+    for sp in spools:
+        if sp is None:
+            continue
+        same = not material or not sp.get("material") or family(material) == family(sp.get("material"))
+        dist = colour_distance(colour, sp.get("colour_hex") or "") if colour else 0.0
+        if max_distance is not None and (not same or dist > max_distance):
+            continue
+        key = (0 if same else 1, dist)
+        if best_key is None or key < best_key:
+            best, best_key = sp, key
+    return best
+
+
 class UsageEngine:
     def __init__(self, conn, bus, printer_id: int = 1, archive_at_g: float = 5.0):
         self.conn = conn
@@ -62,6 +82,13 @@ class UsageEngine:
                         "grams": total_grams,
                         "segments": [[slot_spools.get(0), progress]],
                     }
+                    used = [i for i, v in enumerate(grams) if v is not None and v > 0]
+                    if len(used) > 1:
+                        # manual swaps: each filament is charged to the spool that fits it
+                        types, colours = usage.get("types") or [], usage.get("colours") or []
+                        plan[0]["filaments"] = [
+                            {"grams": grams[i], "type": types[i] if i < len(types) else "",
+                             "colour": colours[i] if i < len(colours) else ""} for i in used]
 
         with self.conn:
             cursor = self.conn.execute(
@@ -165,6 +192,9 @@ class UsageEngine:
             entry = plan[slot_no]
             plan_grams = entry.get("grams", 0.0)
             segments = entry.get("segments", [])
+            if entry.get("filaments"):
+                self._charge_filaments(entry, slot_no, state, end_p - start_progress, active, updated, seen)
+                continue
 
             for index, segment in enumerate(segments):
                 spool_id = segment[0]
@@ -210,7 +240,8 @@ class UsageEngine:
                     seen.add(spool_id)
                     updated.append(after)
 
-        estimated = 1 if (state != "complete" or any_multi_segment or start_progress > 0) else 0
+        estimated = 1 if (state != "complete" or any_multi_segment or start_progress > 0
+                          or active.get("force_estimated")) else 0
         with self.conn:
             self.conn.execute(
                 "UPDATE prints SET state = ?, progress = ?, estimated = ?, ended_at = ? WHERE id = ?",
@@ -223,6 +254,40 @@ class UsageEngine:
         )
         self.active = None
         return updated
+
+    def _charge_filaments(self, entry, slot_no, state, fraction, active, updated, seen) -> None:
+        """Several filaments through one holder (manual swaps, no CFS): charge each filament's
+        grams to the spool that fits it. Spools loaded during the print (swaps told to SpoolSync)
+        come first; a filament none of them fits goes to a clearly matching spool in stock;
+        otherwise it isn't charged (the print is marked estimated)."""
+        fraction = 1.0 if state == "complete" and fraction >= 0.999 else max(0.0, min(1.0, fraction))
+        loaded = []
+        for spool_id, _p in entry.get("segments", []):
+            if spool_id is not None and spool_id not in [s["id"] for s in loaded]:
+                sp = inventory.get_spool(self.conn, spool_id)
+                if sp:
+                    loaded.append(sp)
+        stock = [s for s in inventory.list_spools(self.conn) if s.get("id") not in [x["id"] for x in loaded]]
+        missed = 0
+        for fil in entry["filaments"]:
+            sp = best_spool(loaded, fil["type"], fil["colour"], max_distance=90) if len(loaded) > 1 else None
+            if sp is None and len(loaded) == 1:
+                sp = best_spool(loaded, fil["type"], fil["colour"], max_distance=90)
+            if sp is None:
+                sp = best_spool(stock, fil["type"], fil["colour"], max_distance=40)
+            grams = round(fil["grams"] * fraction, 2)
+            if sp is None or grams <= 0:
+                missed += 1 if grams > 0 else 0
+                continue
+            after = inventory.apply_usage(self.conn, sp["id"], grams,
+                                          "gcode" if fraction == 1.0 else "partial",
+                                          print_id=active["print_id"], slot_no=slot_no,
+                                          archive_at_g=self.archive_at_g)
+            if sp["id"] not in seen and after is not None:
+                seen.add(sp["id"])
+                updated.append(after)
+        if missed:
+            active["force_estimated"] = True
 
     def status(self) -> dict | None:
         if self.active is None:
