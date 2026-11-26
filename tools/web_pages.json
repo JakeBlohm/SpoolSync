@@ -1,0 +1,67 @@
+{
+  "pages": [
+    "/",
+    "/files.html",
+    "/spools.html",
+    "/storage.html",
+    "/presets.html",
+    "/history.html",
+    "/settings.html",
+    "/camera.html"
+  ],
+  "widths": [
+    1280,
+    390
+  ],
+  "expect": {
+    "/": [
+      "Slot 1A",
+      "Black PETG",
+      "620 g left",
+      "Low",
+      "Camera not configured - set it in Settings.",
+      "Home all",
+      "Motors off",
+      "CHAMBER"
+    ],
+    "/files.html": [
+      "Upload",
+      "All files"
+    ],
+    "/spools.html": [
+      "In stock",
+      "PETG #100",
+      "620 g",
+      "CFS 1A",
+      "Add spool"
+    ],
+    "/storage.html": [
+      "Standalone",
+      "Unplaced",
+      "Add group"
+    ],
+    "/presets.html": [
+      "Add preset",
+      "Export",
+      "Creality Hyper PLA",
+      "101001"
+    ],
+    "/history.html": [
+      "benchy_petg.gcode",
+      "Sunlu PETG Black: 12.5 g",
+      "estimated",
+      "Spool usage"
+    ],
+    "/settings.html": [
+      "Printer",
+      "go2rtc URL",
+      "Default low threshold (g)",
+      "Connect the app",
+      "Scan with the phone camera",
+      "OrcaSlicer"
+    ],
+    "/camera.html": [
+      "Camera not configured - set it in Settings."
+    ]
+  }
+}

@@ -1,7 +1,7 @@
-# SpoolSync - build spec (v1 overnight build)
+# SpoolSync - spec
 
-Source: the user's spec `spoolsync-spec.md` in github.com/Overnight-AI/SpoolSync (summarised here;
-this file is what you build from). SpoolSync tracks grams left on every spool used by a stock
+Design spec, section by section (v1-v4 written for the overnight coder, sections 17+ in chat; later
+sections beat earlier ones where they differ). SpoolSync tracks grams left on every spool used by a stock
 Creality K2 + CFS. It reads the printer read-only over the LAN, deducts each print's usage per
 slot, and shows it in a LAN web UI. Section numbers ("SPEC 5.3") are referenced by milestones.
 

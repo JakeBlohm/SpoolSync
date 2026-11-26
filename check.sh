@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check.sh (web) - exit 0 = milestone passes. Claude may extend this during planning.
+# check.sh - full check before pushing: exit 0 = everything passes.
 set -uo pipefail
 cd "$(dirname "$0")"
 fail=0
@@ -63,7 +63,7 @@ if [[ ${#src_dirs[@]} -gt 0 ]]; then
   bad=$(grep -rnE '\b(7125|4408)\b' "${src_dirs[@]}" --include='*.py' --include='*.js' --include='*.html' 2>/dev/null \
         | grep -vE '^spoolsync/(config\.py|printer/moonraker\.py):')
   [[ -z $bad ]] || { echo "FAIL: Moonraker ports hard-coded outside config.py / printer/moonraker.py:"; echo "$bad"; fail=1; }
-  bad=$(grep -rnE 'vender|remain_len|material_type|color_value' "${src_dirs[@]}" --include='*.py' --include='*.js' --include='*.html' 2>/dev/null \
+  bad=$(grep -rnE '\b(vender|remain_len|material_type|color_value)\b' "${src_dirs[@]}" --include='*.py' --include='*.js' --include='*.html' 2>/dev/null \
         | grep -vE '^spoolsync/box\.py:')
   [[ -z $bad ]] || { echo "FAIL: Moonraker box field names used outside spoolsync/box.py:"; echo "$bad"; fail=1; }
   bad=$(grep -rnE '113, ?51, ?98, ?117|72, ?64, ?67, ?70|q3bu\^t1n|H@CFkRnz' "${src_dirs[@]}" tools --include='*.py' --include='*.js' 2>/dev/null \
@@ -127,12 +127,12 @@ PYEOF
     fi
     [[ -f android/app/build/outputs/apk/debug/app-debug.apk ]] || { echo "FAIL: no app-debug.apk"; fail=1; }
   else
-    echo "FAIL: tools/android_env.sh missing - run tools/setup_android_sdk.sh"; fail=1
+    echo "SKIP: Android build (no SDK here - run tools/setup_android_sdk.sh; GitHub Actions builds it on push)"
   fi
 fi
 
 echo "== Browser check: every page loads with no HTTP or JavaScript errors =="
-timeout 150 python3 ocd/web_check.py check || fail=1
+timeout 150 python3 tools/web_check.py check || fail=1
 
 [[ $fail -eq 0 ]] && echo "CHECK PASSED" || echo "CHECK FAILED"
 exit $fail

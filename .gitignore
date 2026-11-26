@@ -1,19 +1,7 @@
-.agent/logs/
 __pycache__/
 *.pyc
-.aider*
 .venv/
-.godot/
-*.import
-export/
-.pio/
-node_modules/
-include/secrets.h
 .env
-sourcemap.json
-*.rbxl
-*.rbxlx
-graphify-out/
 data/
 probe_output/
 android/local.properties
@@ -23,3 +11,4 @@ android/app/build/
 android/.kotlin/
 tools/android_env.sh
 android/app/src/test/resources/real_api/
+.pytest_cache/
