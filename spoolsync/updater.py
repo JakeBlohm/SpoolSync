@@ -1,6 +1,7 @@
 """Self-update from GitHub: check for new commits, fast-forward, reinstall deps, restart.
 
-SpoolSync in CT 102 is a git clone of the branch ONC pushes to (overnight-main). The update
+SpoolSync in CT 102 is a git clone of the repo's default branch (main). If that branch is
+renamed on GitHub, check() follows the rename to the new default branch by itself. The update
 button does what the `pct exec 102 -- git pull ...` command used to:
 - only ever fast-forwards (refuses if anything was changed by hand in the clone)
 - remembers the commit it updated from, so Roll back can return to it once
@@ -74,7 +75,31 @@ class Updater:
         return self.root / ".git" / PREVIOUS_FILE
 
     def branch(self) -> str:
-        return self._out("rev-parse", "--abbrev-ref", "HEAD") or "overnight-main"
+        return self._out("rev-parse", "--abbrev-ref", "HEAD") or "main"
+
+    def _follow_renamed_branch(self) -> bool:
+        """If our branch is gone from GitHub (e.g. overnight-main renamed to main), switch the
+        local branch to the remote's default branch. Only when that branch contains HEAD, so it
+        can never jump to unrelated history. Returns True if it switched."""
+        code, out = self._git("ls-remote", "--symref", self.remote, "HEAD", timeout=90)
+        if code != 0:
+            return False
+        default = ""
+        for line in out.splitlines():
+            if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+                default = line[len("ref: refs/heads/"):-len("\tHEAD")]
+        old = self.branch()
+        if not default or default == old:
+            return False
+        if self._git("fetch", "-q", self.remote, default, timeout=90)[0] != 0:
+            return False
+        if self._git("merge-base", "--is-ancestor", "HEAD", f"{self.remote}/{default}")[0] != 0:
+            return False
+        if self._git("branch", "-m", old, default)[0] != 0:
+            return False
+        self._git("branch", f"--set-upstream-to={self.remote}/{default}", default)
+        self._git("remote", "set-head", self.remote, default)
+        return True
 
     def _upstream(self) -> str:
         return f"{self.remote}/{self.branch()}"
@@ -107,6 +132,8 @@ class Updater:
             return {"enabled": False, "reason": "not running from a git copy"}
         branch = self.branch()
         code, out = self._git("fetch", "-q", self.remote, branch, timeout=90)
+        if code != 0 and self._follow_renamed_branch():
+            code, out = self._git("fetch", "-q", self.remote, self.branch(), timeout=90)
         if code != 0:
             result = {"ok": False, "checked_at": _now(), "message": "couldn't reach GitHub: " + out[-200:]}
         else:

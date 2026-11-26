@@ -104,3 +104,36 @@ def test_not_a_git_copy(tmp_path):
 def test_routes_off_for_fake_adapter(client):
     assert client.get("/api/system/version").json()["enabled"] is False
     assert client.post("/api/system/update").status_code == 404
+
+
+def test_follows_branch_renamed_on_github(repos):
+    """overnight-main renamed to main on GitHub: the update check switches the clone over."""
+    seed, clone = repos
+    remote = seed / ".." / "remote.git"
+    git(remote, "branch", "-m", "overnight-main", "main")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(seed, "branch", "-m", "overnight-main", "main")
+    (seed / "app.txt").write_text("v2\n")
+    git(seed, "commit", "-qam", "after rename")
+    git(seed, "push", "-q", "origin", "main")
+    u, restarts = make(clone)
+    c = u.check()
+    assert c["ok"] and c["available"] == 1, c
+    assert u.branch() == "main"
+    assert u.update()["ok"] and (clone / "app.txt").read_text() == "v2\n"
+
+
+def test_does_not_follow_unrelated_default_branch(repos):
+    seed, clone = repos
+    remote = seed / ".." / "remote.git"
+    other = seed / ".." / "other"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(other)], check=True)
+    (other / "x.txt").write_text("x")
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "unrelated")
+    git(other, "push", "-q", str(remote), "main")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+    git(remote, "branch", "-D", "overnight-main")
+    u, _ = make(clone)
+    c = u.check()
+    assert not c["ok"] and u.branch() == "overnight-main"

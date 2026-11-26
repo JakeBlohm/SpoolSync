@@ -4,7 +4,7 @@ name: Android app
 # (SpoolSync.apk) whenever the app changes, or on demand from the Actions tab.
 on:
   push:
-    branches: [overnight-main]
+    branches: [main]
     paths: ["android/**", ".github/workflows/android.yml", "tools/export_real_api.py"]
   workflow_dispatch:
 
