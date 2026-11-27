@@ -198,13 +198,15 @@ EMPTY_PRESET = {"name": "Empty", "brand": "Generic", "material": "PLA", "density
 
 
 def _with_spool_temps(preset: dict, spool: dict | None) -> dict:
-    """The preset as one spool sees it: its colour may have its own temps."""
+    """The preset as one spool sees it: its colour may have its own temps and Orca settings."""
     if not spool:
         return preset
     out = dict(preset)
     for key in ("nozzle_temp", "bed_temp"):
         if spool.get(key) is not None:
             out[key] = spool[key]
+    if spool.get("colour_orca"):
+        out["orca"] = {**parse_tuning(preset.get("orca")), **spool["colour_orca"]}
     return out
 
 

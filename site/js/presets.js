@@ -189,8 +189,35 @@
     $("dlg-preset").showModal();
   }
 
-  // ---- temperatures per colour --------------------------------------------------------------
-  let colourTemps = [];  // [{colour_hex, colour_name, nozzle_temp, bed_temp, spools, archived, inputs}]
+  // ---- settings per colour (temps + every Orca setting) -------------------------------------
+  let colourTemps = [];  // [{colour_hex, colour_name, nozzle_temp, bed_temp, orca, spools, archived, inputs}]
+  const ORCA_LABELS = {
+    first_layer_nozzle: "First layer nozzle (°C)", first_layer_bed: "First layer bed (°C)",
+    flow_ratio: "Flow ratio", pressure_advance: "Pressure advance",
+    max_volumetric_speed: "Max volumetric speed (mm³/s)", cost_per_kg: "Cost per kg",
+    fan_min: "Fan min (%)", fan_max: "Fan max (%)",
+    retraction_length: "Retraction length (mm)", retraction_speed: "Retraction speed (mm/s)",
+  };
+  const ORCA_STEP = { flow_ratio: "0.001", pressure_advance: "0.001", max_volumetric_speed: "0.5",
+    cost_per_kg: "0.01", retraction_length: "0.05" };
+
+  // what the preset itself has for a key right now (the inputs above), for placeholders/prompts
+  function presetValue(key) {
+    const id = key === "nozzle_temp" ? "p-nozzle-temp" : key === "bed_temp" ? "p-bed-temp" : "o-" + key;
+    return $(id).value.trim();
+  }
+
+  function refreshPlaceholders() {
+    colourTemps.forEach((c) => {
+      if (!c.inputs) return;
+      Object.entries(c.inputs).forEach(([key, input]) => {
+        input.placeholder = presetValue(key) || (key in ORCA_LABELS ? "Orca default" : "preset");
+      });
+      const own = Object.values(c.inputs).filter((i) => i.value !== "").length;
+      c.badge.textContent = own ? own + " own" : "";
+      c.badge.hidden = !own;
+    });
+  }
 
   async function loadColourTemps(p) {
     const box = $("colour-temps-box");
@@ -210,40 +237,50 @@
       return;
     }
     list.append(SS.el("div", { class: "ct-row ct-head" }, SS.el("span", {}), SS.el("span", {}, "Colour"),
-      SS.el("span", {}, "Nozzle °C"), SS.el("span", {}, "Bed °C")));
+      SS.el("span", {}, "Nozzle °C"), SS.el("span", {}, "Bed °C"), SS.el("span", {})));
     colourTemps.forEach((c) => {
-      const input = (v, ph) => {
-        const i = SS.el("input", { type: "number", step: "1", min: "0", max: "500", placeholder: ph });
+      const input = (key, v, step) => {
+        const i = SS.el("input", { type: "number", step: step || "1", min: "0" });
         if (v !== null && v !== undefined) i.value = String(v);
+        i.addEventListener("input", refreshPlaceholders);
         return i;
       };
-      c.inputs = {
-        nozzle_temp: input(c.nozzle_temp, $("p-nozzle-temp").value || "preset"),
-        bed_temp: input(c.bed_temp, $("p-bed-temp").value || "preset"),
-      };
+      c.inputs = { nozzle_temp: input("nozzle_temp", c.nozzle_temp), bed_temp: input("bed_temp", c.bed_temp) };
+      const more = SS.el("div", { class: "ct-more form-grid" });
+      Object.entries(ORCA_LABELS).forEach(([key, label]) => {
+        c.inputs[key] = input(key, (c.orca || {})[key], ORCA_STEP[key]);
+        more.append(SS.el("label", {}, label, c.inputs[key]));
+      });
+      more.hidden = true;
+      c.badge = SS.el("span", { class: "badge" });
+      const toggle = SS.el("button", { type: "button", class: "btn small" }, "More ▾");
+      toggle.addEventListener("click", () => {
+        more.hidden = !more.hidden;
+        toggle.textContent = more.hidden ? "More ▾" : "Less ▴";
+      });
       const count = c.spools ? c.spools + (c.spools === 1 ? " spool" : " spools") : (c.archived ? "archived only" : "no spools");
       list.append(SS.el("div", { class: "ct-row" },
         SS.swatch({ colour_hex: c.colour_hex, colour_name: c.colour_name }, "sm"),
-        SS.el("span", {}, c.colour_name ? SS.cap(c.colour_name) : c.colour_hex, SS.el("span", { class: "meta" }, " · " + count)),
-        c.inputs.nozzle_temp, c.inputs.bed_temp));
+        SS.el("span", {}, c.colour_name ? SS.cap(c.colour_name) : c.colour_hex, SS.el("span", { class: "meta" }, " · " + count), " ", c.badge),
+        c.inputs.nozzle_temp, c.inputs.bed_temp, toggle), more);
     });
-    // placeholders follow the preset's temps as they're edited
-    ["p-nozzle-temp", "p-bed-temp"].forEach((id) => {
-      $(id).oninput = () => colourTemps.forEach((c) => {
-        const key = id === "p-nozzle-temp" ? "nozzle_temp" : "bed_temp";
-        if (c.inputs) c.inputs[key].placeholder = $(id).value || "preset";
-      });
+    // placeholders follow the preset's own values as they're edited
+    ["p-nozzle-temp", "p-bed-temp", ...Object.keys(ORCA_LABELS).map((k) => "o-" + k)].forEach((id) => {
+      $(id).oninput = refreshPlaceholders;
     });
+    refreshPlaceholders();
   }
 
   function readColourTemps() {
-    return colourTemps.filter((c) => c.inputs).map((c) => ({
-      colour_hex: c.colour_hex,
-      colour_name: c.colour_name,
-      nozzle_temp: c.inputs.nozzle_temp.value === "" ? null : Number(c.inputs.nozzle_temp.value),
-      bed_temp: c.inputs.bed_temp.value === "" ? null : Number(c.inputs.bed_temp.value),
-    }));
+    const val = (i) => (i.value === "" ? null : Number(i.value));
+    return colourTemps.filter((c) => c.inputs).map((c) => {
+      const orca = {};
+      Object.keys(ORCA_LABELS).forEach((k) => { if (c.inputs[k].value !== "") orca[k] = Number(c.inputs[k].value); });
+      return { colour_hex: c.colour_hex, colour_name: c.colour_name,
+        nozzle_temp: val(c.inputs.nozzle_temp), bed_temp: val(c.inputs.bed_temp), orca };
+    });
   }
+
 
   async function submit(event) {
     event.preventDefault();
@@ -261,27 +298,38 @@
     let reset = [];
     const temps = readColourTemps();
     if (editing) {
-      // colours with their own temps that differ from a preset temp being changed
-      const changed = [["nozzle_temp", "Nozzle"], ["bed_temp", "Bed"]].filter(([k]) =>
-        body[k] !== undefined && body[k] !== null && Number(body[k]) !== Number(editing[k]));
+      // colours with their own value for a setting the preset is changing
+      const oldOrca = editing.orca || {};
+      const newOrca = body.orca || {};
+      const settings = [["nozzle_temp", "Nozzle", editing.nozzle_temp, body.nozzle_temp, " °C"],
+        ["bed_temp", "Bed", editing.bed_temp, body.bed_temp, " °C"],
+        ...Object.entries(ORCA_LABELS).map(([k, label]) => [k, label.replace(/ \(.*\)$/, ""), oldOrca[k], newOrca[k], ""])];
+      const blank = (v) => v === null || v === undefined || v === "";
+      const changed = settings.filter(([, , was, now]) => (blank(was) ? "" : Number(was)) !== (blank(now) ? "" : Number(now)));
+      const own = (c, k) => (k === "nozzle_temp" || k === "bed_temp" ? c[k] : (c.orca || {})[k]);
       const affected = temps.map((c, i) => {
-        const diffs = changed.filter(([k]) => c[k] !== null && Number(c[k]) !== Number(body[k]));
+        const diffs = changed.filter(([k, , , now]) => !blank(own(c, k)) && (blank(now) || Number(own(c, k)) !== Number(now)));
         return diffs.length ? { id: i, c, diffs } : null;
       }).filter(Boolean);
       if (affected.length) {
         const choice = await askOverwrite({
-          title: "Overwrite colours' own temps?",
+          title: "Overwrite colours' own settings?",
           intro: (affected.length === 1 ? "1 colour has its" : affected.length + " colours have their") +
-            " own temperature. Should " + (affected.length === 1 ? "it" : "they") + " use the preset's new one instead?",
+            " own value for a setting you changed. Should " + (affected.length === 1 ? "it" : "they") +
+            " use the preset's new value instead?",
           items: affected.map((a) => ({
             id: a.id,
             swatch: { colour_hex: a.c.colour_hex, colour_name: a.c.colour_name },
             label: a.c.colour_name ? SS.cap(a.c.colour_name) : a.c.colour_hex,
-            change: a.diffs.map(([k, name]) => name + " " + a.c[k] + " → " + body[k] + " °C").join(" · "),
+            change: a.diffs.map(([k, name, , now, unit]) =>
+              name + " " + own(a.c, k) + " → " + (blank(now) ? "default" : now + unit)).join(" · "),
           })),
         });
         if (choice === null) return;  // cancelled: nothing saved, the edit dialog stays open
-        choice.forEach((i) => affected.find((a) => a.id === i).diffs.forEach(([k]) => { temps[i][k] = null; }));
+        choice.forEach((i) => affected.find((a) => a.id === i).diffs.forEach(([k]) => {
+          if (k === "nozzle_temp" || k === "bed_temp") temps[i][k] = null;
+          else delete temps[i].orca[k];
+        }));
       }
       if (body.spool_weight_g !== undefined && Number(body.spool_weight_g) !== Number(editing.spool_weight_g)) {
         try {

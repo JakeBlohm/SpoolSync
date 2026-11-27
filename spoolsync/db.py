@@ -101,6 +101,11 @@ MIGRATIONS = [
       nozzle_temp INTEGER, bed_temp INTEGER,
       UNIQUE (preset_id, colour_hex, colour_name));
     """
+    ,
+    """
+    -- a colour can also override any of the preset's Orca settings (JSON, same keys)
+    ALTER TABLE preset_colour_temps ADD COLUMN orca TEXT NOT NULL DEFAULT '';
+    """
 ]
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from datetime import datetime
@@ -27,7 +28,8 @@ _SPOOL_FIELDS = (
     "finish",
     "nozzle_temp",
     "bed_temp",
-    "colour_temps",
+    "colour_settings",
+    "colour_orca",
 )
 
 # Finishes the UI can draw over the colour swatch. A spool's own value wins; otherwise it's
@@ -74,7 +76,8 @@ _SPOOL_SELECT = """
         s.finish,
         COALESCE(ct.nozzle_temp, p.nozzle_temp) AS nozzle_temp,
         COALESCE(ct.bed_temp, p.bed_temp) AS bed_temp,
-        (ct.nozzle_temp IS NOT NULL OR ct.bed_temp IS NOT NULL) AS colour_temps
+        ct.id IS NOT NULL AS colour_settings,
+        ct.orca AS colour_orca
     FROM spools AS s
     JOIN presets AS p ON s.preset_id = p.id
     LEFT JOIN preset_colour_temps AS ct ON ct.preset_id = s.preset_id
@@ -152,7 +155,10 @@ def _spool_dict(row) -> dict:
         # the colour's own temps if the preset sets any for it, else the preset's
         "nozzle_temp": row["nozzle_temp"],
         "bed_temp": row["bed_temp"],
-        "colour_temps": bool(row["colour_temps"]),
+        # True when the preset has its own settings for this spool's colour; colour_orca = the
+        # Orca settings that colour overrides (on top of the preset's)
+        "colour_settings": bool(row["colour_settings"]),
+        "colour_orca": _colour_orca(row["colour_orca"]),
     }
 
 
@@ -744,6 +750,16 @@ def spool_usage(conn: sqlite3.Connection, spool_id: int, limit: int = 50) -> lis
 
 
 # ---- temperatures per colour -----------------------------------------------------------------
+def _colour_orca(value) -> dict:
+    from .orca import parse_tuning
+    try:
+        out = parse_tuning(value or "{}")
+    except ValueError:
+        return {}
+    out.pop("inherits", None)  # the base profile stays the preset's
+    return out
+
+
 def colour_key(colour_hex, colour_name) -> tuple[str, str]:
     return (str(colour_hex or "").strip().upper(), " ".join(str(colour_name or "").split()).lower())
 
@@ -757,21 +773,24 @@ def colour_temps(conn: sqlite3.Connection, preset_id: int) -> list[dict]:
     ):
         key = colour_key(r["colour_hex"], r["colour_name"])
         e = rows.setdefault(key, {"colour_hex": key[0], "colour_name": (r["colour_name"] or "").strip(),
-                                  "nozzle_temp": None, "bed_temp": None, "spools": 0, "archived": 0})
+                                  "nozzle_temp": None, "bed_temp": None, "orca": {}, "spools": 0, "archived": 0})
         e["archived" if r["archived"] else "spools"] += 1
     for r in conn.execute(
-        "SELECT colour_hex, colour_name, nozzle_temp, bed_temp FROM preset_colour_temps WHERE preset_id = ?",
+        "SELECT colour_hex, colour_name, nozzle_temp, bed_temp, orca FROM preset_colour_temps WHERE preset_id = ?",
         (preset_id,),
     ):
         key = (r["colour_hex"], r["colour_name"])
         e = rows.setdefault(key, {"colour_hex": key[0], "colour_name": r["colour_name"],
                                   "spools": 0, "archived": 0})
         e["nozzle_temp"], e["bed_temp"] = r["nozzle_temp"], r["bed_temp"]
+        e["orca"] = _colour_orca(r["orca"])
     return sorted(rows.values(), key=lambda e: (-e["spools"], e["colour_name"], e["colour_hex"]))
 
 
 def set_colour_temps(conn: sqlite3.Connection, preset_id: int, entries: list[dict]) -> list[dict]:
-    """Replace this preset's per-colour temps. An entry with neither temp set is removed."""
+    """Replace this preset's per-colour settings (temps + Orca settings). An entry that sets
+    nothing is removed."""
+    from .orca import parse_tuning
     if get_preset(conn, preset_id) is None:
         raise ValueError("unknown preset")
     with conn:
@@ -782,11 +801,13 @@ def set_colour_temps(conn: sqlite3.Connection, preset_id: int, entries: list[dic
                 raise ValueError("bad colour " + hex_)
             nozzle = _temp(e.get("nozzle_temp"))
             bed = _temp(e.get("bed_temp"))
-            if nozzle is None and bed is None:
+            orca = parse_tuning(e.get("orca") or {})
+            orca.pop("inherits", None)
+            if nozzle is None and bed is None and not orca:
                 continue
             conn.execute(
-                "INSERT OR REPLACE INTO preset_colour_temps (preset_id, colour_hex, colour_name, nozzle_temp, bed_temp) "
-                "VALUES (?, ?, ?, ?, ?)", (preset_id, hex_, name, nozzle, bed))
+                "INSERT OR REPLACE INTO preset_colour_temps (preset_id, colour_hex, colour_name, nozzle_temp, bed_temp, orca) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (preset_id, hex_, name, nozzle, bed, json.dumps(orca) if orca else ""))
     return colour_temps(conn, preset_id)
 
 

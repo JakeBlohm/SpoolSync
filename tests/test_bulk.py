@@ -124,8 +124,8 @@ def test_colour_temps_apply_to_spools(client):
     assert r.status_code == 200
     red_s = client.get(f"/api/spools/{red}").json()
     blue_s = client.get(f"/api/spools/{blue}").json()
-    assert (red_s["nozzle_temp"], red_s["bed_temp"], red_s["colour_temps"]) == (235, 60, True)
-    assert (blue_s["nozzle_temp"], blue_s["colour_temps"]) == (220, False)
+    assert (red_s["nozzle_temp"], red_s["bed_temp"], red_s["colour_settings"]) == (235, 60, True)
+    assert (blue_s["nozzle_temp"], blue_s["colour_settings"]) == (220, False)
 
     # the preset changing still reaches colours without their own nozzle temp
     client.patch(f"/api/presets/{pid}", json={"nozzle_temp": 225, "bed_temp": 65})
@@ -149,3 +149,28 @@ def test_orca_profile_uses_colour_temps(conn):
     red = [p for p in built["profiles"] if "Red" in p["name"]]
     assert red and red[0]["json"]["nozzle_temperature"] == ["241"]
     assert red[0]["json"]["hot_plate_temp"] == ["71"]
+
+
+def test_colour_orca_settings_merge_over_the_preset(conn):
+    from spoolsync import inventory, orca
+    pid = inventory.list_presets(conn)[0]["id"]
+    inventory.update_preset(conn, pid, {"orca": {"flow_ratio": 0.95, "cost_per_kg": 20, "pressure_advance": 0.04}})
+    inventory.create_spool(conn, pid, colour_hex="#E53935", colour_name="Red")
+    inventory.create_spool(conn, pid, colour_hex="#1E88E5", colour_name="Blue")
+    inventory.set_colour_temps(conn, pid, [
+        {"colour_hex": "#E53935", "colour_name": "Red", "orca": {"cost_per_kg": 32.5, "flow_ratio": 0.98, "inherits": "x"}},
+        {"colour_hex": "#1E88E5", "colour_name": "Blue", "orca": {}},  # nothing -> not stored
+    ])
+    listed = {c["colour_name"]: c for c in inventory.colour_temps(conn, pid)}
+    assert listed["Red"]["orca"] == {"cost_per_kg": 32.5, "flow_ratio": 0.98}   # no per-colour base profile
+    assert listed["Blue"]["orca"] == {}
+    spools = {s["colour_name"]: s for s in inventory.list_spools(conn)}
+    assert spools["Red"]["colour_settings"] and not spools["Blue"]["colour_settings"]
+    profs = {p["name"]: p["json"] for p in orca.build(conn)["profiles"]}
+    red = next(v for k, v in profs.items() if "Red" in k)
+    blue = next(v for k, v in profs.items() if "Blue" in k)
+    assert red["filament_cost"] == ["32.5"] and red["filament_flow_ratio"] == ["0.98"]
+    assert red["pressure_advance"] == ["0.04"]                                    # still the preset's
+    assert blue["filament_cost"] == ["20"] and blue["filament_flow_ratio"] == ["0.95"]
+    with pytest.raises(ValueError):
+        inventory.set_colour_temps(conn, pid, [{"colour_hex": "#E53935", "orca": {"flow_ratio": "lots"}}])
