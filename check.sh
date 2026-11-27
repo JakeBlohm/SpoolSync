@@ -134,5 +134,8 @@ fi
 echo "== Browser check: every page loads with no HTTP or JavaScript errors =="
 timeout 150 python3 tools/web_check.py check || fail=1
 
+echo "== Click-through flows (preset save, multi-select) =="
+timeout 150 python3 tools/ui_flows.py || fail=1
+
 [[ $fail -eq 0 ]] && echo "CHECK PASSED" || echo "CHECK FAILED"
 exit $fail

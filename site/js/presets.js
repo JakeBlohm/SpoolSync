@@ -362,14 +362,17 @@
       }
     }
     try {
-      if (editing) await SS.api("/api/presets/" + editing.id, { method: "PATCH", body });
-      if (editing && colourTemps.length) {
-        await SS.api("/api/presets/" + editing.id + "/colour-temps", { method: "PUT", body: temps });
+      if (editing) {
+        await SS.api("/api/presets/" + editing.id, { method: "PATCH", body });
+        if (colourTemps.length) {
+          await SS.api("/api/presets/" + editing.id + "/colour-temps", { method: "PUT", body: temps });
+        }
+        if (reset.length) {
+          await SS.api("/api/presets/" + editing.id + "/reset-overrides", { method: "POST", body: { ids: reset } });
+        }
+      } else {
+        await SS.api("/api/presets", { method: "POST", body });
       }
-      if (editing && reset.length) {
-        await SS.api("/api/presets/" + editing.id + "/reset-overrides", { method: "POST", body: { ids: reset } });
-      }
-      else await SS.api("/api/presets", { method: "POST", body });
       $("dlg-preset").close();
       SS.clearError();
       await load();

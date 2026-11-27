@@ -3,6 +3,7 @@
 | Script | What it does |
 |---|---|
 | `web_check.py` | `python3 tools/web_check.py check`: starts `serve.sh`, loads every page at 1280 px and 390 px (Playwright), fails on HTTP or JS console errors or missing expected text. `shots <dir>` saves screenshots. Pages and expected text: `web_pages.json` |
+| `ui_flows.py` | `python3 tools/ui_flows.py`: clicks through flows a page load can't check (editing a preset doesn't duplicate it, adding creates one, spool multi-select). Run by check.sh |
 | `probe_k2.py` | `python tools/probe_k2.py <printer-ip> --out <dir>`: reads the K2's Moonraker/WebSocket state into JSON + `summary.txt` |
 | `probe_timelapse.py` | Probes the K2's timelapse API |
 | `export_real_api.py` | Writes real server JSON for the Android contract tests (used by check.sh and the GitHub app build) |

@@ -15,7 +15,7 @@ Filament tracker for Jake's Creality K2 (stock firmware, no root) + CFS. Coded b
 | `SPEC.md` | Design spec by section; later sections beat earlier ones |
 
 ## Working rules
-- Run `python3 -m pytest -q` before every push. `./check.sh` is the full check (pytest, the greps below, Android build if the SDK is set up, browser check).
+- Run `python3 -m pytest -q` before every push. `./check.sh` is the full check (pytest, the greps below, Android build if the SDK is set up, browser page check, click-through flows in `tools/ui_flows.py` - add a flow there when changing a save/submit path).
 - Push finished, tested work straight to `main`; no need to ask. Jake deploys with the update button on the server (SpoolSync → Settings → Updates).
 - Moonraker ports appear only in `spoolsync/config.py` / `printer/moonraker.py`; box field names only in `spoolsync/box.py`; CFS AES keys only in `spoolsync/tagcodec.py` (check.sh greps for these).
 - Invented test fixtures carry the marker `INVENTED FIXTURE - replace with real data`. Real captures go in `tests/fixtures/real/`.
