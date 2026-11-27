@@ -141,7 +141,8 @@
       bubble.count += g.count;
       const item = SS.el("button", { type: "button", class: "stock-item" + (stockKey === g.key ? " on" : ""), title: "Show only these" });
       item.append(
-        SS.swatch({ colour_hex: s.colour_hex, colour_name: SS.spoolColourName(s), finish: s.finish }, "md"),
+        SS.swatch({ colour_hex: s.colour_hex, colour_name: SS.spoolColourName(s), finish: s.finish,
+          colour_style: s.colour_style, colours: s.colours }, "md"),
         SS.el("span", { class: "si-name" }, typeText(s) + " " + SS.spoolColourName(s)),
         SS.el("span", { class: "si-amt" }, SS.kg(g.grams))
       );
@@ -414,6 +415,8 @@
       colour_hex: colour.hex,
       colour_name: colour.name,
       finish: SS.FINISHES.includes(colour.finish) ? colour.finish : "",
+      colour_style: colour.style || "",
+      colour_hexes: colour.hexes || [],
       notes: $("add-notes").value.trim(),
     };
     if (remaining !== "") body.remaining_g = Number(remaining);
@@ -452,7 +455,8 @@
       editColours = SS.colourChooser();
       $("edit-colours").append(editColours);
     }
-    await editColours.load(s.preset_id, { hex: safeColour(s.colour_hex, "#000000"), name: s.colour_name, finish: s.finish });
+    await editColours.load(s.preset_id, { hex: safeColour(s.colour_hex, "#000000"), name: s.colour_name, finish: s.finish,
+      style: s.colour_style, hexes: s.colours });
     $("edit-notes").value = s.notes || "";
     $("edit-low").value = s.low_threshold_g === null || s.low_threshold_g === undefined ? "" : String(Math.round(s.low_threshold_g));
     $("edit-now").textContent = SS.grams(s.remaining_g) + " left";
@@ -503,6 +507,12 @@
         body.colour_name = colour.name;
       }
       if (colour.finish !== s.finish && SS.FINISHES.includes(colour.finish)) body.finish = colour.finish;
+      const curHexes = (s.colour_style ? s.colours : []).join(",").toUpperCase();
+      if ((colour.style || "") !== (s.colour_style || "") || (colour.hexes || []).join(",").toUpperCase() !== curHexes) {
+        body.colour_style = colour.style || "";
+        body.colour_hexes = colour.hexes || [];
+        body.colour_hex = colour.hex;
+      }
       if (String(s.preset_id) !== $("edit-preset").value) body.preset_id = Number($("edit-preset").value);
       if ($("edit-low").value !== "") body.low_threshold_g = Number($("edit-low").value);
       await SS.api("/api/spools/" + s.id, { method: "PATCH", body });
@@ -694,7 +704,8 @@
     $("add-preset").addEventListener("change", () => applyAddPreset());
     $("edit-preset").addEventListener("change", () => {
       const s = editing;
-      editColours.load(Number($("edit-preset").value), s ? { hex: s.colour_hex, name: s.colour_name, finish: s.finish } : null);
+      editColours.load(Number($("edit-preset").value), s ? { hex: s.colour_hex, name: s.colour_name, finish: s.finish,
+        style: s.colour_style, hexes: s.colours } : null);
     });
     ["weigh-gross", "weigh-empty", "weigh-filament-only"].forEach((id) => {
       $(id).addEventListener("input", updateWeighPreview);

@@ -8,7 +8,8 @@ from the latest GitHub source into the data folder.
 Row keys (kept short to stay small): m manufacturer, l product line ("High Speed Matte"),
 t material, c colour name, h list of hex codes (several = multicolour), d density,
 w [[net g, empty spool g|None], ...], e nozzle °C, b bed °C, f finish (matte/glossy),
-p pattern (marble/sparkle), tr translucent, g glow.
+p pattern (marble/sparkle), tr translucent, g glow, md multicolour direction (c coaxial =
+two-tone side by side, l longitudinal = gradient along the spool).
 """
 from __future__ import annotations
 
@@ -56,6 +57,9 @@ def build_rows(manufacturer_files) -> list[dict]:
                     r["tr"] = 1
                 if c.get("glow", fil.get("glow")):
                     r["g"] = 1
+                direction = c.get("multi_color_direction", fil.get("multi_color_direction"))
+                if len(hexes) > 1 and direction in ("coaxial", "longitudinal"):
+                    r["md"] = "c" if direction == "coaxial" else "l"
                 rows.append(r)
     return rows
 
@@ -188,10 +192,23 @@ class Catalog:
         return self.status()
 
 
+def style_of(row: dict) -> str:
+    """SpoolSync multi-colour style for a catalogue row: '' / dual / gradient / multi."""
+    hexes = row.get("h") or []
+    text = (row.get("l", "") + " " + row.get("c", "")).lower()
+    if "rainbow" in text or "multicolo" in text:
+        return "multi"
+    if len(hexes) < 2:
+        return ""
+    if row.get("md") == "c":
+        return "dual"
+    if row.get("md") == "l" or "gradient" in text:
+        return "gradient"
+    return "dual" if len(hexes) == 2 else "gradient"
+
+
 def finish_of(row: dict) -> str:
     """SpoolSync finish (see inventory.FINISHES) for a catalogue row."""
-    if len(row.get("h") or []) > 1:
-        return "rainbow"
     if row.get("g"):
         return "glow"
     if row.get("p") in ("marble", "sparkle"):
@@ -205,7 +222,7 @@ def finish_of(row: dict) -> str:
         return "matte"
     for word, fin in (("metal", "metallic"), ("wood", "wood"), ("carbon", "carbon"), ("-cf", "carbon"),
                       ("marble", "marble"), ("sparkle", "sparkle"), ("glitter", "sparkle"), ("galaxy", "sparkle"),
-                      ("rainbow", "rainbow"), ("glow", "glow"), ("transparent", "transparent"),
+                      ("glow", "glow"), ("transparent", "transparent"),
                       ("translucent", "transparent"), ("clear", "transparent")):
         if word in text:
             return fin
@@ -229,6 +246,7 @@ def public(row: dict) -> dict:
         "colour_hex": hexes[0] if hexes else "",
         "colour_hexes": hexes,
         "finish": finish_of(row),
+        "colour_style": style_of(row),
         "density": row.get("d"),
         "net_weight_g": net,
         "spool_weight_g": empty,

@@ -141,6 +141,40 @@
     const name = SS.el("input", { type: "text", placeholder: "Colour name" });
     const finish = SS.el("select", {});
     SS.FINISHES.forEach((f) => finish.append(SS.el("option", { value: f }, f ? SS.cap(f) : "Plain / auto")));
+    const styleSel = SS.el("select", {});
+    SS.COLOUR_STYLES.forEach(([v, label]) => styleSel.append(SS.el("option", { value: v }, label)));
+    const extra = SS.el("div", { class: "cc-extra" });   // 2nd..6th colour for multi-colour
+    const preview = SS.el("span", { class: "cc-preview" });
+    let extraInputs = [];
+    function addExtra(value) {
+      if (extraInputs.length >= 5) return;
+      const i = SS.el("input", { type: "color", value: value || "#ffffff", title: "Colour " + (extraInputs.length + 2) });
+      i.addEventListener("input", drawPreview);
+      extraInputs.push(i);
+      extra.insertBefore(i, addBtn);
+      syncExtra();
+    }
+    const addBtn = SS.el("button", { type: "button", class: "btn small" }, "＋ colour");
+    const delBtn = SS.el("button", { type: "button", class: "btn small" }, "－");
+    addBtn.addEventListener("click", () => addExtra());
+    delBtn.addEventListener("click", () => {
+      const min = styleSel.value === "multi" ? 0 : 1;
+      if (extraInputs.length > min) { extraInputs.pop().remove(); syncExtra(); }
+    });
+    extra.append(SS.el("span", { class: "meta" }, "More colours:"), addBtn, delBtn, preview);
+    function customHexes() { return [hex.value, ...extraInputs.map((i) => i.value)]; }
+    function drawPreview() {
+      preview.textContent = "";
+      preview.append(SS.swatch({ colour_hex: hex.value, colour_style: styleSel.value, colours: customHexes() }, "md"));
+    }
+    function syncExtra() {
+      const multi = styleSel.value !== "";
+      extra.hidden = !multi;
+      if (multi && styleSel.value !== "multi" && extraInputs.length < 1) addExtra();
+      addBtn.disabled = extraInputs.length >= 5;
+      drawPreview();
+    }
+    styleSel.addEventListener("change", syncExtra);
     const save = SS.el("input", { type: "checkbox" });
     save.checked = true;
     save.defaultChecked = true; // survives form.reset()
@@ -152,9 +186,12 @@
     row.append(l1, l2);
     const l3 = SS.el("label", {}, "Finish");
     l3.append(finish);
+    const l5 = SS.el("label", {}, "Colour type");
+    l5.append(styleSel);
     const l4 = SS.el("label", { class: "check-row" });
     l4.append(save, " Save this colour to the filament (tagged user) so it's in the list next time");
-    custom.append(row, l3, l4);
+    custom.append(row, l5, extra, l3, l4);
+    hex.addEventListener("input", drawPreview);
     root.append(head, grid, custom);
 
     let selected = null; // {hex, name, finish, source}
@@ -165,8 +202,8 @@
 
     function tile(c, label) {
       const b = SS.el("button", { type: "button", class: "cc-tile", title: c.name + (c.hex ? " · " + c.hex : "") });
-      const chip = SS.swatch({ colour_hex: c.hex, colour_name: c.name, finish: c.finish }, "md");
-      if (c.hexes && c.hexes.length > 1) chip.style.background = "linear-gradient(135deg," + c.hexes.join(",") + ")";
+      const chip = SS.swatch({ colour_hex: c.hex, colour_name: c.name, finish: c.finish,
+        colour_style: c.style || "", colours: c.hexes }, "md");
       b.append(chip, SS.el("span", { class: "cc-name" }, label || c.name));
       if (c.source === "user") b.append(SS.el("span", { class: "badge muted cc-tag" }, "user"));
       b.addEventListener("click", () => choose(c, b));
@@ -209,12 +246,14 @@
         const t = tile(c);
         grid.append(t);
         if (cur && !chosenTile && c.hex.toLowerCase() === cur.hex.toLowerCase() &&
+            (c.style || "") === (cur.style || "") &&
             (!cur.name || c.name.toLowerCase() === cur.name.toLowerCase() || c.source === "database")) {
           chosenTile = [c, t];
         }
       });
       if (cur && !chosenTile) {
-        const c = { hex: cur.hex, name: cur.name || SS.colourName(cur.hex), finish: cur.finish || "", source: "current" };
+        const c = { hex: cur.hex, name: cur.name || SS.colourName(cur.hex), finish: cur.finish || "",
+          style: cur.style || "", hexes: cur.hexes, source: "current" };
         const t = tile(c, (c.name || "Current") + " (now)");
         grid.prepend(t);
         chosenTile = [c, t];
@@ -225,22 +264,33 @@
       hex.value = cur ? cur.hex.toLowerCase() : "#000000";
       name.value = "";
       finish.value = "";
+      styleSel.value = "";
+      extraInputs.forEach((i) => i.remove());
+      extraInputs = [];
+      syncExtra();
       name.placeholder = SS.colourName(hex.value) || "Colour name";
       if (chosenTile) choose(chosenTile[0], chosenTile[1]);
       else if (!all.length) choose("custom", add);
     };
 
     root.value = function () {
-      if (selected) return { hex: selected.hex, name: selected.name, finish: selected.finish || "", newColour: false };
+      if (selected) {
+        const style = selected.style || "";
+        return { hex: selected.hex, name: selected.name, finish: selected.finish || "", style,
+          hexes: style ? (selected.hexes || [selected.hex]) : [], newColour: false };
+      }
       if (custom.hidden) return null;
-      return { hex: hex.value, name: name.value.trim() || SS.colourName(hex.value), finish: finish.value, newColour: save.checked };
+      const style = styleSel.value;
+      return { hex: hex.value, name: name.value.trim() || SS.colourName(hex.value), finish: finish.value,
+        style, hexes: style ? customHexes() : [], newColour: save.checked };
     };
 
     // save a "Not listed" colour to the preset (when asked) - call after the spool is saved
     root.commit = async function () {
       const v = root.value();
       if (v && v.newColour && presetId) {
-        await SS.api("/api/presets/" + presetId + "/colours", { method: "POST", body: { name: v.name, hex: v.hex, finish: v.finish } });
+        await SS.api("/api/presets/" + presetId + "/colours", { method: "POST",
+          body: { name: v.name, hex: v.hex, finish: v.finish, style: v.style, hexes: v.hexes } });
       }
     };
     return root;

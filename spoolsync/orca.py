@@ -227,7 +227,8 @@ def build(conn: sqlite3.Connection) -> dict:
     presets = {p["id"]: p for p in inventory.list_presets(conn)}
     groups: dict[tuple, dict] = {}
     for s in inventory.list_spools(conn):
-        key = (s["preset_id"], (s["colour_hex"] or "").upper(), (s["colour_name"] or "").strip().lower(), s["finish"])
+        key = (s["preset_id"], (s["colour_hex"] or "").upper(), (s["colour_name"] or "").strip().lower(), s["finish"],
+               s.get("colour_style") or "", ",".join(s.get("colours") or []) if s.get("colour_style") else "")
         g = groups.setdefault(key, {"spool": s, "count": 0, "grams": 0.0, "ids": []})
         g["count"] += 1
         g["ids"].append(s["id"])
@@ -236,7 +237,7 @@ def build(conn: sqlite3.Connection) -> dict:
     profiles = []
     used = set()
     spool_profile: dict[int, str] = {}
-    for (pid, hex_, _, finish), g in sorted(groups.items(), key=lambda kv: (presets.get(kv[0][0], {}).get("name", ""), kv[0][2])):
+    for (pid, hex_, _, finish, _style, _hexes), g in sorted(groups.items(), key=lambda kv: (presets.get(kv[0][0], {}).get("name", ""), kv[0][2])):
         preset = presets.get(pid)
         if preset is None:
             continue

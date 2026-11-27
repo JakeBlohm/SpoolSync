@@ -97,6 +97,21 @@ def main() -> int:
             page.locator(".sel-one").nth(1).check()
             if page.inner_text("#bulk-count") != "2 selected":
                 problems.append("bulk bar doesn't show '2 selected'")
+            # spools: add a two-tone spool via "Not listed"
+            page.goto(BASE + "/spools.html", wait_until="networkidle")
+            page.wait_for_timeout(600)
+            page.click("#btn-add-spool")
+            page.wait_for_timeout(1200)
+            page.locator("#add-colours .cc-add").click()
+            page.locator("#add-colours .cc-custom input[type=text]").fill("Flow Duo")
+            page.locator("#add-colours .cc-custom select").first.select_option("dual")
+            page.wait_for_timeout(200)
+            page.locator("#add-colours .cc-extra input[type=color]").first.fill("#00ff00")
+            page.click("#add-submit")
+            page.wait_for_timeout(1500)
+            duo = [s for s in api("/api/spools") if s["colour_name"] == "Flow Duo"]
+            if not duo or duo[0]["colour_style"] != "dual" or len(duo[0]["colours"]) != 2 or duo[0]["colours"][1] != "#00FF00":
+                problems.append(f"adding a two-tone spool didn't save both colours: {duo[:1]}")
     finally:
         stop_server(proc)
 

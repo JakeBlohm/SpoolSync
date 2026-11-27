@@ -26,6 +26,8 @@ _SPOOL_FIELDS = (
     "empty_spool_g",
     "empty_spool_custom",
     "finish",
+    "colour_style",
+    "colour_hexes",
     "nozzle_temp",
     "bed_temp",
     "colour_settings",
@@ -35,14 +37,53 @@ _SPOOL_FIELDS = (
 # Finishes the UI can draw over the colour swatch. A spool's own value wins; otherwise it's
 # guessed from the preset name ("Generic PLA Matt" -> matte).
 FINISHES = ("", "matte", "silk", "transparent", "glow", "marble", "sparkle", "metallic",
-            "wood", "carbon", "rainbow")
+            "wood", "carbon")
+# Multi-colour styles (separate from the finish: a silk filament can be two-tone).
+COLOUR_STYLES = ("", "dual", "gradient", "multi")
+MAX_COLOURS = 6
+_STYLE_WORDS = (("rainbow", "multi"), ("multicolo", "multi"), ("gradient", "gradient"),
+                ("dual", "dual"), ("two-tone", "dual"), ("two tone", "dual"), ("tri-colo", "dual"),
+                ("tri colo", "dual"))
 _FINISH_WORDS = (
     ("silk", "silk"), ("matte", "matte"), ("matt", "matte"), ("transparent", "transparent"),
     ("translucent", "transparent"), ("clear", "transparent"), ("glow", "glow"),
     ("marble", "marble"), ("sparkle", "sparkle"), ("glitter", "sparkle"), ("galaxy", "sparkle"),
     ("metal", "metallic"), ("wood", "wood"), ("-cf", "carbon"), (" cf", "carbon"),
-    ("carbon", "carbon"), ("rainbow", "rainbow"), ("multicolo", "rainbow"),
+    ("carbon", "carbon"),
 )
+
+
+def guess_style(*names: str) -> str:
+    text = " ".join(n for n in names if n).lower()
+    for word, style in _STYLE_WORDS:
+        if word in text:
+            return style
+    return ""
+
+
+def check_colours(style, hexes, first_hex=None) -> tuple[str, str]:
+    """Validated (style, "#AAAAAA,#BBBBBB") for storage. hexes: list or comma string; a
+    solid colour stores no list. 'rainbow' is accepted for multi."""
+    style = (style or "").strip().lower()
+    if style == "rainbow":
+        style = "multi"
+    if style not in COLOUR_STYLES:
+        raise ValueError("colour_style")
+    if isinstance(hexes, str):
+        hexes = [h for h in hexes.split(",") if h.strip()]
+    hexes = [str(h).strip().upper() for h in (hexes or [])]
+    if first_hex and (not hexes or hexes[0] != str(first_hex).upper()):
+        hexes = [str(first_hex).upper()] + [h for h in hexes if h != str(first_hex).upper()]
+    for h in hexes:
+        if not re.fullmatch(r"#[0-9A-F]{6}", h):
+            raise ValueError("colour_hexes")
+    if len(hexes) > MAX_COLOURS:
+        raise ValueError(f"at most {MAX_COLOURS} colours")
+    if not style:
+        return "", ""
+    if style in ("dual", "gradient") and len(hexes) < 2:
+        raise ValueError("two-tone and gradient need at least 2 colours")
+    return style, ",".join(hexes)
 
 
 def guess_finish(*names: str) -> str:
@@ -74,6 +115,8 @@ _SPOOL_SELECT = """
         COALESCE(s.empty_spool_g, p.spool_weight_g) AS empty_spool_g,
         s.empty_spool_g IS NOT NULL AS empty_spool_custom,
         s.finish,
+        s.colour_style,
+        s.colour_hexes,
         COALESCE(ct.nozzle_temp, p.nozzle_temp) AS nozzle_temp,
         COALESCE(ct.bed_temp, p.bed_temp) AS bed_temp,
         ct.id IS NOT NULL AS colour_settings,
@@ -152,6 +195,9 @@ def _spool_dict(row) -> dict:
         "empty_spool_custom": bool(row["empty_spool_custom"]),
         "finish": (row["finish"] or "") or guess_finish(preset_name, colour_name),
         "finish_custom": bool(row["finish"]),
+        # multi-colour: style '' / dual / gradient / multi; colours = every hex, first = colour_hex
+        "colour_style": row["colour_style"] or guess_style(colour_name),
+        "colours": [h for h in (row["colour_hexes"] or "").split(",") if h] or [row["colour_hex"]],
         # the colour's own temps if the preset sets any for it, else the preset's
         "nozzle_temp": row["nozzle_temp"],
         "bed_temp": row["bed_temp"],
@@ -300,6 +346,8 @@ def create_spool(
     low_threshold_g: float = 100,
     tag_uid: str | None = None,
     finish: str = "",
+    colour_style: str = "",
+    colour_hexes=None,
 ) -> dict:
     preset = get_preset(conn, preset_id)
     if preset is None:
@@ -316,6 +364,9 @@ def create_spool(
 
     remaining_g = round(float(remaining_g), 1)
     now = _now()
+    if (finish or "").strip().lower() == "rainbow":   # old finish -> multi-colour style
+        finish, colour_style = "", colour_style or "multi"
+    style, hexes = check_colours(colour_style, colour_hexes, colour_hex)
 
     with conn:
         cursor = conn.execute(
@@ -332,8 +383,10 @@ def create_spool(
                 notes,
                 opened_at,
                 created_at,
-                finish
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                finish,
+                colour_style,
+                colour_hexes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 preset_id,
@@ -348,6 +401,8 @@ def create_spool(
                 now,
                 now,
                 _check_finish(finish),
+                style,
+                hexes,
             ),
         )
 
@@ -367,6 +422,8 @@ def _check_finish(value) -> str:
 
 _UPDATE_SPOOL_FIELDS = {
     "finish",
+    "colour_style",
+    "colour_hexes",
     "preset_id",
     "colour_hex",
     "colour_name",
@@ -451,8 +508,20 @@ def update_spool(conn: sqlite3.Connection, spool_id: int, fields: dict) -> dict:
     if row is None:
         return None
 
+    if str(fields.get("finish") or "").strip().lower() == "rainbow":
+        fields = {**fields, "finish": "", "colour_style": fields.get("colour_style") or "multi"}
     if "finish" in fields:
         fields = {**fields, "finish": _check_finish(fields["finish"])}
+    if "colour_style" in fields or "colour_hexes" in fields:
+        first = fields.get("colour_hex") or row["colour_hex"]
+        style, hexes = check_colours(fields.get("colour_style", row["colour_style"]),
+                                     fields.get("colour_hexes", row["colour_hexes"]), first)
+        fields = {**fields, "colour_style": style, "colour_hexes": hexes}
+    elif "colour_hex" in fields and row["colour_style"]:
+        # new main colour on a multi-colour spool: it replaces the first, the rest stay
+        rest = [h for h in (row["colour_hexes"] or "").split(",") if h][1:]
+        style, hexes = check_colours(row["colour_style"], [fields["colour_hex"], *rest])
+        fields = {**fields, "colour_hexes": hexes}
     if "preset_id" in fields and get_preset(conn, fields["preset_id"]) is None:
         raise ValueError("unknown preset")
 
@@ -521,15 +590,15 @@ def delete_spool(conn: sqlite3.Connection, spool_id: int) -> bool:
 def clone_spool(conn: sqlite3.Connection, spool_id: int) -> dict | None:
     """A fresh, full copy of a spool: same preset, colour, finish, notes and low threshold."""
     row = conn.execute(
-        "SELECT preset_id, colour_hex, colour_name, notes, low_threshold_g, finish, empty_spool_g "
-        "FROM spools WHERE id = ?",
+        "SELECT preset_id, colour_hex, colour_name, notes, low_threshold_g, finish, empty_spool_g, "
+        "colour_style, colour_hexes FROM spools WHERE id = ?",
         (spool_id,),
     ).fetchone()
     if row is None:
         return None
     new = create_spool(
         conn, row[0], colour_hex=row[1], colour_name=row[2] or "", notes=row[3] or "",
-        low_threshold_g=row[4], finish=row[5] or "",
+        low_threshold_g=row[4], finish=row[5] or "", colour_style=row[7] or "", colour_hexes=row[8] or "",
     )
     if row[6] is not None:
         with conn:
@@ -572,13 +641,15 @@ def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dic
 
 def list_user_colours(conn: sqlite3.Connection, preset_id: int) -> list[dict]:
     rows = conn.execute(
-        "SELECT id, name, hex, finish FROM preset_colours WHERE preset_id = ? ORDER BY name COLLATE NOCASE",
+        "SELECT id, name, hex, finish, style, hexes FROM preset_colours WHERE preset_id = ? ORDER BY name COLLATE NOCASE",
         (preset_id,),
     ).fetchall()
-    return [{"id": r[0], "name": r[1], "hex": r[2], "finish": r[3], "source": "user"} for r in rows]
+    return [{"id": r[0], "name": r[1], "hex": r[2], "finish": r[3], "style": r[4] or "",
+             "hexes": [h for h in (r[5] or "").split(",") if h] or [r[2]], "source": "user"} for r in rows]
 
 
-def add_user_colour(conn: sqlite3.Connection, preset_id: int, name: str, hex_: str, finish: str = "") -> dict:
+def add_user_colour(conn: sqlite3.Connection, preset_id: int, name: str, hex_: str, finish: str = "",
+                    style: str = "", hexes=None) -> dict:
     if get_preset(conn, preset_id) is None:
         raise ValueError("unknown preset")
     name = " ".join((name or "").split())
@@ -586,21 +657,25 @@ def add_user_colour(conn: sqlite3.Connection, preset_id: int, name: str, hex_: s
         raise ValueError("colour name is required")
     if not re.fullmatch(r"#[0-9A-Fa-f]{6}", hex_ or ""):
         raise ValueError("colour_hex")
+    if (finish or "").strip().lower() == "rainbow":
+        finish, style = "", style or "multi"
     finish = _check_finish(finish)
+    style, hexes_s = check_colours(style, hexes, hex_)
     existing = conn.execute(
         "SELECT id FROM preset_colours WHERE preset_id = ? AND lower(name) = lower(?)", (preset_id, name)
     ).fetchone()
     with conn:
         if existing:
-            conn.execute("UPDATE preset_colours SET hex = ?, finish = ? WHERE id = ?",
-                         (hex_.upper(), finish, existing[0]))
+            conn.execute("UPDATE preset_colours SET hex = ?, finish = ?, style = ?, hexes = ? WHERE id = ?",
+                         (hex_.upper(), finish, style, hexes_s, existing[0]))
             cid = existing[0]
         else:
             cid = conn.execute(
-                "INSERT INTO preset_colours (preset_id, name, hex, finish, created_at) VALUES (?, ?, ?, ?, ?)",
-                (preset_id, name, hex_.upper(), finish, _now()),
+                "INSERT INTO preset_colours (preset_id, name, hex, finish, style, hexes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (preset_id, name, hex_.upper(), finish, style, hexes_s, _now()),
             ).lastrowid
-    return {"id": cid, "name": name, "hex": hex_.upper(), "finish": finish, "source": "user"}
+    return {"id": cid, "name": name, "hex": hex_.upper(), "finish": finish, "style": style,
+            "hexes": hexes_s.split(",") if hexes_s else [hex_.upper()], "source": "user"}
 
 
 def delete_user_colour(conn: sqlite3.Connection, preset_id: int, colour_id: int) -> bool:

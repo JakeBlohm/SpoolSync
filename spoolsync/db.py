@@ -106,6 +106,18 @@ MIGRATIONS = [
     -- a colour can also override any of the preset's Orca settings (JSON, same keys)
     ALTER TABLE preset_colour_temps ADD COLUMN orca TEXT NOT NULL DEFAULT '';
     """
+    ,
+    """
+    -- multi-colour filament: style '' (solid) / dual (two-tone, side by side) / gradient
+    -- (changes along the spool) / multi (rainbow, misc); hexes = every colour, first = colour_hex.
+    -- The old 'rainbow' finish becomes the multi style.
+    ALTER TABLE spools ADD COLUMN colour_style TEXT NOT NULL DEFAULT '';
+    ALTER TABLE spools ADD COLUMN colour_hexes TEXT NOT NULL DEFAULT '';
+    ALTER TABLE preset_colours ADD COLUMN style TEXT NOT NULL DEFAULT '';
+    ALTER TABLE preset_colours ADD COLUMN hexes TEXT NOT NULL DEFAULT '';
+    UPDATE spools SET colour_style = 'multi', finish = '' WHERE finish = 'rainbow';
+    UPDATE preset_colours SET style = 'multi', finish = '' WHERE finish = 'rainbow';
+    """
 ]
 
 

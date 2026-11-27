@@ -65,14 +65,30 @@ window.SS = {
     ["Navy", "1a237e"], ["Purple", "7b1fa2"], ["Lavender", "b39ddb"], ["Silver", "b0b4b8"],
     ["Bronze", "8c6a3f"], ["Copper", "b87333"],
   ],
-  FINISHES: ["", "matte", "silk", "transparent", "glow", "marble", "sparkle", "metallic", "wood", "carbon", "rainbow"],
+  FINISHES: ["", "matte", "silk", "transparent", "glow", "marble", "sparkle", "metallic", "wood", "carbon"],
+  // multi-colour styles (separate from the finish): value -> label
+  COLOUR_STYLES: [["", "Solid"], ["dual", "Two-tone"], ["gradient", "Gradient"], ["multi", "Multi / rainbow"]],
+  styleLabel(style) { return (SS.COLOUR_STYLES.find(([v]) => v === style) || ["", ""])[1]; },
+  // CSS background for a multi-colour chip (null = solid)
+  colourBackground(style, hexes) {
+    const list = (hexes || []).filter((h) => /^#[0-9a-f]{6}$/i.test(h));
+    if (style === "multi") {
+      const cols = list.length >= 2 ? list : ["#ff3b30", "#ffcc00", "#34c759", "#0a84ff", "#bf5af2"];
+      return "conic-gradient(from 200deg, " + [...cols, cols[0]].join(", ") + ")";
+    }
+    if (list.length < 2) return null;
+    if (style === "gradient") return "linear-gradient(135deg, " + list.join(", ") + ")";
+    // two-tone: hard split, one band per colour
+    const step = 100 / list.length;
+    return "linear-gradient(135deg, " + list.map((h, i) => h + " " + (i * step) + "% " + ((i + 1) * step) + "%").join(", ") + ")";
+  },
   // mirror of inventory.guess_finish (server decides; this is only for labels)
   guessFinish(name) {
     const t = String(name || "").toLowerCase();
     const words = [["silk", "silk"], ["matte", "matte"], ["matt", "matte"], ["transparent", "transparent"],
       ["translucent", "transparent"], ["clear", "transparent"], ["glow", "glow"], ["marble", "marble"],
       ["sparkle", "sparkle"], ["glitter", "sparkle"], ["galaxy", "sparkle"], ["metal", "metallic"],
-      ["wood", "wood"], ["-cf", "carbon"], [" cf", "carbon"], ["carbon", "carbon"], ["rainbow", "rainbow"], ["multicolo", "rainbow"]];
+      ["wood", "wood"], ["-cf", "carbon"], [" cf", "carbon"], ["carbon", "carbon"]];
     const hit = words.find(([w]) => t.includes(w));
     return hit ? hit[1] : "";
   },
@@ -92,7 +108,10 @@ window.SS = {
     const moist = s.moisture_status === "dry" ? "dry" : s.moisture_status === "needs drying" ? "wet" : s.moisture_status ? "ok" : "";
     const el = SS.el("span", { class: "chip" + (size ? " chip-" + size : "") + (finish ? " finish-" + finish : "") });
     el.style.setProperty("--c", hex);
-    const tip = [SS.spoolColourName(s), finish ? SS.cap(finish) : "", s.moisture_status ? SS.moistureText(s) : ""]
+    const style = s.colour_style || "";
+    const bg = SS.colourBackground(style, s.colours || s.hexes);
+    if (bg) el.style.background = bg;
+    const tip = [SS.spoolColourName(s), style ? SS.styleLabel(style) : "", finish ? SS.cap(finish) : "", s.moisture_status ? SS.moistureText(s) : ""]
       .filter(Boolean).join(" · ");
     el.title = tip;
     if (moist) el.append(SS.el("span", { class: "moist moist-" + moist }));

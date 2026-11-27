@@ -163,6 +163,8 @@ class MacroBody(BaseModel):
 
 _CREATE_SPOOL_KEYS = {
     "finish",
+    "colour_style",
+    "colour_hexes",
     "colour_hex",
     "colour_name",
     "remaining_g",
@@ -173,6 +175,8 @@ _CREATE_SPOOL_KEYS = {
 }
 
 _UPDATE_SPOOL_KEYS = {
+    "colour_style",
+    "colour_hexes",
     "finish",
     "preset_id",
     "colour_hex",
@@ -1782,7 +1786,7 @@ def preset_colours(preset_id: int, request: Request, conn=Depends(get_conn)) -> 
     if key and cat is not None:
         for r in cat.line_rows(key):
             database.append({"name": r["colour_name"], "hex": r["colour_hex"], "hexes": r["colour_hexes"],
-                             "finish": r["finish"], "source": "database"})
+                             "finish": r["finish"], "style": r["colour_style"], "source": "database"})
     database.sort(key=lambda c: c["name"].lower())
     return {"preset_id": preset_id, "catalog_key": key, "linked_automatically": guessed,
             "line": cat._line_name(key) if key and cat is not None else "",
@@ -1793,13 +1797,15 @@ class UserColourBody(BaseModel):
     name: str
     hex: str
     finish: str = ""
+    style: str = ""
+    hexes: Optional[list[str]] = None
 
 
 @router.post("/presets/{preset_id}/colours", status_code=201)
 def add_preset_colour(preset_id: int, body: UserColourBody, conn=Depends(get_conn)) -> dict:
     _preset_or_404(conn, preset_id)
     try:
-        return inventory.add_user_colour(conn, preset_id, body.name, body.hex, body.finish)
+        return inventory.add_user_colour(conn, preset_id, body.name, body.hex, body.finish, body.style, body.hexes)
     except ValueError as e:
         raise HTTPException(400, str(e))
 

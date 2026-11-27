@@ -213,7 +213,12 @@ def test_catalog_finish_and_refresh(tmp_path):
          "weights": [{"weight": 1000}], "colors": [{"name": "Red", "hex": "ff0000"}]}]}]
     rows = build_rows(docs)
     assert len(rows) == 2  # 2.85 mm skipped
-    assert rows[0]["e"] == 210 and finish_of(rows[0]) == "silk" and finish_of(rows[1]) == "rainbow"
+    assert rows[0]["e"] == 210 and finish_of(rows[0]) == "silk" and finish_of(rows[1]) == "silk"
+    from spoolsync.catalog import style_of
+    assert rows[1]["md"] == "c" and style_of(rows[1]) == "dual" and style_of(rows[0]) == ""
+    assert style_of({"l": "", "c": "Sunset", "h": ["ff0000", "ffff00", "0000ff"], "md": "l"}) == "gradient"
+    assert style_of({"l": "Rainbow", "c": "Mix", "h": ["ff0000"]}) == "multi"
+    assert style_of({"l": "", "c": "Duo", "h": ["ff0000", "0000ff"]}) == "dual"   # no direction: 2 = two-tone
     assert preset_name(rows[0]) == "Acme Silk PLA"
 
     buf = io.BytesIO()
