@@ -39,6 +39,16 @@
     <input type="search" id="filter-q" placeholder="Search colour, type, brand, #number…">
     <select id="filter-material"><option value="">All materials</option></select>
     <select id="filter-brand"><option value="">All brands</option></select>
+    <select id="sort-by" aria-label="Sort by" title="Sort spools within each material">
+      <option value="remaining-desc">Sort: most left</option>
+      <option value="remaining-asc">Sort: least left</option>
+      <option value="colour">Sort: colour</option>
+      <option value="brand">Sort: brand</option>
+      <option value="location">Sort: location</option>
+      <option value="moisture">Sort: wettest first</option>
+      <option value="newest">Sort: newest</option>
+      <option value="oldest">Sort: oldest</option>
+    </select>
     <label><input type="checkbox" id="filter-low"> Low only</label>
     <label><input type="checkbox" id="filter-archived"> Archived</label>
   </div>

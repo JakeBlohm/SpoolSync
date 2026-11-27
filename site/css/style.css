@@ -294,12 +294,17 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 .spool-table .rem .bar { margin-top: 5px; }
 .spool-table .loc-main { white-space: nowrap; }
 .spool-table tr.archived { opacity: .7; }
+.spool-table tr.group-row td { background: var(--surface-3); padding: 7px 12px; border-top: 2px solid var(--border-strong); }
+.spool-table tr.group-row:first-child td { border-top: 0; }
+.spool-table tr.group-row .group-name { font-weight: 700; letter-spacing: .02em; margin-right: 10px; }
 @media (max-width: 760px) {
   .spool-table thead { display: none; }
   .spool-table, .spool-table tbody, .spool-table tr, .spool-table td { display: block; }
   .spool-table tr { display: grid; grid-template-columns: 60px 1fr auto; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--border); }
   .spool-table td { border: 0; padding: 0; }
   .spool-table td.c-chip { grid-row: span 3; width: auto; }
+  .spool-table tr.group-row { display: block; padding: 0; border-bottom: 0; }
+  .spool-table tr.group-row td { display: block; padding: 7px 12px; }
   .spool-table td.actions { grid-column: 1 / -1; text-align: left; margin-top: 8px; }
   .spool-table td.actions .btn-group { justify-content: flex-start; flex-wrap: wrap; }
 }

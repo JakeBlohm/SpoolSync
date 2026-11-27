@@ -148,7 +148,68 @@
       tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "6", class: "empty-state" }, $("filter-archived").checked ? "No archived spools" : "No spools match")));
       return;
     }
-    spools.forEach((s) => tbody.append(row(s)));
+    groupByMaterial(sortSpools(spools, $("sort-by").value)).forEach((g) => {
+      tbody.append(groupRow(g));
+      g.spools.forEach((s) => tbody.append(row(s)));
+    });
+  }
+
+  // ---- sorting + material groups -----------------------------------------------------------
+  const SORT_KEY = "spoolsync_spool_sort";
+  const text = (v) => String(v || "").toLowerCase();
+  const num = (v) => Number(v) || 0;
+  const locationText = (s) => {
+    const p = s.place || {};
+    return p.label ? (p.kind === "cfs" ? "CFS " : "") + p.label : "~"; // unplaced last
+  };
+  const SORTS = {
+    "remaining-desc": (a, b) => num(b.remaining_g) - num(a.remaining_g),
+    "remaining-asc": (a, b) => num(a.remaining_g) - num(b.remaining_g),
+    colour: (a, b) => text(SS.spoolColourName(a)).localeCompare(text(SS.spoolColourName(b))),
+    brand: (a, b) => text(a.brand).localeCompare(text(b.brand)),
+    location: (a, b) => locationText(a).localeCompare(locationText(b), undefined, { numeric: true }),
+    moisture: (a, b) => num(b.moisture) - num(a.moisture),
+    newest: (a, b) => num(b.id) - num(a.id),
+    oldest: (a, b) => num(a.id) - num(b.id),
+  };
+
+  function sortSpools(list, how) {
+    const cmp = SORTS[how] || SORTS["remaining-desc"];
+    // ties fall back to roll number so the order never jumps between refreshes
+    return [...list].sort((a, b) => cmp(a, b) || num(a.id) - num(b.id));
+  }
+
+  function groupByMaterial(list) {
+    const groups = new Map();
+    list.forEach((s) => {
+      const name = s.material || "Other";
+      if (!groups.has(name)) groups.set(name, { name, spools: [], grams: 0 });
+      const g = groups.get(name);
+      g.spools.push(s);
+      g.grams += num(s.remaining_g);
+    });
+    return [...groups.values()].sort((a, b) =>
+      (a.name === "Other") - (b.name === "Other") || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }
+
+  function groupRow(g) {
+    const td = SS.el("td", { colspan: "6" });
+    td.append(
+      SS.el("span", { class: "group-name" }, g.name),
+      SS.el("span", { class: "meta" }, g.spools.length + (g.spools.length === 1 ? " spool" : " spools") + " · " + SS.kg(g.grams))
+    );
+    return SS.el("tr", { class: "group-row" }, td);
+  }
+
+  function loadSortChoice() {
+    try {
+      const v = localStorage.getItem(SORT_KEY);
+      if (v && SORTS[v]) $("sort-by").value = v;
+    } catch (err) { /* storage unavailable - keep the default */ }
+  }
+
+  function saveSortChoice() {
+    try { localStorage.setItem(SORT_KEY, $("sort-by").value); } catch (err) { /* ignore */ }
   }
 
   function row(s) {
@@ -468,6 +529,10 @@
       searchTimer = setTimeout(reload, 200);
     });
     ["filter-material", "filter-brand", "filter-low", "filter-archived"].forEach((id) => $(id).addEventListener("change", reload));
+    $("sort-by").addEventListener("change", () => {
+      saveSortChoice();
+      renderTable();
+    });
     $("btn-add-spool").addEventListener("click", openAdd);
     $("add-cancel").addEventListener("click", () => $("dlg-add").close());
     $("edit-cancel").addEventListener("click", () => $("dlg-edit").close());
@@ -491,6 +556,7 @@
 
   async function init() {
     try {
+      loadSortChoice();
       bindEvents();
       await loadPresets();
       await loadSpools();
