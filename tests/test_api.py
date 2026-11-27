@@ -877,3 +877,13 @@ def test_weigh_subtracts_the_empty_spool_and_remembers_a_custom_one(client):
     assert r["remaining_g"] == 640
 
     assert client.post(f"/api/spools/{spool['id']}/weigh", json={"gross_g": 500, "empty_spool_g": -5}).status_code == 400
+
+
+def test_presets_import_prefers_the_duplicate_with_spools(client):
+    item = dict(client.get("/api/presets/export").json()[0])
+    dup = client.post("/api/presets", json=item).json()            # a leftover duplicate (newer id)
+    client.post("/api/spools", json={"preset_id": dup["id"]})      # ...that has the spools
+    item["nozzle_temp"] = 211
+    client.post("/api/presets/import", json=[item])
+    presets = {p["id"]: p for p in client.get("/api/presets").json()}
+    assert presets[dup["id"]]["nozzle_temp"] == 211

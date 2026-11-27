@@ -512,7 +512,10 @@ def import_presets(items: list[dict], conn=Depends(get_conn)) -> dict:
     def key(p):
         return tuple(" ".join(str(p.get(k) or "").split()).lower() for k in ("brand", "material", "name"))
 
-    existing = {key(p): p["id"] for p in inventory.list_presets(conn)}
+    # if a name exists twice (e.g. leftover duplicates), update the one with spools, else the oldest
+    existing = {}
+    for p in sorted(inventory.list_presets(conn), key=lambda p: (-inventory.preset_spool_count(conn, p["id"]), p["id"])):
+        existing.setdefault(key(p), p["id"])
     imported = updated = 0
     skipped = []
     for item in items:
