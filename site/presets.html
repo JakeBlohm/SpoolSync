@@ -97,6 +97,20 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="dlg-overrides">
+    <h2>Overwrite spools' own weights?</h2>
+    <p class="meta" id="ov-intro"></p>
+    <label class="ov-all"><input type="checkbox" id="ov-toggle" checked> Select all</label>
+    <div class="ov-list" id="ov-list"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="ov-cancel">Cancel</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="ov-none">None</button>
+      <button type="button" class="btn" id="ov-selected">Only selected</button>
+      <button type="button" class="btn primary" id="ov-all">Overwrite all</button>
+    </div>
+  </dialog>
 </main>
 <script src="/js/api.js"></script>
 <script src="/js/lookup.js"></script>

@@ -421,6 +421,40 @@ def patch_preset(preset_id: int, fields: dict, conn=Depends(get_conn)) -> dict:
         raise HTTPException(400, message)
 
 
+@router.get("/presets/{preset_id}/overrides")
+def preset_overrides(preset_id: int, conn=Depends(get_conn)) -> list[dict]:
+    """Spools of this preset that keep their own value instead of the preset's (today only
+    the empty-spool weight, set by weighing)."""
+    if inventory.get_preset(conn, preset_id) is None:
+        raise HTTPException(404, "preset not found")
+    rows = conn.execute(
+        "SELECT id FROM spools WHERE preset_id = ? AND empty_spool_g IS NOT NULL ORDER BY archived, id",
+        (preset_id,),
+    ).fetchall()
+    out = []
+    for row in rows:
+        s = inventory.get_spool(conn, row["id"])
+        out.append({"id": s["id"], "colour_name": s["colour_name"], "colour_hex": s["colour_hex"],
+                    "archived": bool(s["archived"]), "empty_spool_g": s["empty_spool_g"]})
+    return out
+
+
+class ResetOverridesBody(BaseModel):
+    ids: list[int]
+
+
+@router.post("/presets/{preset_id}/reset-overrides")
+def reset_preset_overrides(preset_id: int, body: ResetOverridesBody, conn=Depends(get_conn)) -> dict:
+    """Make the given spools follow the preset's empty-spool weight again."""
+    if inventory.get_preset(conn, preset_id) is None:
+        raise HTTPException(404, "preset not found")
+    ids = list(dict.fromkeys(body.ids))
+    with conn:
+        for sid in ids:
+            conn.execute("UPDATE spools SET empty_spool_g = NULL WHERE id = ? AND preset_id = ?", (sid, preset_id))
+    return {"reset": ids}
+
+
 def patch_preset_codes(preset_id: int, body: PresetCodesPatch, conn) -> dict:
     return patch_preset(preset_id, body.model_dump(exclude_unset=True), conn)
 

@@ -87,3 +87,22 @@ def test_bulk_api_archive_delete_and_move(client):
 
     assert client.post("/api/spools/bulk", json={"ids": [], "action": "delete"}).status_code == 400
     assert client.post("/api/spools/bulk", json={"ids": ids, "action": "explode"}).status_code == 400
+
+
+def test_preset_overrides_list_and_reset(client):
+    preset = client.get("/api/presets").json()[0]
+    a = client.post("/api/spools", json={"preset_id": preset["id"]}).json()["id"]
+    b = client.post("/api/spools", json={"preset_id": preset["id"]}).json()["id"]
+    c = client.post("/api/spools", json={"preset_id": preset["id"]}).json()["id"]
+    client.post(f"/api/spools/{a}/weigh", json={"gross_g": 900, "empty_spool_g": 180})
+    client.post(f"/api/spools/{b}/weigh", json={"gross_g": 900, "empty_spool_g": 250})
+    over = client.get(f"/api/presets/{preset['id']}/overrides").json()
+    assert [o["id"] for o in over] == [a, b] and over[0]["empty_spool_g"] == 180
+
+    r = client.post(f"/api/presets/{preset['id']}/reset-overrides", json={"ids": [a]})
+    assert r.json() == {"reset": [a]}
+    client.patch(f"/api/presets/{preset['id']}", json={"spool_weight_g": 222})
+    assert client.get(f"/api/spools/{a}").json()["empty_spool_g"] == 222   # follows the preset again
+    assert client.get(f"/api/spools/{b}").json()["empty_spool_g"] == 250   # kept its own
+    assert client.get(f"/api/spools/{c}").json()["empty_spool_g"] == 222
+    assert client.get("/api/presets/9999/overrides").status_code == 404

@@ -201,8 +201,26 @@
       else if (raw !== "") body[key] = kind === "int" ? Math.round(Number(raw)) : Number(raw);
       else if (editing && (kind === "int")) body[key] = null;
     });
+    let reset = [];
+    if (editing && body.spool_weight_g !== undefined && Number(body.spool_weight_g) !== Number(editing.spool_weight_g)) {
+      try {
+        const own = (await SS.api("/api/presets/" + editing.id + "/overrides"))
+          .filter((o) => Number(o.empty_spool_g) !== Number(body.spool_weight_g));
+        if (own.length) {
+          const choice = await askOverrides(own, body.spool_weight_g);
+          if (choice === null) return;  // cancelled: nothing saved, the edit dialog stays open
+          reset = choice;
+        }
+      } catch (err) {
+        SS.showError(err.message);
+        return;
+      }
+    }
     try {
       if (editing) await SS.api("/api/presets/" + editing.id, { method: "PATCH", body });
+      if (editing && reset.length) {
+        await SS.api("/api/presets/" + editing.id + "/reset-overrides", { method: "POST", body: { ids: reset } });
+      }
       else await SS.api("/api/presets", { method: "POST", body });
       $("dlg-preset").close();
       SS.clearError();
@@ -210,6 +228,48 @@
     } catch (err) {
       SS.showError(err.message);
     }
+  }
+
+  // Spools with their own weighed empty-spool weight: ask which should take the preset's new
+  // one. Resolves to the ids to overwrite ([] = none) or null when cancelled.
+  function askOverrides(own, newWeight) {
+    const dlg = $("dlg-overrides");
+    const list = $("ov-list");
+    list.textContent = "";
+    $("ov-intro").textContent = (own.length === 1 ? "1 spool has its" : own.length + " spools have their") +
+      " own empty-spool weight from weighing. Should " + (own.length === 1 ? "it" : "they") +
+      " use the preset's new " + Math.round(newWeight) + " g instead?";
+    const boxes = own.map((o) => {
+      const box = SS.el("input", { type: "checkbox", checked: true });
+      box.dataset.id = o.id;
+      const row = SS.el("label", { class: "ov-row" }, box,
+        SS.swatch({ colour_hex: o.colour_hex, colour_name: o.colour_name }, "sm"),
+        SS.el("span", {}, "#" + o.id + " " + (o.colour_name || "") + (o.archived ? " (archived)" : "")),
+        SS.el("span", { class: "meta mono" }, Math.round(o.empty_spool_g) + " g → " + Math.round(newWeight) + " g"));
+      list.append(row);
+      return box;
+    });
+    const toggle = $("ov-toggle");
+    toggle.checked = true;
+    toggle.indeterminate = false;
+    const syncToggle = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      toggle.checked = n === boxes.length;
+      toggle.indeterminate = n > 0 && n < boxes.length;
+      $("ov-selected").disabled = n === 0;
+    };
+    toggle.onchange = () => { boxes.forEach((b) => { b.checked = toggle.checked; }); syncToggle(); };
+    boxes.forEach((b) => { b.onchange = syncToggle; });
+    syncToggle();
+    return new Promise((resolve) => {
+      const done = (value) => { dlg.onclose = null; dlg.close(); resolve(value); };
+      $("ov-all").onclick = () => done(own.map((o) => o.id));
+      $("ov-selected").onclick = () => done(boxes.filter((b) => b.checked).map((b) => Number(b.dataset.id)));
+      $("ov-none").onclick = () => done([]);
+      $("ov-cancel").onclick = () => done(null);
+      dlg.onclose = () => resolve(null);  // Esc
+      dlg.showModal();
+    });
   }
 
   async function remove(p) {
