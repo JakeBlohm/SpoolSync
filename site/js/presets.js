@@ -428,6 +428,37 @@
     }
   }
 
+  const norm = (v) => String(v || "").split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+  const presetKey = (p) => ["brand", "material", "name"].map((k) => norm(p[k])).join("|");
+  const PRESET_LABELS = {
+    nozzle_temp: "Nozzle", bed_temp: "Bed", net_weight_g: "Net weight", spool_weight_g: "Empty spool",
+    density_g_cm3: "Density", diameter_mm: "Diameter", colour_hex: "Colour", catalog_key: "Database link",
+    cfs_material_code: "CFS code", cfs_vendor_code: "CFS vendor", cfs_verified: "CFS checked", moisture_rate: "Moisture/day",
+  };
+
+  // human list of what importing `item` would change on preset `cur`
+  function presetDiffs(cur, item) {
+    const blank = (v) => v === null || v === undefined || v === "";
+    const same = (a, b) => (blank(a) && blank(b)) || String(a).toLowerCase() === String(b).toLowerCase() ||
+      (!isNaN(Number(a)) && !isNaN(Number(b)) && !blank(a) && !blank(b) && Number(a) === Number(b));
+    const show = (v) => (blank(v) ? "–" : String(v));
+    const out = [];
+    Object.entries(PRESET_LABELS).forEach(([k, label]) => {
+      if (k in item && !same(cur[k], item[k])) out.push(label + " " + show(cur[k]) + " → " + show(item[k]));
+    });
+    if ("orca" in item) {
+      const a = cur.orca || {};
+      const b = item.orca || {};
+      [...new Set([...Object.keys(a), ...Object.keys(b)])].forEach((k) => {
+        if (same(a[k], b[k])) return;
+        if (k === "notes") out.push("Notes changed");
+        else if (k === "inherits") out.push("Based on " + show(a[k]) + " → " + show(b[k]));
+        else out.push((ORCA_LABELS[k] || k).replace(/ \(.*\)$/, "") + " " + show(a[k]) + " → " + show(b[k]));
+      });
+    }
+    return out;
+  }
+
   async function handleImport(event) {
     const input = event.target;
     const file = input.files && input.files[0];
@@ -438,9 +469,39 @@
         if (data && Array.isArray(data.presets)) data = data.presets;
         else throw new Error("Import file must contain a JSON list of presets");
       }
-      const out = await SS.api("/api/presets/import", { method: "POST", body: data });
+      // presets that would overwrite an existing one (same brand + material + name) and
+      // actually change something: ask which to overwrite. New ones are always added.
+      const clash = [];
+      const fresh = [];
+      data.forEach((item, i) => {
+        const cur = presets.find((p) => presetKey(p) === presetKey(item));
+        if (!cur) return fresh.push(item);
+        const diffs = presetDiffs(cur, item);
+        if (diffs.length) clash.push({ i, item, cur, diffs });
+      });
+      let chosen = [];
+      if (clash.length) {
+        const pick = await askOverwrite({
+          title: "Overwrite existing presets?",
+          intro: (clash.length === 1 ? "1 preset in the file matches" : clash.length + " presets in the file match") +
+            " one you have and would change it. " + (fresh.length ? fresh.length + " new preset(s) get added either way." : ""),
+          items: clash.map((c) => ({
+            id: c.i,
+            swatch: { colour_hex: c.cur.colour_hex, colour_name: c.cur.name },
+            label: c.cur.name,
+            change: c.diffs.slice(0, 3).join(" · ") + (c.diffs.length > 3 ? " · +" + (c.diffs.length - 3) + " more" : ""),
+          })),
+        });
+        if (pick === null) { input.value = ""; return; }  // cancelled: nothing imported
+        chosen = clash.filter((c) => pick.includes(c.i)).map((c) => c.item);
+      }
+      const send = [...fresh, ...chosen];
       input.value = "";
-      SS.showInfo("Imported " + ((out && out.imported) || 0) + " preset(s).");
+      if (!send.length) { SS.showInfo("Nothing imported."); return; }
+      const out = await SS.api("/api/presets/import", { method: "POST", body: send });
+      const skipped = (out && out.skipped) || [];
+      SS.showInfo("Added " + ((out && out.imported) || 0) + ", updated " + ((out && out.updated) || 0) + " preset(s)." +
+        (skipped.length ? " Skipped: " + skipped.join("; ") : ""));
       await load();
     } catch (err) {
       SS.showError(err.message);

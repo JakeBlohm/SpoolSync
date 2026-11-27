@@ -235,11 +235,25 @@ def test_presets_export_import(client):
     item["name"] = "Imported Preset"
     r = client.post("/api/presets/import", json=[item])
     assert r.status_code == 200
-    assert r.json() == {"imported": 1}
+    assert r.json() == {"imported": 1, "updated": 0, "skipped": []}
 
     presets = client.get("/api/presets").json()
     assert len(presets) == 17
     assert any(p["name"] == "Imported Preset" for p in presets)
+
+
+def test_presets_import_updates_existing_instead_of_duplicating(client):
+    export = client.get("/api/presets/export").json()
+    item = dict(export[0])
+    item["nozzle_temp"] = 233
+    item["orca"] = {"flow_ratio": 0.97}
+    item["name"] = "  " + item["name"].upper() + " "          # same preset, different spacing/case
+    r = client.post("/api/presets/import", json=[item, {"name": "", "brand": "x", "material": "PLA"}])
+    assert r.json()["imported"] == 0 and r.json()["updated"] == 1 and len(r.json()["skipped"]) == 1
+    presets = client.get("/api/presets").json()
+    assert len(presets) == 16
+    p = next(p for p in presets if p["nozzle_temp"] == 233)
+    assert p["orca"]["flow_ratio"] == 0.97
 
 
 def test_prints_list(client):
@@ -392,7 +406,7 @@ def test_import_presets_direct(conn):
     item = dict(presets[0])
     item["name"] = "Direct Import Test"
     result = import_presets([item], conn)
-    assert result == {"imported": 1}
+    assert result == {"imported": 1, "updated": 0, "skipped": []}
 
 
 def test_list_prints_direct(conn):

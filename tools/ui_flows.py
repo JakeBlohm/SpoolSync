@@ -62,6 +62,34 @@ def main() -> int:
             if len(api("/api/presets")) != before + 1:
                 problems.append("adding a preset didn't create exactly one")
 
+            # presets: import asks before overwriting, never duplicates
+            import tempfile
+            page.goto(BASE + "/presets.html", wait_until="networkidle")
+            page.wait_for_timeout(600)
+            count = len(api("/api/presets"))
+            items = api("/api/presets/export")[:2]
+            items[0]["nozzle_temp"] = 199
+            items[1]["name"] = "Brand New From File"
+            path = Path(tempfile.mkdtemp()) / "presets.json"
+            path.write_text(json.dumps(items))
+            page.set_input_files("#import-file", str(path))
+            page.wait_for_timeout(1000)
+            if not page.is_visible("#dlg-overrides"):
+                problems.append("importing a changed preset didn't ask before overwriting")
+            else:
+                page.click("#ov-none")
+                page.wait_for_timeout(1200)
+                now = api("/api/presets")
+                if len(now) != count + 1 or any(p["nozzle_temp"] == 199 for p in now):
+                    problems.append("import with None should add only the new preset")
+                page.set_input_files("#import-file", str(path))
+                page.wait_for_timeout(1000)
+                page.click("#ov-all")
+                page.wait_for_timeout(1200)
+                now = api("/api/presets")
+                if len(now) != count + 1 or not any(p["nozzle_temp"] == 199 for p in now):
+                    problems.append("import with Overwrite all should update, not duplicate")
+
             # spools: multi-select bar
             page.goto(BASE + "/spools.html", wait_until="networkidle")
             page.wait_for_timeout(800)

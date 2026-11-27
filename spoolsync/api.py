@@ -507,15 +507,27 @@ def export_presets(conn=Depends(get_conn)) -> list[dict]:
 
 @router.post("/presets/import")
 def import_presets(items: list[dict], conn=Depends(get_conn)) -> dict:
-    imported = 0
+    """Import an exported list. A preset with the same brand + material + name as one that
+    exists updates it (its spools keep pointing at it); anything else is added."""
+    def key(p):
+        return tuple(" ".join(str(p.get(k) or "").split()).lower() for k in ("brand", "material", "name"))
+
+    existing = {key(p): p["id"] for p in inventory.list_presets(conn)}
+    imported = updated = 0
+    skipped = []
     for item in items:
-        data = {key: value for key, value in item.items() if key != "id"}
+        data = {k: v for k, v in item.items() if k not in ("id", "cfs", "spool_count")}
         try:
-            inventory.create_preset(conn, data)
-            imported += 1
-        except ValueError:
-            continue
-    return {"imported": imported}
+            if key(data) in existing:
+                inventory.update_preset(conn, existing[key(data)], data)
+                updated += 1
+            else:
+                new = inventory.create_preset(conn, data)
+                existing[key(data)] = new["id"]
+                imported += 1
+        except ValueError as e:
+            skipped.append(f"{data.get('name', '?')}: {e}")
+    return {"imported": imported, "updated": updated, "skipped": skipped}
 
 
 def _empty_slot(slot_no: int) -> dict:
