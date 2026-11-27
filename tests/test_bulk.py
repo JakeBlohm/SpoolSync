@@ -174,3 +174,20 @@ def test_colour_orca_settings_merge_over_the_preset(conn):
     assert blue["filament_cost"] == ["20"] and blue["filament_flow_ratio"] == ["0.95"]
     with pytest.raises(ValueError):
         inventory.set_colour_temps(conn, pid, [{"colour_hex": "#E53935", "orca": {"flow_ratio": "lots"}}])
+
+
+def test_new_orca_settings_and_notes_reach_the_profile(conn):
+    from spoolsync import inventory, orca
+    pid = inventory.list_presets(conn)[0]["id"]
+    inventory.update_preset(conn, pid, {"orca": {"fan_off_first_layers": 2, "overhang_fan": 90, "z_hop": 0.2,
+                                                "notes": "Glue stick on smooth PEI"}})
+    assert inventory.get_preset(conn, pid)["orca"]["notes"] == "Glue stick on smooth PEI"
+    inventory.create_spool(conn, pid, colour_hex="#E53935", colour_name="Red")
+    inventory.set_colour_temps(conn, pid, [{"colour_hex": "#E53935", "colour_name": "Red",
+                                            "orca": {"overhang_fan": 70, "notes": "ignored per colour"}}])
+    prof = next(p["json"] for p in orca.build(conn)["profiles"] if "Red" in p["name"])
+    assert prof["close_fan_the_first_x_layers"] == ["2"]
+    assert prof["overhang_fan_speed"] == ["70"]          # the colour's own
+    assert prof["filament_z_hop"] == ["0.2"]
+    assert prof["filament_notes"][0].startswith("Glue stick on smooth PEI\n\nMade by SpoolSync")
+    assert "notes" not in inventory.colour_temps(conn, pid)[0]["orca"]

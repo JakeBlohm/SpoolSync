@@ -756,7 +756,8 @@ def _colour_orca(value) -> dict:
         out = parse_tuning(value or "{}")
     except ValueError:
         return {}
-    out.pop("inherits", None)  # the base profile stays the preset's
+    out.pop("inherits", None)  # the base profile and notes stay the preset's
+    out.pop("notes", None)
     return out
 
 
@@ -803,6 +804,7 @@ def set_colour_temps(conn: sqlite3.Connection, preset_id: int, entries: list[dic
             bed = _temp(e.get("bed_temp"))
             orca = parse_tuning(e.get("orca") or {})
             orca.pop("inherits", None)
+            orca.pop("notes", None)
             if nozzle is None and bed is None and not orca:
                 continue
             conn.execute(

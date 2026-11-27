@@ -21,7 +21,8 @@
   ];
 
   const ORCA = ["first_layer_nozzle", "first_layer_bed", "flow_ratio", "pressure_advance", "max_volumetric_speed",
-    "cost_per_kg", "fan_min", "fan_max", "retraction_length", "retraction_speed"];
+    "cost_per_kg", "fan_min", "fan_max", "retraction_length", "retraction_speed",
+    "fan_off_first_layers", "overhang_fan", "z_hop"];
   let bases = [];
 
   function fillOrca(p) {
@@ -33,11 +34,13 @@
     if (o.inherits && !bases.includes(o.inherits)) sel.append(SS.el("option", { value: o.inherits }, o.inherits));
     sel.value = o.inherits || "";
     ORCA.forEach((k) => ($("o-" + k).value = o[k] === undefined || o[k] === null ? "" : String(o[k])));
+    $("o-notes").value = o.notes || "";
   }
 
   function readOrca() {
     const o = {};
     if ($("o-inherits").value) o.inherits = $("o-inherits").value;
+    if ($("o-notes").value.trim()) o.notes = $("o-notes").value.trim();
     ORCA.forEach((k) => {
       const v = $("o-" + k).value.trim();
       if (v !== "") o[k] = Number(v);
@@ -197,9 +200,10 @@
     max_volumetric_speed: "Max volumetric speed (mm³/s)", cost_per_kg: "Cost per kg",
     fan_min: "Fan min (%)", fan_max: "Fan max (%)",
     retraction_length: "Retraction length (mm)", retraction_speed: "Retraction speed (mm/s)",
+    fan_off_first_layers: "Fan off for first layers", overhang_fan: "Overhang & bridge fan (%)", z_hop: "Z-hop (mm)",
   };
   const ORCA_STEP = { flow_ratio: "0.001", pressure_advance: "0.001", max_volumetric_speed: "0.5",
-    cost_per_kg: "0.01", retraction_length: "0.05" };
+    cost_per_kg: "0.01", retraction_length: "0.05", z_hop: "0.05" };
 
   // what the preset itself has for a key right now (the inputs above), for placeholders/prompts
   function presetValue(key) {

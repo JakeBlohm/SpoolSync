@@ -54,7 +54,11 @@ TUNING = {
     "retraction_length": ("filament_retraction_length", "float"),
     "retraction_speed": ("filament_retraction_speed", "float"),
     "cost_per_kg": ("filament_cost", "float"),
+    "fan_off_first_layers": ("close_fan_the_first_x_layers", "int"),
+    "overhang_fan": ("overhang_fan_speed", "int"),
+    "z_hop": ("filament_z_hop", "float"),
 }
+NOTES_MAX = 2000
 PLATES = ("hot_plate_temp", "textured_plate_temp", "cool_plate_temp", "eng_plate_temp")
 
 
@@ -126,6 +130,8 @@ def parse_tuning(value) -> dict:
     out = {}
     if isinstance(data.get("inherits"), str) and data["inherits"].strip():
         out["inherits"] = data["inherits"].strip()
+    if isinstance(data.get("notes"), str) and data["notes"].strip():
+        out["notes"] = data["notes"].strip()[:NOTES_MAX]
     for key, (_, kind) in TUNING.items():
         v = data.get(key)
         if v is None or v == "":
@@ -168,7 +174,8 @@ def profile(name: str, preset: dict, colour_hex: str, finish: str, note: str) ->
         "default_filament_colour": [(colour_hex or "#FFFFFF").upper()],
         "filament_diameter": _s(float(preset.get("diameter_mm") or 1.75)),
         "filament_density": _s(float(preset.get("density_g_cm3") or 1.24)),
-        "filament_notes": [f"Made by SpoolSync - {note} (based on {base}). Change it on SpoolSync's Presets page; edits here get overwritten."],
+        "filament_notes": [(tuning["notes"] + "\n\n" if tuning.get("notes") else "") +
+                           f"Made by SpoolSync - {note} (based on {base}). Change it on SpoolSync's Presets page; edits here get overwritten."],
     })
     p["_base"] = base
     if preset.get("spool_weight_g"):
