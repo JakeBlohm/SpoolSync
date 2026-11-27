@@ -91,6 +91,16 @@ MIGRATIONS = [
       file TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, recorded_at TEXT, copied_at TEXT NOT NULL,
       print_id INTEGER REFERENCES prints(id));
     """
+    ,
+    """
+    -- Temperatures for one colour of a preset (blank = the preset's). Colour = hex (upper case)
+    -- + name (lower case, trimmed), the same key spools and Orca profiles are grouped by.
+    CREATE TABLE preset_colour_temps (id INTEGER PRIMARY KEY AUTOINCREMENT,
+      preset_id INTEGER NOT NULL REFERENCES presets(id) ON DELETE CASCADE,
+      colour_hex TEXT NOT NULL, colour_name TEXT NOT NULL DEFAULT '',
+      nozzle_temp INTEGER, bed_temp INTEGER,
+      UNIQUE (preset_id, colour_hex, colour_name));
+    """
 ]
 
 

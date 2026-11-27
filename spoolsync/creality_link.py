@@ -89,7 +89,8 @@ def material_payload(spool: dict, preset: dict | None, box_id: int = 0, slot_id:
         "vendor": str(spool.get("brand") or preset.get("brand") or "Generic")[:20],
         "color": to_creality_colour(spool.get("colour_hex") or "#FFFFFF"),
     }
-    nozzle = preset.get("nozzle_temp")
+    # the spool's colour can have its own temps (preset colour temps); else the preset's
+    nozzle = spool.get("nozzle_temp") or preset.get("nozzle_temp")
     if isinstance(nozzle, (int, float)) and nozzle > 0:
         payload["minTemp"] = int(nozzle) - 20
         payload["maxTemp"] = int(nozzle) + 20

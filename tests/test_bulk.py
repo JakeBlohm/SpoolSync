@@ -106,3 +106,46 @@ def test_preset_overrides_list_and_reset(client):
     assert client.get(f"/api/spools/{b}").json()["empty_spool_g"] == 250   # kept its own
     assert client.get(f"/api/spools/{c}").json()["empty_spool_g"] == 222
     assert client.get("/api/presets/9999/overrides").status_code == 404
+
+
+def test_colour_temps_apply_to_spools(client):
+    preset = client.get("/api/presets").json()[0]
+    pid = preset["id"]
+    client.patch(f"/api/presets/{pid}", json={"nozzle_temp": 220, "bed_temp": 60})
+    red = client.post("/api/spools", json={"preset_id": pid, "colour_hex": "#e53935", "colour_name": "Red "}).json()["id"]
+    blue = client.post("/api/spools", json={"preset_id": pid, "colour_hex": "#1E88E5", "colour_name": "Blue"}).json()["id"]
+
+    colours = client.get(f"/api/presets/{pid}/colour-temps").json()
+    assert {(c["colour_hex"], c["colour_name"]) for c in colours} >= {("#E53935", "Red"), ("#1E88E5", "Blue")}
+
+    r = client.put(f"/api/presets/{pid}/colour-temps",
+                   json=[{"colour_hex": "#E53935", "colour_name": "red", "nozzle_temp": 235},
+                         {"colour_hex": "#1E88E5", "colour_name": "Blue"}])   # no temps -> not stored
+    assert r.status_code == 200
+    red_s = client.get(f"/api/spools/{red}").json()
+    blue_s = client.get(f"/api/spools/{blue}").json()
+    assert (red_s["nozzle_temp"], red_s["bed_temp"], red_s["colour_temps"]) == (235, 60, True)
+    assert (blue_s["nozzle_temp"], blue_s["colour_temps"]) == (220, False)
+
+    # the preset changing still reaches colours without their own nozzle temp
+    client.patch(f"/api/presets/{pid}", json={"nozzle_temp": 225, "bed_temp": 65})
+    assert client.get(f"/api/spools/{blue}").json()["nozzle_temp"] == 225
+    assert client.get(f"/api/spools/{red}").json()["nozzle_temp"] == 235
+    assert client.get(f"/api/spools/{red}").json()["bed_temp"] == 65
+
+    from spoolsync.creality_link import material_payload
+    assert material_payload(red_s, preset)["minTemp"] == 215
+
+    assert client.put(f"/api/presets/{pid}/colour-temps", json=[{"colour_hex": "red"}]).status_code == 400
+    assert client.put("/api/presets/9999/colour-temps", json=[]).status_code == 404
+
+
+def test_orca_profile_uses_colour_temps(conn):
+    from spoolsync import inventory, orca
+    pid = inventory.list_presets(conn)[0]["id"]
+    inventory.create_spool(conn, pid, colour_hex="#E53935", colour_name="Red")
+    inventory.set_colour_temps(conn, pid, [{"colour_hex": "#E53935", "colour_name": "Red", "nozzle_temp": 241, "bed_temp": 71}])
+    built = orca.build(conn)
+    red = [p for p in built["profiles"] if "Red" in p["name"]]
+    assert red and red[0]["json"]["nozzle_temperature"] == ["241"]
+    assert red[0]["json"]["hot_plate_temp"] == ["71"]

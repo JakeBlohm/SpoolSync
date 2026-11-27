@@ -25,6 +25,9 @@ _SPOOL_FIELDS = (
     "empty_spool_g",
     "empty_spool_custom",
     "finish",
+    "nozzle_temp",
+    "bed_temp",
+    "colour_temps",
 )
 
 # Finishes the UI can draw over the colour swatch. A spool's own value wins; otherwise it's
@@ -68,9 +71,14 @@ _SPOOL_SELECT = """
         s.created_at,
         COALESCE(s.empty_spool_g, p.spool_weight_g) AS empty_spool_g,
         s.empty_spool_g IS NOT NULL AS empty_spool_custom,
-        s.finish
+        s.finish,
+        COALESCE(ct.nozzle_temp, p.nozzle_temp) AS nozzle_temp,
+        COALESCE(ct.bed_temp, p.bed_temp) AS bed_temp,
+        (ct.nozzle_temp IS NOT NULL OR ct.bed_temp IS NOT NULL) AS colour_temps
     FROM spools AS s
     JOIN presets AS p ON s.preset_id = p.id
+    LEFT JOIN preset_colour_temps AS ct ON ct.preset_id = s.preset_id
+        AND ct.colour_hex = UPPER(s.colour_hex) AND ct.colour_name = LOWER(TRIM(s.colour_name))
 """
 
 _PRESET_COLUMNS = (
@@ -141,6 +149,10 @@ def _spool_dict(row) -> dict:
         "empty_spool_custom": bool(row["empty_spool_custom"]),
         "finish": (row["finish"] or "") or guess_finish(preset_name, colour_name),
         "finish_custom": bool(row["finish"]),
+        # the colour's own temps if the preset sets any for it, else the preset's
+        "nozzle_temp": row["nozzle_temp"],
+        "bed_temp": row["bed_temp"],
+        "colour_temps": bool(row["colour_temps"]),
     }
 
 
@@ -729,3 +741,59 @@ def spool_usage(conn: sqlite3.Connection, spool_id: int, limit: int = 50) -> lis
         return [dict(row) for row in rows]
     columns = [description[0] for description in cursor.description]
     return [dict(zip(columns, row)) for row in rows]
+
+
+# ---- temperatures per colour -----------------------------------------------------------------
+def colour_key(colour_hex, colour_name) -> tuple[str, str]:
+    return (str(colour_hex or "").strip().upper(), " ".join(str(colour_name or "").split()).lower())
+
+
+def colour_temps(conn: sqlite3.Connection, preset_id: int) -> list[dict]:
+    """Every colour of this preset worth listing: colours of its spools (with counts) plus any
+    with their own temps. nozzle_temp/bed_temp None = uses the preset's."""
+    rows: dict[tuple, dict] = {}
+    for r in conn.execute(
+        "SELECT colour_hex, colour_name, archived FROM spools WHERE preset_id = ?", (preset_id,)
+    ):
+        key = colour_key(r["colour_hex"], r["colour_name"])
+        e = rows.setdefault(key, {"colour_hex": key[0], "colour_name": (r["colour_name"] or "").strip(),
+                                  "nozzle_temp": None, "bed_temp": None, "spools": 0, "archived": 0})
+        e["archived" if r["archived"] else "spools"] += 1
+    for r in conn.execute(
+        "SELECT colour_hex, colour_name, nozzle_temp, bed_temp FROM preset_colour_temps WHERE preset_id = ?",
+        (preset_id,),
+    ):
+        key = (r["colour_hex"], r["colour_name"])
+        e = rows.setdefault(key, {"colour_hex": key[0], "colour_name": r["colour_name"],
+                                  "spools": 0, "archived": 0})
+        e["nozzle_temp"], e["bed_temp"] = r["nozzle_temp"], r["bed_temp"]
+    return sorted(rows.values(), key=lambda e: (-e["spools"], e["colour_name"], e["colour_hex"]))
+
+
+def set_colour_temps(conn: sqlite3.Connection, preset_id: int, entries: list[dict]) -> list[dict]:
+    """Replace this preset's per-colour temps. An entry with neither temp set is removed."""
+    if get_preset(conn, preset_id) is None:
+        raise ValueError("unknown preset")
+    with conn:
+        conn.execute("DELETE FROM preset_colour_temps WHERE preset_id = ?", (preset_id,))
+        for e in entries:
+            hex_, name = colour_key(e.get("colour_hex"), e.get("colour_name"))
+            if not re.fullmatch(r"#[0-9A-F]{6}", hex_):
+                raise ValueError("bad colour " + hex_)
+            nozzle = _temp(e.get("nozzle_temp"))
+            bed = _temp(e.get("bed_temp"))
+            if nozzle is None and bed is None:
+                continue
+            conn.execute(
+                "INSERT OR REPLACE INTO preset_colour_temps (preset_id, colour_hex, colour_name, nozzle_temp, bed_temp) "
+                "VALUES (?, ?, ?, ?, ?)", (preset_id, hex_, name, nozzle, bed))
+    return colour_temps(conn, preset_id)
+
+
+def _temp(v):
+    if v is None or v == "":
+        return None
+    t = int(round(float(v)))
+    if not 0 <= t <= 500:
+        raise ValueError("temperature out of range")
+    return t

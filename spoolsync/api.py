@@ -421,6 +421,32 @@ def patch_preset(preset_id: int, fields: dict, conn=Depends(get_conn)) -> dict:
         raise HTTPException(400, message)
 
 
+class ColourTemp(BaseModel):
+    colour_hex: str
+    colour_name: str = ""
+    nozzle_temp: Optional[float] = None
+    bed_temp: Optional[float] = None
+
+
+@router.get("/presets/{preset_id}/colour-temps")
+def get_colour_temps(preset_id: int, conn=Depends(get_conn)) -> list[dict]:
+    """Colours of this preset (from its spools, plus any with their own temps)."""
+    if inventory.get_preset(conn, preset_id) is None:
+        raise HTTPException(404, "preset not found")
+    return inventory.colour_temps(conn, preset_id)
+
+
+@router.put("/presets/{preset_id}/colour-temps")
+def put_colour_temps(preset_id: int, body: list[ColourTemp], conn=Depends(get_conn)) -> list[dict]:
+    """Replace the per-colour temps (entries with no temps = use the preset's)."""
+    try:
+        return inventory.set_colour_temps(conn, preset_id, [e.model_dump() for e in body])
+    except ValueError as e:
+        if str(e) == "unknown preset":
+            raise HTTPException(404, "preset not found")
+        raise HTTPException(400, str(e))
+
+
 @router.get("/presets/{preset_id}/overrides")
 def preset_overrides(preset_id: int, conn=Depends(get_conn)) -> list[dict]:
     """Spools of this preset that keep their own value instead of the preset's (today only

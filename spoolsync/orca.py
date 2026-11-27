@@ -197,6 +197,17 @@ def profile(name: str, preset: dict, colour_hex: str, finish: str, note: str) ->
 EMPTY_PRESET = {"name": "Empty", "brand": "Generic", "material": "PLA", "density_g_cm3": 1.24}
 
 
+def _with_spool_temps(preset: dict, spool: dict | None) -> dict:
+    """The preset as one spool sees it: its colour may have its own temps."""
+    if not spool:
+        return preset
+    out = dict(preset)
+    for key in ("nozzle_temp", "bed_temp"):
+        if spool.get(key) is not None:
+            out[key] = spool[key]
+    return out
+
+
 def info_text(base: str) -> str:
     # standalone preset: no parent, so no base_id
     return f"sync_info = create\nuser_id = \nsetting_id = \nbase_id = \nupdated_time = {int(time.time())}\n"
@@ -227,7 +238,7 @@ def build(conn: sqlite3.Connection) -> dict:
             name = _safe(f"{name} {hex_.lstrip('#')}")
         used.add(name.lower())
         note = f"{g['count']} spool(s) in stock"
-        profiles.append(profile(name, preset, hex_, finish, note))
+        profiles.append(profile(name, _with_spool_temps(preset, s), hex_, finish, note))
         for sid in g["ids"]:
             spool_profile[sid] = PREFIX + name
 
@@ -241,7 +252,7 @@ def build(conn: sqlite3.Connection) -> dict:
         spool = inventory.get_spool(conn, spool_id) if spool_id else None
         if spool and spool["preset_id"] in presets:
             label = f"{spool['colour_name'] or ''} {presets[spool['preset_id']]['name']}".strip()
-            return profile(name, presets[spool["preset_id"]], spool["colour_hex"], spool["finish"],
+            return profile(name, _with_spool_temps(presets[spool["preset_id"]], spool), spool["colour_hex"], spool["finish"],
                            f"{where}: {label} (roll #{spool['id']})")
         return profile(name, EMPTY_PRESET, "#808080", "", f"{where} is empty - load a spool in SpoolSync")
 

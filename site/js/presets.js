@@ -185,7 +185,64 @@
     lookup.reset();
     catalogKey = (p && p.catalog_key) || "";
     showLink();
+    loadColourTemps(p);
     $("dlg-preset").showModal();
+  }
+
+  // ---- temperatures per colour --------------------------------------------------------------
+  let colourTemps = [];  // [{colour_hex, colour_name, nozzle_temp, bed_temp, spools, archived, inputs}]
+
+  async function loadColourTemps(p) {
+    const box = $("colour-temps-box");
+    const list = $("ct-list");
+    list.textContent = "";
+    colourTemps = [];
+    box.hidden = !p;
+    if (!p) return;
+    try {
+      colourTemps = await SS.api("/api/presets/" + p.id + "/colour-temps");
+    } catch (err) {
+      SS.showError(err.message);
+      return;
+    }
+    if (!colourTemps.length) {
+      list.append(SS.el("p", { class: "meta" }, "No spools of this preset yet - colours show up here once you add some."));
+      return;
+    }
+    list.append(SS.el("div", { class: "ct-row ct-head" }, SS.el("span", {}), SS.el("span", {}, "Colour"),
+      SS.el("span", {}, "Nozzle °C"), SS.el("span", {}, "Bed °C")));
+    colourTemps.forEach((c) => {
+      const input = (v, ph) => {
+        const i = SS.el("input", { type: "number", step: "1", min: "0", max: "500", placeholder: ph });
+        if (v !== null && v !== undefined) i.value = String(v);
+        return i;
+      };
+      c.inputs = {
+        nozzle_temp: input(c.nozzle_temp, $("p-nozzle-temp").value || "preset"),
+        bed_temp: input(c.bed_temp, $("p-bed-temp").value || "preset"),
+      };
+      const count = c.spools ? c.spools + (c.spools === 1 ? " spool" : " spools") : (c.archived ? "archived only" : "no spools");
+      list.append(SS.el("div", { class: "ct-row" },
+        SS.swatch({ colour_hex: c.colour_hex, colour_name: c.colour_name }, "sm"),
+        SS.el("span", {}, c.colour_name ? SS.cap(c.colour_name) : c.colour_hex, SS.el("span", { class: "meta" }, " · " + count)),
+        c.inputs.nozzle_temp, c.inputs.bed_temp));
+    });
+    // placeholders follow the preset's temps as they're edited
+    ["p-nozzle-temp", "p-bed-temp"].forEach((id) => {
+      $(id).oninput = () => colourTemps.forEach((c) => {
+        const key = id === "p-nozzle-temp" ? "nozzle_temp" : "bed_temp";
+        if (c.inputs) c.inputs[key].placeholder = $(id).value || "preset";
+      });
+    });
+  }
+
+  function readColourTemps() {
+    return colourTemps.filter((c) => c.inputs).map((c) => ({
+      colour_hex: c.colour_hex,
+      colour_name: c.colour_name,
+      nozzle_temp: c.inputs.nozzle_temp.value === "" ? null : Number(c.inputs.nozzle_temp.value),
+      bed_temp: c.inputs.bed_temp.value === "" ? null : Number(c.inputs.bed_temp.value),
+    }));
   }
 
   async function submit(event) {
@@ -202,22 +259,61 @@
       else if (editing && (kind === "int")) body[key] = null;
     });
     let reset = [];
-    if (editing && body.spool_weight_g !== undefined && Number(body.spool_weight_g) !== Number(editing.spool_weight_g)) {
-      try {
-        const own = (await SS.api("/api/presets/" + editing.id + "/overrides"))
-          .filter((o) => Number(o.empty_spool_g) !== Number(body.spool_weight_g));
-        if (own.length) {
-          const choice = await askOverrides(own, body.spool_weight_g);
-          if (choice === null) return;  // cancelled: nothing saved, the edit dialog stays open
-          reset = choice;
+    const temps = readColourTemps();
+    if (editing) {
+      // colours with their own temps that differ from a preset temp being changed
+      const changed = [["nozzle_temp", "Nozzle"], ["bed_temp", "Bed"]].filter(([k]) =>
+        body[k] !== undefined && body[k] !== null && Number(body[k]) !== Number(editing[k]));
+      const affected = temps.map((c, i) => {
+        const diffs = changed.filter(([k]) => c[k] !== null && Number(c[k]) !== Number(body[k]));
+        return diffs.length ? { id: i, c, diffs } : null;
+      }).filter(Boolean);
+      if (affected.length) {
+        const choice = await askOverwrite({
+          title: "Overwrite colours' own temps?",
+          intro: (affected.length === 1 ? "1 colour has its" : affected.length + " colours have their") +
+            " own temperature. Should " + (affected.length === 1 ? "it" : "they") + " use the preset's new one instead?",
+          items: affected.map((a) => ({
+            id: a.id,
+            swatch: { colour_hex: a.c.colour_hex, colour_name: a.c.colour_name },
+            label: a.c.colour_name ? SS.cap(a.c.colour_name) : a.c.colour_hex,
+            change: a.diffs.map(([k, name]) => name + " " + a.c[k] + " → " + body[k] + " °C").join(" · "),
+          })),
+        });
+        if (choice === null) return;  // cancelled: nothing saved, the edit dialog stays open
+        choice.forEach((i) => affected.find((a) => a.id === i).diffs.forEach(([k]) => { temps[i][k] = null; }));
+      }
+      if (body.spool_weight_g !== undefined && Number(body.spool_weight_g) !== Number(editing.spool_weight_g)) {
+        try {
+          const own = (await SS.api("/api/presets/" + editing.id + "/overrides"))
+            .filter((o) => Number(o.empty_spool_g) !== Number(body.spool_weight_g));
+          if (own.length) {
+            const choice = await askOverwrite({
+              title: "Overwrite spools' own weights?",
+              intro: (own.length === 1 ? "1 spool has its" : own.length + " spools have their") +
+                " own empty-spool weight from weighing. Should " + (own.length === 1 ? "it" : "they") +
+                " use the preset's new " + Math.round(body.spool_weight_g) + " g instead?",
+              items: own.map((o) => ({
+                id: o.id,
+                swatch: { colour_hex: o.colour_hex, colour_name: o.colour_name },
+                label: "#" + o.id + " " + (o.colour_name || "") + (o.archived ? " (archived)" : ""),
+                change: Math.round(o.empty_spool_g) + " g → " + Math.round(body.spool_weight_g) + " g",
+              })),
+            });
+            if (choice === null) return;
+            reset = choice;
+          }
+        } catch (err) {
+          SS.showError(err.message);
+          return;
         }
-      } catch (err) {
-        SS.showError(err.message);
-        return;
       }
     }
     try {
       if (editing) await SS.api("/api/presets/" + editing.id, { method: "PATCH", body });
+      if (editing && colourTemps.length) {
+        await SS.api("/api/presets/" + editing.id + "/colour-temps", { method: "PUT", body: temps });
+      }
       if (editing && reset.length) {
         await SS.api("/api/presets/" + editing.id + "/reset-overrides", { method: "POST", body: { ids: reset } });
       }
@@ -230,28 +326,22 @@
     }
   }
 
-  // Spools with their own weighed empty-spool weight: ask which should take the preset's new
-  // one. Resolves to the ids to overwrite ([] = none) or null when cancelled.
-  function askOverrides(own, newWeight) {
+  // "Overwrite these?" with a ticked list. Resolves to the chosen ids ([] = none) or null
+  // when cancelled. items: [{id, swatch, label, change}]
+  function askOverwrite({ title, intro, items }) {
     const dlg = $("dlg-overrides");
     const list = $("ov-list");
     list.textContent = "";
-    $("ov-intro").textContent = (own.length === 1 ? "1 spool has its" : own.length + " spools have their") +
-      " own empty-spool weight from weighing. Should " + (own.length === 1 ? "it" : "they") +
-      " use the preset's new " + Math.round(newWeight) + " g instead?";
-    const boxes = own.map((o) => {
+    $("ov-title").textContent = title;
+    $("ov-intro").textContent = intro;
+    const boxes = items.map((it) => {
       const box = SS.el("input", { type: "checkbox", checked: true });
-      box.dataset.id = o.id;
-      const row = SS.el("label", { class: "ov-row" }, box,
-        SS.swatch({ colour_hex: o.colour_hex, colour_name: o.colour_name }, "sm"),
-        SS.el("span", {}, "#" + o.id + " " + (o.colour_name || "") + (o.archived ? " (archived)" : "")),
-        SS.el("span", { class: "meta mono" }, Math.round(o.empty_spool_g) + " g → " + Math.round(newWeight) + " g"));
-      list.append(row);
+      box.dataset.id = it.id;
+      list.append(SS.el("label", { class: "ov-row" }, box, SS.swatch(it.swatch, "sm"),
+        SS.el("span", {}, it.label), SS.el("span", { class: "meta mono" }, it.change)));
       return box;
     });
     const toggle = $("ov-toggle");
-    toggle.checked = true;
-    toggle.indeterminate = false;
     const syncToggle = () => {
       const n = boxes.filter((b) => b.checked).length;
       toggle.checked = n === boxes.length;
@@ -263,7 +353,7 @@
     syncToggle();
     return new Promise((resolve) => {
       const done = (value) => { dlg.onclose = null; dlg.close(); resolve(value); };
-      $("ov-all").onclick = () => done(own.map((o) => o.id));
+      $("ov-all").onclick = () => done(items.map((it) => it.id));
       $("ov-selected").onclick = () => done(boxes.filter((b) => b.checked).map((b) => Number(b.dataset.id)));
       $("ov-none").onclick = () => done([]);
       $("ov-cancel").onclick = () => done(null);

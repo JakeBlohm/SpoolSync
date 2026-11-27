@@ -70,6 +70,11 @@
         <label class="check-row" style="align-self:end"><input type="checkbox" id="p-verified"> CFS code checked on my printer</label>
         <p class="meta full" id="cfs-auto-note"></p>
       </div>
+      <fieldset class="colour-temps" id="colour-temps-box" hidden>
+        <legend>Temperatures per colour <span class="meta">(blank = the preset's temps above)</span></legend>
+        <div class="ct-list" id="ct-list"></div>
+        <p class="meta" id="ct-note">Some colours print better hotter or cooler. Spools of a colour use its temps - in Orca and when loading on the printer.</p>
+      </fieldset>
       <fieldset class="orca-tuning">
         <legend>Orca settings <span class="meta">(blank = Orca's default for the base profile)</span></legend>
         <div class="form-grid">
@@ -99,7 +104,7 @@
   </dialog>
 
   <dialog id="dlg-overrides">
-    <h2>Overwrite spools' own weights?</h2>
+    <h2 id="ov-title">Overwrite?</h2>
     <p class="meta" id="ov-intro"></p>
     <label class="ov-all"><input type="checkbox" id="ov-toggle" checked> Select all</label>
     <div class="ov-list" id="ov-list"></div>
