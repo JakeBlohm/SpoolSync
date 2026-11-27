@@ -1,0 +1,89 @@
+"""Bulk move / archive / delete from the Spools page (multi-select)."""
+from __future__ import annotations
+
+import pytest
+
+from spoolsync import inventory
+from spoolsync import storage
+
+
+def _slot_of(conn, spool_id):
+    row = conn.execute("SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone()
+    return row["id"] if row else None
+
+
+def _slots(group):
+    return [s["id"] for s in group["slots"]]
+
+
+def _group(conn, name):
+    return next(g for g in storage.list_storage(conn)["groups"] if g["name"] == name)
+
+
+def test_bulk_fills_empty_slots_from_the_chosen_one(conn):
+    storage.create_group(conn, "S4", 4)
+    s4 = _slots(_group(conn, "S4"))
+    a, b, c, d = (inventory.create_spool(conn, 1)["id"] for _ in range(4))
+    storage.move_spool(conn, d, s4[1])            # slot 2 already taken by another spool
+    moved = storage.bulk_move(conn, [a, b], s4[2])  # start at slot 3
+    assert moved == [a, b]
+    assert _slot_of(conn, a) == s4[2] and _slot_of(conn, b) == s4[3]
+    assert _slot_of(conn, d) == s4[1]             # nobody swapped out
+    storage.bulk_move(conn, [c], s4[3])           # slot 4 full -> wraps round to slot 1
+    assert _slot_of(conn, c) == s4[0]
+
+
+def test_bulk_keeps_spools_already_in_the_group(conn):
+    storage.create_group(conn, "S4", 2)
+    s4 = _slots(_group(conn, "S4"))
+    a, b = (inventory.create_spool(conn, 1)["id"] for _ in range(2))
+    storage.move_spool(conn, a, s4[1])
+    assert storage.bulk_move(conn, [a, b], s4[0]) == [b]
+    assert _slot_of(conn, a) == s4[1] and _slot_of(conn, b) == s4[0]
+
+
+def test_bulk_refuses_when_not_enough_room_and_moves_nothing(conn):
+    storage.create_group(conn, "S4", 1)
+    s4 = _slots(_group(conn, "S4"))
+    a, b = (inventory.create_spool(conn, 1)["id"] for _ in range(2))
+    with pytest.raises(ValueError, match="1 empty slot"):
+        storage.bulk_move(conn, [a, b], s4[0])
+    assert _slot_of(conn, a) is None and _slot_of(conn, b) is None
+
+
+def test_bulk_standalone_slot_takes_one(conn):
+    slot = storage.create_slot(conn, "TPU holder")
+    a, b = (inventory.create_spool(conn, 1)["id"] for _ in range(2))
+    with pytest.raises(ValueError, match="standalone"):
+        storage.bulk_move(conn, [a, b], slot["id"])
+    storage.bulk_move(conn, [a], slot["id"])
+    assert _slot_of(conn, a) == slot["id"]
+
+
+def test_bulk_to_shelf_and_unplaced(conn):
+    shelf = storage.create_group(conn, "Shelf", slotless=True)
+    ids = [inventory.create_spool(conn, 1)["id"] for _ in range(3)]
+    storage.bulk_move(conn, ids, None, group_id=shelf["id"])
+    assert all(_slot_of(conn, i) is not None for i in ids)
+    storage.bulk_move(conn, ids, None)
+    assert all(_slot_of(conn, i) is None for i in ids)
+
+
+def test_bulk_api_archive_delete_and_move(client):
+    ids = [client.post("/api/spools", json={"preset_id": 1}).json()["id"] for _ in range(3)]
+    g = client.post("/api/storage/groups", json={"name": "Rack", "slots": 3}).json()
+    rack = client.get("/api/storage").json()["groups"]
+    first = next(x for x in rack if x["id"] == g["id"])["slots"][0]["id"]
+    r = client.post("/api/spools/bulk", json={"ids": ids, "action": "move", "slot_id": first})
+    assert r.status_code == 200 and r.json()["done"] == ids
+
+    r = client.post("/api/spools/bulk", json={"ids": ids[:2], "action": "archive"})
+    assert r.json() == {"done": ids[:2], "errors": {}}
+    assert all(client.get(f"/api/spools/{i}").json()["archived"] for i in ids[:2])
+
+    r = client.post("/api/spools/bulk", json={"ids": [ids[2], 9999], "action": "delete"})
+    assert r.json()["done"] == [ids[2]] and "9999" in r.json()["errors"]
+    assert client.get(f"/api/spools/{ids[2]}").status_code == 404
+
+    assert client.post("/api/spools/bulk", json={"ids": [], "action": "delete"}).status_code == 400
+    assert client.post("/api/spools/bulk", json={"ids": ids, "action": "explode"}).status_code == 400

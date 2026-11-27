@@ -341,6 +341,44 @@ def delete_spool(spool_id: int, permanent: int = Query(0), conn=Depends(get_conn
         raise HTTPException(400, str(e))
 
 
+class BulkBody(BaseModel):
+    ids: list[int]
+    action: str  # "move" | "archive" | "delete"
+    slot_id: Optional[int] = None
+    group_id: Optional[int] = None
+
+
+@router.post("/spools/bulk")
+def bulk_spools(body: BulkBody, conn=Depends(get_conn)) -> dict:
+    """Move, archive or delete (for good) several spools at once. Move is all-or-nothing;
+    archive/delete report per spool what couldn't be done."""
+    ids = list(dict.fromkeys(body.ids))
+    if not ids:
+        raise HTTPException(400, "no spools chosen")
+    if body.action == "move":
+        try:
+            moved = storage.bulk_move(conn, ids, body.slot_id, group_id=body.group_id)
+        except ValueError as e:
+            raise _storage_http_error(e)
+        return {"done": moved, "errors": {}}
+    if body.action not in ("archive", "delete"):
+        raise HTTPException(400, "unknown action")
+    done, errors = [], {}
+    for sid in ids:
+        if inventory.get_spool(conn, sid) is None:
+            errors[str(sid)] = "spool not found"
+            continue
+        try:
+            if body.action == "delete":
+                inventory.delete_spool(conn, sid)
+            else:
+                inventory.archive_spool(conn, sid)
+            done.append(sid)
+        except ValueError as e:
+            errors[str(sid)] = str(e)
+    return {"done": done, "errors": errors}
+
+
 @router.post("/spools/{spool_id}/clone", status_code=201)
 def clone_spool(spool_id: int, body: MoveBody | None = None, conn=Depends(get_conn)) -> dict:
     """A new full spool like this one; optionally put straight into a storage place."""

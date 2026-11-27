@@ -471,6 +471,61 @@ def move_spool(
     }
 
 
+def plan_bulk_move(conn: sqlite3.Connection, spool_ids: list[int], slot_id=None, group_id=None) -> list:
+    """Where each spool goes when several are moved at once: [(spool_id, slot_id | None,
+    group_id | None)]. Never swaps anyone out:
+    - unplaced or a slotless group: every spool goes there;
+    - a slot in a group with slots: spools already in that group stay put, the rest fill the
+      group's empty slots starting at the chosen one (wrapping round);
+    - a standalone slot: only one spool fits.
+    Raises ValueError (nothing moved) if they don't fit."""
+    ids = list(dict.fromkeys(int(i) for i in spool_ids))
+    if not ids:
+        raise ValueError("no spools chosen")
+    for sid in ids:
+        if inventory.get_spool(conn, sid) is None:
+            raise ValueError("spool not found")
+    if group_id is not None:
+        group = _group_row(conn, group_id)
+        if group is None:
+            raise ValueError("group not found")
+        if not group["slotless"]:
+            raise ValueError("choose a slot in that group")
+        return [(sid, None, group_id) for sid in ids]
+    if slot_id is None:
+        return [(sid, None, None) for sid in ids]
+
+    start = conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots WHERE id = ?", (slot_id,)).fetchone()
+    if start is None:
+        raise ValueError("unknown slot")
+    if start["group_id"] is None:
+        if len(ids) > 1:
+            raise ValueError("a standalone slot holds one spool - choose a group for several")
+        return [(ids[0], slot_id, None)]
+
+    slots = conn.execute(
+        f"SELECT {_SLOT_COLS} FROM storage_slots WHERE group_id = ? ORDER BY position, id", (start["group_id"],)
+    ).fetchall()
+    i = next(n for n, s in enumerate(slots) if s["id"] == slot_id)
+    ordered = slots[i:] + slots[:i]
+    already = {s["spool_id"] for s in slots if s["spool_id"] in ids}
+    to_place = [sid for sid in ids if sid not in already]
+    free = [s["id"] for s in ordered if s["spool_id"] is None]
+    if len(free) < len(to_place):
+        name = _group_row(conn, start["group_id"])["name"]
+        raise ValueError(f"{name} has {len(free)} empty slot(s) for {len(to_place)} spool(s)")
+    return [(sid, free[n], None) for n, sid in enumerate(to_place)]
+
+
+def bulk_move(conn: sqlite3.Connection, spool_ids: list[int], slot_id=None, group_id=None,
+              now: datetime | None = None) -> list[int]:
+    """Move several spools (see plan_bulk_move). Returns the ids that moved."""
+    plan = plan_bulk_move(conn, spool_ids, slot_id, group_id)
+    for sid, target_slot, target_group in plan:
+        move_spool(conn, sid, target_slot, now=now, group_id=target_group)
+    return [sid for sid, _, _ in plan]
+
+
 def _all_slot_rows(conn: sqlite3.Connection):
     rows = []
     for row in conn.execute(f"SELECT {_SLOT_COLS} FROM storage_slots ORDER BY group_id, position, id"):

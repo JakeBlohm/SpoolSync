@@ -292,7 +292,15 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 .stock-item .si-amt { color: var(--muted); font-variant-numeric: tabular-nums; }
 .stock-item .si-count { font-size: 12px; background: var(--surface); border-radius: 99px; padding: 0 7px; color: var(--muted); }
 
-.spool-table td.c-chip { width: 64px; }
+.spool-table td.c-chip { width: 92px; white-space: nowrap; }
+.spool-table td.c-chip .sel-one { margin: 0 10px 0 0; vertical-align: middle; }
+.spool-table input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.spool-table tr.group-row .sel-group { margin: 0 10px 0 0; vertical-align: middle; }
+.spool-table tr.selected { background: var(--accent-soft); }
+.bulk-bar { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--surface-2); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.bulk-bar[hidden] { display: none; }
+.bulk-bar #bulk-count { font-weight: 600; }
+.bulk-bar .spacer { flex: 1; }
 .spool-table .type-main { font-weight: 600; }
 .spool-table .rem { min-width: 140px; }
 .spool-table .rem .bar { margin-top: 5px; }
@@ -304,9 +312,10 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 @media (max-width: 760px) {
   .spool-table thead { display: none; }
   .spool-table, .spool-table tbody, .spool-table tr, .spool-table td { display: block; }
-  .spool-table tr { display: grid; grid-template-columns: 60px 1fr auto; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--border); }
+  .spool-table tr { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; padding: 12px; border-bottom: 1px solid var(--border); }
   .spool-table td { border: 0; padding: 0; }
-  .spool-table td.c-chip { grid-row: span 3; width: auto; }
+  .spool-table td.c-chip { grid-row: span 3; width: auto; display: flex; align-items: flex-start; gap: 8px; }
+  .spool-table td.c-chip .sel-one { margin: 4px 0 0; }
   .spool-table tr.group-row { display: block; padding: 0; border-bottom: 0; }
   .spool-table tr.group-row td { display: block; padding: 7px 12px; }
   .spool-table td.actions { grid-column: 1 / -1; text-align: left; margin-top: 8px; }

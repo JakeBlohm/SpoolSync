@@ -10,6 +10,8 @@
   let editPicker = null;
   let movePicker = null;
   let searchTimer = null;
+  const selected = new Set();  // spool ids ticked for bulk actions
+  let bulkMove = null;        // ids being moved together
 
   const $ = (id) => document.getElementById(id);
 
@@ -165,6 +167,9 @@
   function renderTable() {
     const tbody = $("spools-tbody");
     tbody.textContent = "";
+    const shown = new Set(spools.map((s) => Number(s.id)));
+    [...selected].forEach((id) => { if (!shown.has(id)) selected.delete(id); });
+    updateBulkBar();
     if (!spools.length) {
       tbody.append(SS.el("tr", {}, SS.el("td", { colspan: "6", class: "empty-state" }, $("filter-archived").checked ? "No archived spools" : "No spools match")));
       return;
@@ -173,6 +178,7 @@
       tbody.append(groupRow(g));
       g.spools.forEach((s) => tbody.append(row(s)));
     });
+    syncChecks();
   }
 
   // ---- sorting + material groups -----------------------------------------------------------
@@ -215,7 +221,14 @@
 
   function groupRow(g) {
     const td = SS.el("td", { colspan: "6" });
-    td.append(
+    const ids = g.spools.map((s) => Number(s.id));
+    const box = SS.el("input", { type: "checkbox", class: "sel-group", title: "Select all " + g.name, "aria-label": "Select all " + g.name });
+    box.dataset.ids = ids.join(",");
+    box.addEventListener("change", () => {
+      ids.forEach((id) => (box.checked ? selected.add(id) : selected.delete(id)));
+      syncChecks();
+    });
+    td.append(box,
       SS.el("span", { class: "group-name" }, g.name),
       SS.el("span", { class: "meta" }, g.spools.length + (g.spools.length === 1 ? " spool" : " spools") + " · " + SS.kg(g.grams))
     );
@@ -276,7 +289,15 @@
       );
     }
 
-    tr.append(SS.el("td", { class: "c-chip" }, SS.swatch(s, "lg")), type, SS.el("td", {}, s.brand || ""), rem, loc, SS.el("td", { class: "actions" }, actions));
+    const pick = SS.el("input", { type: "checkbox", class: "sel-one", "aria-label": "Select " + fullName(s) });
+    pick.dataset.id = s.id;
+    pick.checked = selected.has(Number(s.id));
+    pick.addEventListener("change", () => {
+      pick.checked ? selected.add(Number(s.id)) : selected.delete(Number(s.id));
+      syncChecks();
+    });
+    if (selected.has(Number(s.id))) tr.classList.add("selected");
+    tr.append(SS.el("td", { class: "c-chip" }, pick, SS.swatch(s, "lg")), type, SS.el("td", {}, s.brand || ""), rem, loc, SS.el("td", { class: "actions" }, actions));
     return tr;
   }
 
@@ -521,6 +542,8 @@
   // ---- move ------------------------------------------------------------------------------
   async function openMove(s) {
     moving = s;
+    bulkMove = null;
+    $("move-bulk-note").hidden = true;
     $("move-what").textContent = fullName(s);
     try {
       movePicker = await mountPicker("move-place", s);
@@ -530,7 +553,32 @@
     }
   }
 
+  async function openBulkMove() {
+    bulkMove = [...selected];
+    moving = null;
+    $("move-what").textContent = bulkMove.length + (bulkMove.length === 1 ? " spool" : " spools");
+    $("move-bulk-note").hidden = false;
+    try {
+      movePicker = await mountPicker("move-place", null);
+      $("move-dialog").showModal();
+    } catch (err) {
+      SS.showError(err.message);
+    }
+  }
+
   async function submitMove() {
+    if (bulkMove && movePicker) {
+      try {
+        const r = await SS.api("/api/spools/bulk", { method: "POST", body: Object.assign({ ids: bulkMove, action: "move" }, movePicker.value()) });
+        $("move-dialog").close();
+        selected.clear();
+        await loadSpools();
+        SS.showInfo("Moved " + r.done.length + (r.done.length === 1 ? " spool." : " spools."));
+      } catch (err) {
+        SS.showError(err.message);
+      }
+      return;
+    }
     if (!moving || !movePicker) return;
     try {
       if (movePicker.changed()) {
@@ -543,6 +591,75 @@
     }
   }
 
+  // ---- multi-select ------------------------------------------------------------------------
+  function syncChecks() {
+    document.querySelectorAll("#spools-tbody .sel-one").forEach((b) => {
+      b.checked = selected.has(Number(b.dataset.id));
+      b.closest("tr").classList.toggle("selected", b.checked);
+    });
+    document.querySelectorAll("#spools-tbody .sel-group").forEach((b) => {
+      const ids = b.dataset.ids.split(",").map(Number);
+      const n = ids.filter((id) => selected.has(id)).length;
+      b.checked = n === ids.length;
+      b.indeterminate = n > 0 && n < ids.length;
+    });
+    updateBulkBar();
+  }
+
+  function updateBulkBar() {
+    const n = selected.size;
+    const all = $("sel-all");
+    all.checked = n > 0 && n === spools.length;
+    all.indeterminate = n > 0 && n < spools.length;
+    $("bulk-bar").hidden = n === 0;
+    $("bulk-count").textContent = n + " selected";
+    const archived = $("filter-archived").checked;
+    $("bulk-move").hidden = archived;
+    $("bulk-archive").hidden = archived;
+    $("bulk-restore").hidden = !archived;
+  }
+
+  function selectedSpools() {
+    return spools.filter((s) => selected.has(Number(s.id)));
+  }
+
+  function listNames(list) {
+    const names = list.slice(0, 8).map(fullName);
+    if (list.length > 8) names.push("… and " + (list.length - 8) + " more");
+    return names.join("\n");
+  }
+
+  async function bulkAction(action) {
+    const list = selectedSpools();
+    if (!list.length) return;
+    const count = list.length + (list.length === 1 ? " spool" : " spools");
+    const question = action === "delete"
+      ? "Delete " + count + " for good?\nTheir usage history goes too. This can't be undone.\n\n" + listNames(list)
+      : "Archive " + count + "? (You can restore them from the Archived filter.)\n\n" + listNames(list);
+    if (!window.confirm(question)) return;
+    let message = "";
+    await run(async () => {
+      const r = await SS.api("/api/spools/bulk", { method: "POST", body: { ids: list.map((s) => s.id), action } });
+      selected.clear();
+      const failed = Object.entries(r.errors || {});
+      const verb = action === "delete" ? "Deleted " : "Archived ";
+      message = verb + r.done.length + (r.done.length === 1 ? " spool" : " spools") +
+        (failed.length ? ". Not done: " + failed.map(([id, why]) => "#" + id + " (" + why + ")").join(", ") : ".");
+    });
+    if (message) SS.showInfo(message);
+  }
+
+  async function bulkRestore() {
+    const list = selectedSpools();
+    let ok = false;
+    await run(async () => {
+      for (const s of list) await SS.api("/api/spools/" + s.id, { method: "PATCH", body: { archived: 0 } });
+      selected.clear();
+      ok = true;
+    });
+    if (ok) SS.showInfo("Restored " + list.length + (list.length === 1 ? " spool." : " spools."));
+  }
+
   // ---- wiring ----------------------------------------------------------------------------
   function bindEvents() {
     $("filter-q").addEventListener("input", () => {
@@ -550,6 +667,17 @@
       searchTimer = setTimeout(reload, 200);
     });
     ["filter-material", "filter-brand", "filter-low", "filter-archived"].forEach((id) => $(id).addEventListener("change", reload));
+    $("sel-all").addEventListener("change", () => {
+      if ($("sel-all").checked) spools.forEach((s) => selected.add(Number(s.id)));
+      else selected.clear();
+      syncChecks();
+    });
+    $("bulk-move").addEventListener("click", openBulkMove);
+    $("bulk-archive").addEventListener("click", () => bulkAction("archive"));
+    $("bulk-delete").addEventListener("click", () => bulkAction("delete"));
+    $("bulk-restore").addEventListener("click", bulkRestore);
+    $("bulk-clear").addEventListener("click", () => { selected.clear(); syncChecks(); });
+    $("filter-archived").addEventListener("change", () => selected.clear());
     $("sort-by").addEventListener("change", () => {
       saveSortChoice();
       renderTable();

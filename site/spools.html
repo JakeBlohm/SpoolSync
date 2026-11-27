@@ -55,9 +55,19 @@
 
   <div class="table-wrap">
     <table class="spool-table">
-      <thead><tr><th></th><th>Type</th><th>Brand</th><th>Remaining</th><th>Location</th><th></th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="sel-all" title="Select all shown" aria-label="Select all shown"></th><th>Type</th><th>Brand</th><th>Remaining</th><th>Location</th><th></th></tr></thead>
       <tbody id="spools-tbody"></tbody>
     </table>
+  </div>
+
+  <div class="bulk-bar" id="bulk-bar" hidden>
+    <span id="bulk-count"></span>
+    <span class="spacer"></span>
+    <button type="button" class="btn small" id="bulk-move">Move</button>
+    <button type="button" class="btn small" id="bulk-archive">Archive</button>
+    <button type="button" class="btn small" id="bulk-restore" hidden>Restore</button>
+    <button type="button" class="btn small danger" id="bulk-delete">Delete</button>
+    <button type="button" class="btn small" id="bulk-clear">Clear</button>
   </div>
 
   <dialog id="dlg-add">
@@ -114,6 +124,7 @@
   <dialog id="move-dialog" data-spool-id="">
     <h2>Move spool</h2>
     <p class="meta" id="move-what"></p>
+    <p class="meta" id="move-bulk-note" hidden>Several spools fill that group's empty slots, starting at the slot you pick. Nobody gets swapped out.</p>
     <div id="move-place"></div>
     <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="move-cancel">Cancel</button><button type="button" class="btn primary" id="move-confirm">Move</button></div>
   </dialog>
