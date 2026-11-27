@@ -41,6 +41,7 @@ def main() -> int:
                     .get_by_role("button", name="Edit").click()
                 page.wait_for_timeout(600)
                 page.fill("#o-flow_ratio", flow)
+                page.fill("#p-dry-hours", "9")
                 page.locator("#dlg-preset button[type=submit]").click()
                 page.wait_for_timeout(1200)
             after = api("/api/presets")
@@ -49,6 +50,8 @@ def main() -> int:
             saved = next((p for p in after if p["id"] == target["id"]), {})
             if (saved.get("orca") or {}).get("flow_ratio") != 0.95:
                 problems.append("editing a preset didn't save the change")
+            if saved.get("dry_hours") != 9:
+                problems.append("hours to dry didn't save")
 
             # presets: add creates exactly one
             page.get_by_role("button", name="Add preset").click()

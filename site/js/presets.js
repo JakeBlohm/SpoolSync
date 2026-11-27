@@ -18,6 +18,7 @@
     ["p-cfs-material", "cfs_material_code", "code"],
     ["p-cfs-vendor", "cfs_vendor_code", "code"],
     ["p-moisture", "moisture_rate", "numnull"],
+    ["p-dry-hours", "dry_hours", "numnull"],
   ];
 
   const ORCA = ["first_layer_nozzle", "first_layer_bed", "flow_ratio", "pressure_advance", "max_volumetric_speed",
@@ -170,6 +171,9 @@
     FIELDS.forEach(([id, key]) => ($(id).value = src && src[key] !== null && src[key] !== undefined ? String(src[key]) : ""));
     $("p-colour").value = src && /^#[0-9a-f]{6}$/i.test(src.colour_hex || "") ? src.colour_hex.toLowerCase() : "#000000";
     $("p-verified").checked = !!(src && src.cfs_verified);
+    $("p-moisture").placeholder = src && src.moisture_rate_default
+      ? "default " + src.moisture_rate_default + " (~" + Math.round(1 / src.moisture_rate_default) + " days open)" : "material default";
+    $("p-dry-hours").placeholder = src && src.dry_hours_default ? "default " + src.dry_hours_default + " h" : "material default";
     fillOrca(src);
     $("p-cfs-material").placeholder = p && p.cfs && p.cfs.auto ? "Auto (" + p.cfs.material_code + ")" : "Auto";
     $("p-cfs-vendor").placeholder = p && p.cfs && p.cfs.auto ? "Auto (" + p.cfs.vendor_code + ")" : "Auto";
@@ -434,6 +438,7 @@
     nozzle_temp: "Nozzle", bed_temp: "Bed", net_weight_g: "Net weight", spool_weight_g: "Empty spool",
     density_g_cm3: "Density", diameter_mm: "Diameter", colour_hex: "Colour", catalog_key: "Database link",
     cfs_material_code: "CFS code", cfs_vendor_code: "CFS vendor", cfs_verified: "CFS checked", moisture_rate: "Moisture/day",
+    dry_hours: "Hours to dry",
   };
 
   // human list of what importing `item` would change on preset `cur`

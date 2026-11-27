@@ -66,7 +66,9 @@
         <label>Default colour <input type="color" id="p-colour" value="#000000"></label>
         <label>CFS material code <input type="text" id="p-cfs-material" maxlength="6"></label>
         <label>CFS vendor code <input type="text" id="p-cfs-vendor" maxlength="4"></label>
-        <label>Moisture per day <input type="number" id="p-moisture" step="0.01" min="0" placeholder="material default"></label>
+        <label>Moisture per day <input type="number" id="p-moisture" step="0.001" min="0" placeholder="material default"></label>
+        <label>Hours to dry <input type="number" id="p-dry-hours" step="0.5" min="0.5" max="48" placeholder="material default"></label>
+        <p class="meta full" id="moisture-note">Moisture per day: how fast an open spool heads to "needs drying" (1 = in a day). Hours to dry: how long the dryer takes from "needs drying" to dry.</p>
         <label class="check-row" style="align-self:end"><input type="checkbox" id="p-verified"> CFS code checked on my printer</label>
         <p class="meta full" id="cfs-auto-note"></p>
       </div>

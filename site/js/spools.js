@@ -273,7 +273,8 @@
     const top = SS.el("div", { class: "loc-main" }, label);
     if (place.feeding) top.append(" ", SS.el("span", { class: "badge feeding" }, "Feeding"));
     loc.append(top);
-    const moist = SS.el("div", { class: "meta" }, SS.moistureText(s) + (place.protection && place.protection !== "exposed" ? " · " + place.protection : ""));
+    const moist = SS.el("div", { class: "meta" }, SS.moistureText(s) + (place.protection && place.protection !== "exposed" ? " · " + place.protection : "") +
+      (s.dry_in_h ? " · dry in ~" + (s.dry_in_h < 1 ? Math.max(1, Math.round(s.dry_in_h * 60)) + " min" : Math.round(s.dry_in_h * 2) / 2 + " h") : ""));
     moist.title = s.moisture !== undefined ? "Moisture estimate: " + Math.round(s.moisture * 100) + "% of the needs-drying level" : "";
     loc.append(moist);
 

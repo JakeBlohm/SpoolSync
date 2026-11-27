@@ -197,6 +197,10 @@ def _spool_with_place(conn, spool: dict | None) -> dict | None:
     moisture_value = round(moisture.current(conn, enriched), 2)
     enriched["moisture"] = moisture_value
     enriched["moisture_status"] = moisture.status(moisture_value)
+    # in a dryer: about how long until it's dry
+    if (enriched["place"] or {}).get("protection") == "drying" and moisture_value > 0:
+        hours = moisture_value * moisture.dry_hours_for(inventory.get_preset(conn, spool["preset_id"]))
+        enriched["dry_in_h"] = round(hours, 1)
     return enriched
 
 
@@ -402,6 +406,9 @@ def list_presets(conn=Depends(get_conn)) -> list[dict]:
     counts = dict(conn.execute("SELECT preset_id, COUNT(*) FROM spools GROUP BY preset_id").fetchall())
     for preset in presets:
         preset["spool_count"] = counts.get(preset["id"], 0)
+        # what blank moisture / drying boxes mean for this material
+        preset["moisture_rate_default"] = round(moisture.rate_for({"material": preset["material"]}), 4)
+        preset["dry_hours_default"] = moisture.dry_hours_for({"material": preset["material"]})
     return presets
 
 

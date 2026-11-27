@@ -118,6 +118,11 @@ MIGRATIONS = [
     UPDATE spools SET colour_style = 'multi', finish = '' WHERE finish = 'rainbow';
     UPDATE preset_colours SET style = 'multi', finish = '' WHERE finish = 'rainbow';
     """
+    ,
+    """
+    -- hours a dryer takes from "needs drying" to dry (blank = the material's default)
+    ALTER TABLE presets ADD COLUMN dry_hours REAL;
+    """
 ]
 
 

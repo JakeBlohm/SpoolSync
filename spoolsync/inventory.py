@@ -144,6 +144,7 @@ _PRESET_COLUMNS = (
     "moisture_rate",
     "catalog_key",
     "orca",
+    "dry_hours",
 )
 
 
@@ -270,6 +271,8 @@ def create_preset(conn: sqlite3.Connection, data: dict) -> dict:
     values.setdefault("cfs_vendor_code", "")
     values.setdefault("cfs_verified", 0)
     values["cfs_verified"] = int(bool(values["cfs_verified"]))
+    if "dry_hours" in values:
+        values["dry_hours"] = _check_dry_hours(values["dry_hours"])
 
     columns = ", ".join(values)
     placeholders = ", ".join("?" for _ in values)
@@ -411,6 +414,18 @@ def create_spool(
         (cursor.lastrowid,),
     ).fetchone()
     return _spool_dict(row)
+
+
+def _check_dry_hours(value):
+    if value is None or value == "":
+        return None
+    try:
+        hours = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("dry_hours")
+    if not 0.5 <= hours <= 48:
+        raise ValueError("dry_hours must be 0.5-48")
+    return hours
 
 
 def _check_finish(value) -> str:
@@ -625,6 +640,8 @@ def update_preset(conn: sqlite3.Connection, preset_id: int, fields: dict) -> dic
         import json as _json
 
         other["orca"] = _json.dumps(parse_tuning(other["orca"] or {}))
+    if "dry_hours" in other:
+        other["dry_hours"] = _check_dry_hours(other["dry_hours"])
     if "colour_hex" in other and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(other["colour_hex"] or "")):
         raise ValueError("colour_hex")
     if codes:

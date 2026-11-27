@@ -19,8 +19,15 @@ MATERIAL_RATES = {
     "PVA": 1.0,
 }
 DEFAULT_RATE = 1 / 14
+# Hours in a dryer from "needs drying" (1.0) to dry (0), per material (blank on the preset).
+MATERIAL_DRY_HOURS = {
+    "PLA": 4, "PLA+": 4, "Silk PLA": 4,
+    "PETG": 8, "ABS": 4, "ASA": 4,
+    "TPU": 6, "PC": 8, "PA": 12, "Nylon": 12, "PVA": 8,
+}
+DEFAULT_DRY_HOURS = 6
 PROTECTION = {"exposed": 1.0, "container": 0.25, "sealed": 0.1}
-DRY_PER_HOUR = 0.25
+DRY_PER_HOUR = 1 / 4   # kept for callers that don't pass a preset (PLA-like)
 MAX_MOISTURE = 1.5
 
 
@@ -38,6 +45,18 @@ def _parse_dt(value: str | None, fallback: datetime) -> datetime:
     return datetime.fromisoformat(value)
 
 
+def _by_material(table: dict, material):
+    """Exact material, else its family: "PETG-CF" -> PETG, "PLA Matte" -> PLA."""
+    material = " ".join(str(material or "").split())
+    if material in table:
+        return table[material]
+    for sep in ("-", " "):
+        head = material.split(sep)[0]
+        if head in table:
+            return table[head]
+    return None
+
+
 def rate_for(preset: dict) -> float:
     if preset is None:
         return DEFAULT_RATE
@@ -46,17 +65,23 @@ def rate_for(preset: dict) -> float:
     if rate is not None:
         return float(rate)
 
-    material = preset.get("material")
-    if material in MATERIAL_RATES:
-        return MATERIAL_RATES[material]
-
-    return DEFAULT_RATE
+    found = _by_material(MATERIAL_RATES, preset.get("material"))
+    return found if found is not None else DEFAULT_RATE
 
 
-def advance(moisture: float, rate_per_day: float, protection: str, hours: float) -> float:
+def dry_hours_for(preset: dict | None) -> float:
+    if preset is not None and preset.get("dry_hours"):
+        return float(preset["dry_hours"])
+    found = _by_material(MATERIAL_DRY_HOURS, (preset or {}).get("material"))
+    return float(found if found is not None else DEFAULT_DRY_HOURS)
+
+
+def advance(moisture: float, rate_per_day: float, protection: str, hours: float,
+            dry_hours: float | None = None) -> float:
     hours = max(0.0, float(hours))
     if protection == "drying":
-        value = float(moisture) - DRY_PER_HOUR * hours
+        per_hour = 1.0 / dry_hours if dry_hours else DRY_PER_HOUR
+        value = float(moisture) - per_hour * hours
     else:
         multiplier = PROTECTION.get(protection, 1.0)
         value = float(moisture) + float(rate_per_day) * multiplier * hours / 24.0
@@ -116,6 +141,7 @@ def current(conn: sqlite3.Connection, spool: dict, now: datetime | None = None) 
         rate_for(preset),
         _protection_for(conn, spool_id),
         hours,
+        dry_hours_for(preset),
     )
 
 
