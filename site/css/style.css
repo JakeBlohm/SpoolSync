@@ -276,7 +276,11 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
 /* ---- spools page ------------------------------------------------------------------------ */
 .stock-card { margin-bottom: 18px; }
 .stock-card .card-head .meta { flex: 0 0 auto; }
-.stock-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-list { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.stock-group { border: 1px solid var(--border); border-radius: 14px; padding: 8px 10px 10px; background: var(--surface-2, transparent); }
+.stock-group .sg-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 7px; font-size: 13px; }
+.stock-group .sg-name { font-weight: 700; letter-spacing: .02em; }
+.stock-group .sg-items { display: flex; flex-wrap: wrap; gap: 8px; }
 .stock-item {
   display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px 6px 6px;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
@@ -348,6 +352,8 @@ dialog legend { font-size: 13px; font-weight: 600; color: var(--text); padding: 
   .file-table td.actions { grid-column: 1 / -1; text-align: left; }
   .file-table td.actions .btn-group { flex-wrap: wrap; justify-content: flex-start; }
   .stock-list { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+  .stock-group { flex: 0 0 auto; }
+  .stock-group .sg-items { flex-wrap: nowrap; }
   .stock-item { flex: 0 0 auto; }
 }
 .dropzone {

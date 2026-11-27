@@ -120,8 +120,23 @@
     const sorted = [...groups.values()].sort((a, b) =>
       String(a.sample.material).localeCompare(String(b.sample.material)) || b.grams - a.grams
     );
+    const bubbles = new Map();  // one rounded group per material
+    const bubbleFor = (material) => {
+      const name = material || "Other";
+      if (!bubbles.has(name)) {
+        const box = SS.el("div", { class: "stock-group" });
+        const head = SS.el("div", { class: "sg-head" }, SS.el("span", { class: "sg-name" }, name));
+        const items = SS.el("div", { class: "sg-items" });
+        box.append(head, items);
+        bubbles.set(name, { box, head, items, grams: 0, count: 0 });
+      }
+      return bubbles.get(name);
+    };
     sorted.forEach((g) => {
       const s = g.sample;
+      const bubble = bubbleFor(s.material);
+      bubble.grams += g.grams;
+      bubble.count += g.count;
       const item = SS.el("button", { type: "button", class: "stock-item" + (stockKey === g.key ? " on" : ""), title: "Show only these" });
       item.append(
         SS.swatch({ colour_hex: s.colour_hex, colour_name: SS.spoolColourName(s), finish: s.finish }, "md"),
@@ -133,8 +148,14 @@
         stockKey = stockKey === g.key ? null : g.key;
         reload();
       });
-      list.append(item);
+      bubble.items.append(item);
     });
+    [...bubbles.entries()]
+      .sort(([a], [b]) => (a === "Other") - (b === "Other") || a.localeCompare(b, undefined, { numeric: true }))
+      .forEach(([, b]) => {
+        b.head.append(SS.el("span", { class: "meta" }, (b.count === 1 ? "1 spool" : b.count + " spools") + " · " + SS.kg(b.grams)));
+        list.append(b.box);
+      });
     if (!sorted.length) list.append(SS.el("span", { class: "meta" }, "Nothing in stock yet - add a spool."));
     const total = allSpools.reduce((a, s) => a + (Number(s.remaining_g) || 0), 0);
     $("stock-total").textContent = allSpools.length + " spools · " + SS.kg(total) + (stockKey ? " · showing one group (click it again to clear)" : "");
