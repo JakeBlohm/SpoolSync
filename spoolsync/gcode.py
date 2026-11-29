@@ -7,6 +7,7 @@ _GRAMS_PATTERNS = (
     re.compile(r"^;\s*total filament weight \[g\]\s*:\s*(.+)$", re.MULTILINE | re.IGNORECASE),
 )
 _TYPES_RE = re.compile(r"^;\s*filament_type\s*=\s*(.+)$", re.MULTILINE | re.IGNORECASE)
+_NAMES_RE = re.compile(r"^;\s*filament_settings_id\s*=\s*(.+)$", re.MULTILINE | re.IGNORECASE)
 _COLOUR_RE = re.compile(r"^;\s*filament_colou?r\s*=\s*(.+)$", re.MULTILINE | re.IGNORECASE)
 
 
@@ -32,4 +33,7 @@ def parse_gcode_usage(text: str) -> dict:
     colour_match = _COLOUR_RE.search(text)
     colours = [part.strip().upper() for part in colour_match.group(1).split(";")] if colour_match else []
 
-    return {"grams": grams, "types": types, "colours": colours}
+    names_match = _NAMES_RE.search(text)
+    names = [part.strip().strip('"').strip() for part in names_match.group(1).split(";")] if names_match else []
+
+    return {"grams": grams, "types": types, "colours": colours, "names": names}

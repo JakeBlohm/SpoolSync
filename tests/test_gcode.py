@@ -46,4 +46,4 @@ def test_invalid_grams_value():
 
 def test_empty_string():
     result = parse_gcode_usage("")
-    assert result == {"grams": None, "types": [], "colours": []}
+    assert result == {"grams": None, "types": [], "colours": [], "names": []}

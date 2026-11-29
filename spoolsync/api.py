@@ -1044,7 +1044,7 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
 
     entries = []
     by_slot: dict[int, dict] = {}
-    slots_for = usage.map_filaments(conn, len(body.grams), body.types, body.colours)
+    slots_for = usage.map_filaments(conn, len(body.grams), body.types, body.colours, names=body.names)
 
     for index, grams in enumerate(body.grams):
         if grams <= 0:
