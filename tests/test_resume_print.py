@@ -92,6 +92,55 @@ def test_more_filaments_than_slots_map_to_matching_cfs_spool(conn):
     assert m[4] == 1 and m[5] == 4 and m[6] == 3
 
 
+def _cfs(conn, colours, names=None):
+    presets = inventory.list_presets(conn)
+    pla = next(p for p in presets if p["material"] == "PLA")
+    ids = []
+    for n, hex_ in enumerate(colours, start=1):
+        sp = inventory.create_spool(conn, pla["id"], colour_hex=hex_, remaining_g=500,
+                                    colour_name=(names or {}).get(n, ""))
+        conn.execute("INSERT OR REPLACE INTO slots (printer_id, slot_no, spool_id, present) VALUES (1, ?, ?, 1)",
+                     (n, sp["id"]))
+        ids.append(sp["id"])
+    conn.commit()
+    return ids
+
+
+def test_slice_colours_go_to_where_they_are_in_the_cfs(conn):
+    """Sliced with white as filament 3, but white is in 1B: it prints from 1B (Jess, 29 Nov)."""
+    from spoolsync.usage import map_filaments
+
+    _cfs(conn, ["#000000", "#FFFFFF", "#E53935", "#1E88E5"])
+    m = map_filaments(conn, 3, ["PLA"] * 3, ["#1E88E5", "#E53935", "#FFFFFF"])
+    assert m == {0: 4, 1: 3, 2: 2}
+
+
+def test_profile_name_beats_colour(conn):
+    from spoolsync.orca import build
+    from spoolsync.usage import map_filaments
+
+    ids = _cfs(conn, ["#FFFFFF", "#FEFEFE"], names={1: "Snow", 2: "Ivory"})
+    ivory = build(conn)["spool_profile"][ids[1]]
+    # colour alone is closest to 1A, but the slice used the Ivory profile
+    m = map_filaments(conn, 1, ["PLA"], ["#FFFFFF"], names=[ivory])
+    assert m == {0: 2}
+
+
+def test_same_colour_twice_shares_the_slot_and_unmatched_take_free_slots(conn):
+    from spoolsync.usage import map_filaments
+
+    _cfs(conn, ["#FFFFFF", "#000000"])
+    m = map_filaments(conn, 3, ["PLA"] * 3, ["#FFFFFF", "#FFFFFF", "#00FF00"])
+    assert m[0] == 1 and m[1] == 1 and m[2] == 2
+
+
+def test_gcode_names_are_read():
+    from spoolsync.gcode import parse_gcode_usage
+
+    u = parse_gcode_usage('; filament_settings_id = "SS - White PLA · Sunlu";"SS - Black PLA · Sunlu"\n')
+    assert u["names"] == ["SS - White PLA · Sunlu", "SS - Black PLA · Sunlu"]
+
+
 def test_confirm_spools_for_a_multi_colour_print(conn):
     presets = inventory.list_presets(conn)
     pla = next(p for p in presets if p["material"] == "PLA")
