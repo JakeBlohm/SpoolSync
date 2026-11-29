@@ -134,6 +134,29 @@ def main() -> int:
                 after = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
                 if not after["spool"] or after["spool"]["id"] != before["spool"]["id"]:
                     problems.append("setting a CFS slot's spool on the Storage page didn't save")
+
+                # drag: the CFS spool onto Unplaced, then back onto its CFS slot
+                def drag_to(src, dst):
+                    a, b = src.bounding_box(), dst.bounding_box()
+                    page.mouse.move(a["x"] + 20, a["y"] + 12)
+                    page.mouse.down()
+                    page.mouse.move(a["x"] + 60, a["y"] + 40, steps=4)
+                    page.mouse.move(b["x"] + 30, b["y"] + 20, steps=8)
+                    page.mouse.up()
+                    page.wait_for_timeout(1000)
+
+                sid = before["spool"]["id"]
+                cfs_tiles = lambda: page.locator("section.card", has_text="CFS").first.locator(".slot-tile")
+                drag_to(cfs_tiles().nth(n), page.locator("section.card", has_text="Unplaced").first.locator("h2"))
+                moved = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
+                if moved["spool"]:
+                    problems.append("dragging a CFS spool to Unplaced didn't take it out of the slot")
+                row = page.locator("section.card", has_text="Unplaced").first.locator(".spool-drag",
+                                                                                     has_text=before["spool"].get("colour_name") or "")
+                drag_to(row.first, cfs_tiles().nth(n))
+                back = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
+                if not back["spool"] or back["spool"]["id"] != sid:
+                    problems.append("dragging a spool onto a CFS slot didn't put it there")
     finally:
         stop_server(proc)
 
