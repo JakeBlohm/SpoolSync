@@ -18,6 +18,34 @@ def filament_to_slot(index: int, count: int, loaded_slot: int | None = None) -> 
     return index + 1
 
 
+def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int | None = None) -> dict:
+    """Which CFS slot each filament of a slice prints from: filament n -> slot n when that slot
+    holds a spool (Orca's Load AMS puts the slots in order); otherwise the CFS spool that fits it
+    best (same material family, nearest colour - the K2 matches by colour itself). Never a slot
+    of a CFS unit that isn't there. Returns {filament index: slot_no}."""
+    if count == 1 and loaded_slot is not None:
+        return {0: loaded_slot}
+    rows = conn.execute(
+        "SELECT slot_no, spool_id FROM slots WHERE printer_id = ? AND slot_no BETWEEN 1 AND 16"
+        " AND spool_id IS NOT NULL", (1,)).fetchall()
+    filled = {}
+    for slot_no, spool_id in rows:
+        sp = inventory.get_spool(conn, spool_id)
+        if sp is not None:
+            filled[int(slot_no)] = sp
+    types, colours = list(types or []), list(colours or [])
+    out = {}
+    for i in range(count):
+        if i + 1 in filled or not filled:
+            out[i] = i + 1
+            continue
+        want_type = types[i] if i < len(types) else ""
+        want_colour = colours[i] if i < len(colours) else ""
+        best = best_spool([dict(sp, _slot=n) for n, sp in filled.items()], want_type, want_colour)
+        out[i] = best["_slot"] if best else i + 1
+    return out
+
+
 def best_spool(spools: list[dict], material: str, colour: str, max_distance: float | None = None):
     """The spool that best fits one filament of a slice: same material family first, then the
     closest colour. `max_distance` (RGB distance) rejects poor colour matches."""
@@ -76,10 +104,15 @@ class UsageEngine:
         else:
             usage_known = 1
             if cfs_connected:
+                slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"),
+                                          loaded_slot)
                 for index, value in enumerate(grams):
                     if value is None or value <= 0:
                         continue
-                    slot_no = filament_to_slot(index, len(grams), loaded_slot)
+                    slot_no = slots_for.get(index, index + 1)
+                    if slot_no in plan:  # two filaments from the same slot
+                        plan[slot_no]["grams"] += value
+                        continue
                     plan[slot_no] = {
                         "grams": value,
                         "segments": [[slot_spools.get(slot_no), progress]],
@@ -188,10 +221,14 @@ class UsageEngine:
 
         start_progress = self.active.get("start_progress", 0.0)
         plan: dict[int, dict] = {}
+        slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"), loaded_slot)
         for index, value in enumerate(grams):
             if value is None or value <= 0:
                 continue
-            slot_no = filament_to_slot(index, len(grams), loaded_slot)
+            slot_no = slots_for.get(index, index + 1)
+            if slot_no in plan:
+                plan[slot_no]["grams"] += value
+                continue
             plan[slot_no] = {
                 "grams": value,
                 "segments": [[slot_spools.get(slot_no), start_progress]],
