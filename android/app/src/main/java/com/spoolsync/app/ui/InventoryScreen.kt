@@ -78,7 +78,7 @@ fun InventoryScreen(context: Context, onNavigate: (String) -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onNavigate("spool/${spool.id}") }
+                                .clickable { onNavigate(Routes.spool(spool.id)) }
                                 .padding(12.dp)
                         ) {
                             Box(

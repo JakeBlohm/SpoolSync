@@ -50,8 +50,13 @@ fun ScanScreen(
     val inspectResultsFlow = remember { MutableStateFlow<List<String>?>(null) }
     val inspectResults by inspectResultsFlow.collectAsState()
 
+    // The activity keeps the last tag it saw. Ignore that one: only a tag held while this screen is open
+    // counts, so going Back from the spool doesn't re-open it and write mode never writes a stale tag.
+    val tagOnEntry = remember { tags.value }
+
     LaunchedEffect(tag) {
         val currentTag = tag ?: return@LaunchedEffect
+        if (currentTag === tagOnEntry) return@LaunchedEffect
 
         withContext(Dispatchers.IO) {
             val uid = currentTag.id.toHex()
@@ -65,7 +70,7 @@ fun ScanScreen(
                     val spool = client.spoolByUid(uid)
                     if (spool != null) {
                         withContext(Dispatchers.Main) {
-                            onNavigate("detail/${spool.id}")
+                            onNavigate(Routes.spool(spool.id))
                         }
                     } else {
                         unknownUidFlow.value = uid

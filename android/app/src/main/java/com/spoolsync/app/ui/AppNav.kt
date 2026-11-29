@@ -101,7 +101,7 @@ fun AppNav(context: Context, tags: StateFlow<Tag?>) {
             composable("settings") {
                 SettingsScreen(context)
             }
-            composable("spool/{id}") { backStackEntry ->
+            composable(Routes.SPOOL) { backStackEntry ->
                 val spoolId = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: 0
                 SpoolDetailScreen(context, spoolId) { route -> navController.navigate(route) }
             }
