@@ -40,15 +40,11 @@ def test_profiles_one_per_stock_group_plus_loaded(client):
     assert black["pressure_advance"] == ["0.035"] and black["enable_pressure_advance"] == ["1"]
     assert black["filament_max_volumetric_speed"] == ["20"] and black["filament_settings_id"] == [black["name"]]
     assert "4 spool(s)" in black["filament_notes"][0]
-    loaded = next(x for x in data["profiles"] if x["name"] == "SS - Loaded spool")["json"]
-    assert loaded["default_filament_colour"] == ["#808080"] and "empty" in loaded["filament_notes"][0]
+    assert not any(x["name"] in ("SS - Loaded spool", "SS - CFS 1A") for x in data["profiles"])
 
     v1 = data["version"]
-    client.post(f"/api/spools/{white['id']}/load", json={"loaded_on_printer": True})
-    data = client.get("/api/orca/profiles").json()
-    assert data["profiles"][0]["name"] == "SS - Loaded spool"
-    assert data["profiles"][0]["json"]["default_filament_colour"] == ["#EEEEEE"]
-    assert data["version"] != v1
+    client.patch(f"/api/presets/{p['id']}", json={"orca": {"flow_ratio": 0.95}})
+    assert client.get("/api/orca/profiles").json()["version"] != v1
     z = client.get("/api/orca/profiles.zip")
     assert z.status_code == 200 and z.content[:2] == b"PK"
 
@@ -129,33 +125,14 @@ def test_installer_served_with_server_address(client):
 
 
 
-def test_cfs_slot_profiles_follow_slots_and_never_disappear(client):
+def test_no_fixed_slot_profiles(client):
     p, white = _setup(client)
-    names = lambda: [x["name"] for x in client.get("/api/orca/profiles").json()["profiles"]]
-    first = names()[:5]
-    # the fake printer has one CFS unit -> 1A..1D always listed, right after Loaded spool
-    assert first == ["SS - Loaded spool", "SS - CFS 1A", "SS - CFS 1B",
-                     "SS - CFS 1C", "SS - CFS 1D"]
     client.put("/api/slots/2", json={"spool_id": white["id"]})
-    prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
-    b = prof["SS - CFS 1B"]
-    assert b["default_filament_colour"] == ["#EEEEEE"] and "Generic PETG @K2-all" in b["filament_notes"][0]
-    assert f"#{white['id']}" in b["filament_notes"][0]
-    client.put("/api/slots/2", json={"spool_id": None})
-    prof = {x["name"]: x["json"] for x in client.get("/api/orca/profiles").json()["profiles"]}
-    assert prof["SS - CFS 1B"]["default_filament_colour"] == ["#808080"]   # still there, empty
-
-
-def test_no_cfs_no_slot_profiles(client):
-    _no_cfs(client)
-    import sqlite3
-    c = sqlite3.connect(client.app.state.db_path)
-    c.execute("UPDATE slots SET present = 0, spool_id = NULL WHERE slot_no > 0")
-    c.commit()
-    c.close()
     names = [x["name"] for x in client.get("/api/orca/profiles").json()["profiles"]]
-    assert names[0] == "SS - Loaded spool" and not any("CFS" in n for n in names)
-
+    assert not any(n.startswith(("SS - CFS", "SS - Loaded")) for n in names)
+    # the slot's lane still points at the spool's own profile
+    lane = orca.lane_data(_conn(client))["lane2"]
+    assert lane["name"] == "SS - White Matte Rapid PETG · Sunlu"
 
 
 def test_lane_data_points_at_exact_profiles(client):

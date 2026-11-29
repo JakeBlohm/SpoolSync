@@ -271,31 +271,8 @@ def build(conn: sqlite3.Connection) -> dict:
         for sid in g["ids"]:
             spool_profile[sid] = PREFIX + name
 
-    # Fixed-name profiles that follow what's on the printer, so they can be set once in Orca as the
-    # project's filaments: "Loaded spool" (external holder) and "CFS 1A".."1D" for every CFS unit
-    # that's connected. They always exist - an empty holder/slot gets a grey "(empty)" placeholder -
-    # so the names never disappear from a project.
-    from .box import slot_label
-
-    def follow(name: str, spool_id, where: str) -> dict:
-        spool = inventory.get_spool(conn, spool_id) if spool_id else None
-        if spool and spool["preset_id"] in presets:
-            label = spool["label"]
-            return profile(name, _with_spool_temps(presets[spool["preset_id"]], spool), spool["colour_hex"], spool["finish"],
-                           f"{where}: {label} (roll #{spool['id']})")
-        return profile(name, EMPTY_PRESET, "#808080", "", f"{where} is empty - load a spool in SpoolSync")
-
-    fixed = []
-    feeding = conn.execute("SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no = 0").fetchone()
-    fixed.append(follow("Loaded spool", feeding[0] if feeding else None, "the external holder"))
-    cfs = {row[0]: row for row in conn.execute(
-        "SELECT slot_no, spool_id, present FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16")}
-    units = sorted({(n - 1) // 4 + 1 for n, r in cfs.items() if r[1] or r[2]})
-    for unit in units:
-        for n in range((unit - 1) * 4 + 1, unit * 4 + 1):
-            row = cfs.get(n)
-            fixed.append(follow(f"CFS {slot_label(n)}", row[1] if row else None, f"CFS slot {slot_label(n)}"))
-    profiles = fixed + profiles
+    # No fixed "Loaded spool" / "CFS 1A" profiles any more (owner, 29 Nov): Load AMS puts each
+    # slot's own spool profile into the project directly.
 
     files = []
     for p in profiles:
