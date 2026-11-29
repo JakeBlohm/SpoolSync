@@ -168,7 +168,9 @@ class ArchivingFiles:
             self.backend.delete(path, is_dir)
             removed = True
         except FilesError as e:
-            if e.status != 404:
+            # some printers answer 400 (not 404) for a file that isn't there - fine when the
+            # file only lives in the library
+            if e.status != 404 and not (path in self._index() or (is_dir and self._has_dir(path))):
                 raise
         with self._lock:
             idx = self._index()

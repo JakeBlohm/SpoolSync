@@ -19,6 +19,7 @@
       spool,
       needs_match: !!(slot && slot.needs_match),
       colour_hex: slot && slot.colour_hex ? slot.colour_hex : "",
+      suggestions: slot && Array.isArray(slot.suggestions) ? slot.suggestions : [],
     };
   }
 
@@ -138,22 +139,35 @@
     return card;
   }
 
-  function assignRow(n, spools, reload) {
+  // Pick which spool is in a CFS slot. Best matches (same material, nearest colour - from the
+  // server) come first and the best one is preselected; otherwise the user has to pick.
+  function assignRow(n, spools, reload, suggestions) {
     const select = SS.el("select", {});
-    select.style.flex = "1";
+    select.style.flex = "1 1 140px";
+    select.style.minWidth = "0"; // long spool names must not push the button out of the card
+    const byId = new Map(spools.map((s) => [s.id, s]));
+    const best = (suggestions || []).filter((id) => byId.has(id));
     if (spools.length) {
-      spools.forEach((spool) => {
+      if (!best.length) select.append(SS.el("option", { value: "" }, "Pick the spool…"));
+      best.forEach((id) => select.append(SS.el("option", { value: String(id) }, "★ " + spoolText(byId.get(id)))));
+      if (best.length) select.append(SS.el("option", { value: "", disabled: "disabled" }, "──────────"));
+      spools.filter((s) => !best.includes(s.id)).forEach((spool) => {
         select.append(SS.el("option", { value: String(spool.id) }, spoolText(spool)));
       });
+      select.value = best.length ? String(best[0]) : "";
     } else {
       select.append(SS.el("option", { value: "" }, "No spools"));
       select.disabled = true;
     }
     const button = SS.el("button", {
-      class: "btn",
+      class: "btn primary small",
       onclick: async () => {
         const value = select.value;
-        if (!value) return;
+        if (!value) {
+          SS.showError("Pick the spool that's in slot " + slotLabelOf(n) + " first.");
+          return;
+        }
+        button.disabled = true;
         try {
           await SS.api("/api/slots/" + n, {
             method: "PUT",
@@ -162,15 +176,23 @@
           if (reload) await reload();
         } catch (e) {
           SS.showError(e.message);
+        } finally {
+          button.disabled = false;
         }
       },
-    }, "Assign");
+    }, "Set");
     if (!spools.length) button.disabled = true;
     const row = SS.el("div", { class: "slot-assign" });
     row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.alignItems = "center";
     row.style.gap = "8px";
     row.append(select, button);
     return row;
+  }
+
+  function slotLabelOf(n) {
+    return n === 0 ? "Side" : Math.floor((n - 1) / 4) + 1 + "ABCD"[(n - 1) % 4];
   }
 
   function formatTemp(value) {

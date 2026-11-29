@@ -115,6 +115,24 @@ def main() -> int:
             duo = [s for s in api("/api/spools") if s["colour_name"] == "Flow Duo"]
             if not duo or duo[0]["colour_style"] != "dual" or len(duo[0]["colours"]) != 2 or duo[0]["colours"][1] != "#00FF00":
                 problems.append(f"adding a two-tone spool didn't save both colours: {duo[:1]}")
+
+            # CFS: the Storage page has a CFS area; Remove then Set a slot's spool, and it sticks
+            page.goto(BASE + "/storage.html", wait_until="networkidle")
+            page.wait_for_timeout(800)
+            cfs = page.locator("section.card", has_text="CFS").first
+            if not cfs.is_visible():
+                problems.append("Storage page has no CFS area")
+            else:
+                before = next(x for x in api("/api/slots") if x["slot_no"] == 1)
+                cfs.locator(".slot-tile").first.get_by_role("button", name="Remove").click()
+                page.wait_for_timeout(1000)
+                tile = page.locator("section.card", has_text="CFS").first.locator(".slot-tile").first
+                tile.locator("select").select_option(str(before["spool"]["id"]))
+                tile.get_by_role("button", name="Set").click()
+                page.wait_for_timeout(1000)
+                after = next(x for x in api("/api/slots") if x["slot_no"] == 1)
+                if not after["spool"] or after["spool"]["id"] != before["spool"]["id"]:
+                    problems.append("setting a CFS slot's spool on the Storage page didn't save")
     finally:
         stop_server(proc)
 

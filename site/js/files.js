@@ -11,6 +11,8 @@
   const join = (...parts) => parts.filter(Boolean).join("/");
   const parent = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
   const baseName = (p) => p.slice(p.lastIndexOf("/") + 1);
+  // the thumbnail is cached for a day, so a re-uploaded file with the same name needs a new URL
+  const thumbUrl = (full, f) => "/api/files/thumb?path=" + encodeURIComponent(full) + "&v=" + encodeURIComponent(String((f && f.modified) || "") + "-" + String((f && f.size) || ""));
 
   function readHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ""));
@@ -95,6 +97,42 @@
     }
   }
 
+  // Pull now: the PC helper checks every ~3 s and sends its gcode folder at once.
+  async function pullNow() {
+    const b = $("btn-pull");
+    b.disabled = true;
+    b.textContent = "Pulling…";
+    try {
+      const st = await SS.api("/api/files/pull", { method: "POST" });
+      if (!st.helper_online) {
+        SS.showError("The PC helper hasn't checked in for a while - is the PC on and the SpoolSync Orca sync running? It will pull as soon as it's back.");
+      }
+      const until = Date.now() + 60000;
+      let res = null;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const now = await SS.api("/api/files/pull");
+        if (now.done >= st.request) {
+          res = now.result || {};
+          break;
+        }
+      }
+      if (!res) {
+        if (st.helper_online) SS.showError("The PC helper didn't answer within a minute - it will still pull when it can.");
+      } else {
+        const bits = [];
+        bits.push(res.uploaded ? res.uploaded + " file" + (res.uploaded === 1 ? "" : "s") + " pulled from the PC" : "Nothing new on the PC");
+        if (res.failed) bits.push(res.failed + " failed: " + ((res.errors || [])[0] || "see orca-sync.log on the PC"));
+        (res.failed ? SS.showError : SS.showInfo)(bits.join(" · "));
+        await load();
+      }
+    } catch (err) {
+      SS.showError(err.message);
+    }
+    b.disabled = false;
+    b.textContent = "⇩ Pull now";
+  }
+
   async function tidyNow() {
     const b = $("keep-tidy");
     b.disabled = true;
@@ -174,7 +212,7 @@
     const tr = SS.el("tr", { draggable: "true", class: isPrinting ? "printing-now" : "" });
     const thumb = SS.el("div", { class: "file-thumb" }, "🧊");
     if (f.has_thumbnail) {
-      const url = "/api/files/thumb?path=" + encodeURIComponent(full);
+      const url = thumbUrl(full, f);
       const img = new Image();
       img.onload = () => {
         thumb.textContent = "";
@@ -425,7 +463,7 @@
     thumb.textContent = "🖨";
     if (f.has_thumbnail) {
       thumb.textContent = "";
-      thumb.style.backgroundImage = `url("/api/files/thumb?path=${encodeURIComponent(full)}")`;
+      thumb.style.backgroundImage = `url("${thumbUrl(full, f)}")`;
     }
     $("dlg-print").showModal();
   }
@@ -446,6 +484,7 @@
     $("keep-save").addEventListener("click", saveKeep);
     $("keep-n").addEventListener("keydown", (e) => { if (e.key === "Enter") saveKeep(); });
     $("keep-tidy").addEventListener("click", tidyNow);
+    $("btn-pull").addEventListener("click", pullNow);
     $("btn-folder").addEventListener("click", newFolder);
     $("upload-input").addEventListener("change", (e) => {
       uploadFiles(e.target.files);

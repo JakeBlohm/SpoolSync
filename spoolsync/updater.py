@@ -174,7 +174,9 @@ class Updater:
                 return {"ok": False, "message": "update failed: " + out[-300:]}
             self._previous_path().write_text(before + "\n")
             # pip takes a while on the 1-core container - only run it when requirements changed
-            pip_ok, pip_out = self._pip() if self._reqs() != reqs_before else (True, "")
+            # ... or when something listed isn't installed (an earlier update's pip failed or was skipped)
+            need_pip = self._reqs() != reqs_before or bool(self.missing_requirements())
+            pip_ok, pip_out = self._pip() if need_pip else (True, "")
             self.last_check = None
             self._restart()
             return {
@@ -208,6 +210,22 @@ class Updater:
     def _reqs(self) -> str:
         req = self.root / "requirements.txt"
         return req.read_text() if req.exists() else ""
+
+    def missing_requirements(self) -> list[str]:
+        """Packages in requirements.txt that aren't installed in this Python (by name only)."""
+        import re
+        from importlib import metadata
+
+        missing = []
+        for line in self._reqs().splitlines():
+            m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", line.split("#", 1)[0])
+            if not m:
+                continue
+            try:
+                metadata.version(m.group(1))
+            except metadata.PackageNotFoundError:
+                missing.append(m.group(1))
+        return missing
 
     def _pip(self) -> tuple[bool, str]:
         req = self.root / "requirements.txt"
