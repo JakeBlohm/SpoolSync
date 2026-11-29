@@ -142,6 +142,20 @@ class MoonrakerFiles:
         name = clean_name(name)
         target = _join(folder, name)
         digest, size = _sha256_and_size(fileobj)
+        # Replace = delete, then upload. Writing over the old file in place left the K2's screen
+        # listing both the old and the new one (29 Nov, Others/Dad/Back_FIX). Deleting first
+        # makes the printer drop the old entry. A file that's printing can't be deleted, so its
+        # replacement fails with the printer's message instead of making a second copy.
+        try:
+            exists = self.metadata(target).get("size") is not None
+        except FilesError:
+            exists = False
+        if exists:
+            try:
+                self._req("DELETE", "/server/files/gcodes/" + quote(target))
+            except FilesError as e:
+                if e.status != 404:
+                    raise FilesError(f"can't replace {name} on the printer: {e}", e.status)
         data = {"root": "gcodes"}
         if digest:
             data["checksum"] = digest
