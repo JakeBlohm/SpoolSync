@@ -116,6 +116,8 @@ class UsageEngine:
                     plan[slot_no] = {
                         "grams": value,
                         "segments": [[slot_spools.get(slot_no), progress]],
+                        "colour": (usage.get("colours") or [])[index] if index < len(usage.get("colours") or []) else "",
+                        "type": (usage.get("types") or [])[index] if index < len(usage.get("types") or []) else "",
                     }
             else:
                 total_grams = sum(
@@ -232,6 +234,8 @@ class UsageEngine:
             plan[slot_no] = {
                 "grams": value,
                 "segments": [[slot_spools.get(slot_no), start_progress]],
+                "colour": (usage.get("colours") or [])[index] if index < len(usage.get("colours") or []) else "",
+                "type": (usage.get("types") or [])[index] if index < len(usage.get("types") or []) else "",
             }
 
         self.active["plan"] = plan
@@ -385,6 +389,44 @@ class UsageEngine:
                 updated.append(after)
         if missed:
             active["force_estimated"] = True
+
+    # ---- "Confirm spools" for multi-colour prints --------------------------------------------
+    def spool_choices(self) -> dict | None:
+        """The running print's colours and which spool each is charged to (CFS prints with more
+        than one colour). None when there's nothing to confirm."""
+        if self.active is None:
+            return None
+        plan = self.active.get("plan") or {}
+        slots = [n for n in sorted(plan) if n != 0 and not plan[n].get("filaments")]
+        if len(slots) < 2:
+            return None
+        rows = []
+        for n in slots:
+            e = plan[n]
+            segs = e.get("segments") or [[None, 0.0]]
+            rows.append({"slot_no": n, "label": slot_label(n), "colour": e.get("colour") or "",
+                         "type": e.get("type") or "", "grams": round(e.get("grams") or 0.0, 1),
+                         "spool_id": segs[-1][0]})
+        return {"print_id": self.active["print_id"], "filename": self.active["filename"],
+                "confirmed": bool(self.active.get("spools_confirmed")), "filaments": rows}
+
+    def confirm_spools(self, choice: dict[int, int | None]) -> None:
+        """Charge each slot's colour to the chosen spool (from the start of the print, unless the
+        spool there was already swapped during it)."""
+        if self.active is None:
+            return
+        plan = self.active.get("plan") or {}
+        for n, spool_id in choice.items():
+            e = plan.get(n)
+            if e is None:
+                continue
+            segs = e.setdefault("segments", [])
+            if len(segs) <= 1:
+                e["segments"] = [[spool_id, segs[0][1] if segs else self.active.get("start_progress", 0.0)]]
+            elif segs[-1][0] != spool_id:
+                segs.append([spool_id, self.active.get("progress", 0.0)])
+        self.active["spools_confirmed"] = True
+        self._save()
 
     def status(self) -> dict | None:
         if self.active is None:

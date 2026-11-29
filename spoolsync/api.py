@@ -967,6 +967,33 @@ def _check_manual_swaps(conn, body, used: list[int], slot: dict, loaded) -> dict
                     "next spool - SpoolSync counts each load as a swap."}
 
 
+class SpoolChoice(BaseModel):
+    slots: dict[int, Optional[int]]
+
+
+@router.get("/print/spools")
+def print_spools(request: Request) -> dict:
+    """Multi-colour print running: its colours and the spool each is charged to."""
+    engine = request.app.state.engine
+    return (engine.spool_choices() if engine is not None else None) or {"filaments": []}
+
+
+@router.post("/print/spools")
+def confirm_print_spools(body: SpoolChoice, request: Request, conn=Depends(get_conn)) -> dict:
+    engine = request.app.state.engine
+    if engine is None or engine.active is None:
+        raise HTTPException(409, "no print running")
+    for spool_id in body.slots.values():
+        if spool_id is not None and inventory.get_spool(conn, spool_id) is None:
+            raise HTTPException(404, "spool not found")
+    engine.confirm_spools(body.slots)
+    # what's in each CFS slot is now known too
+    for slot_no, spool_id in body.slots.items():
+        if 1 <= slot_no <= 16 and spool_id is not None:
+            _assign_slot(conn, slot_no, spool_id)
+    return engine.spool_choices() or {"filaments": []}
+
+
 @router.post("/check")
 def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
     positive_grams = [grams for grams in body.grams if grams > 0]

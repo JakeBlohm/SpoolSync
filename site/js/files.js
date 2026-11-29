@@ -231,8 +231,22 @@
     const bits = [];
     if (f.estimated_time) bits.push("⏱ " + SS.duration(f.estimated_time));
     if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g");
+    const cols = f.used_colours || [];
+    if (cols.length > 1) bits.push(cols.length + " colours");
+    if (f.layer_height) bits.push(f.layer_height + " mm layers");
     if (f.on_printer === false) bits.push("on SpoolSync only");
-    if (bits.length) name.append(SS.el("div", { class: "meta" }, bits.join(" · ")));
+    if (bits.length || cols.length) {
+      const line = SS.el("div", { class: "meta f-details" });
+      cols.slice(0, 16).forEach((c, i) => {
+        const dot = SS.el("span", { class: "f-dot", title: ((f.used_types || [])[i] || "") + " " + c });
+        dot.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;" +
+          "border:1px solid var(--border);vertical-align:middle;background:" + (/^#[0-9A-F]{6}$/i.test(c) ? c : "#888");
+        line.append(dot);
+      });
+      if (cols.length) line.append(" ");
+      line.append(bits.join(" · "));
+      name.append(line);
+    }
 
     const actions = SS.el("div", { class: "btn-group" });
     const printBtn = btn("Print", () => openPrint(full, f), "primary");
@@ -456,6 +470,7 @@
     const bits = [SS.bytes(f.size)];
     if (f.estimated_time) bits.push("about " + SS.duration(f.estimated_time));
     if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g filament");
+    if ((f.used_colours || []).length > 1) bits.push(f.used_colours.length + " colours");
     if (f.on_printer === false) bits.push("☁ copied back to the printer first");
     $("print-info").textContent = bits.join(" · ");
     const thumb = $("print-thumb");
