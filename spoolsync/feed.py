@@ -15,11 +15,12 @@ import time
 from datetime import datetime
 
 from spoolsync import inventory, storage
-from spoolsync.creality_link import creality_type, external_material
+from spoolsync.creality_link import cfs_materials, creality_type, external_material
 
 MIN_FEED_S = 10.0          # seconds in state 2 for a load to count
 PENDING_S = 15 * 60        # "Ready to load" gives up after this
 COLOUR_TOLERANCE = 60.0    # RGB distance for "same colour"
+CFS_RETRY_S = 5 * 60       # don't re-send the same CFS slot write more often than this
 
 
 class FeedStateMachine:
@@ -133,6 +134,9 @@ class FeedTracker:
         self.last_event: dict | None = None     # {"at", "message", "spool_id", "undo_spool_id"}
         self.last_external: dict | None = None
         self.ignore_external_until = 0.0
+        self.cfs_sync = True
+        self._cfs_sent: dict[int, tuple] = {}   # slot_no -> (payload key, when)
+        self.cfs_results: dict[int, dict] = {}  # slot_no -> last write result (for /feed status)
 
     # ---- called by the API
     def set_pending(self, spool_id: int) -> None:
@@ -170,6 +174,7 @@ class FeedTracker:
                 self._handle(conn, event, external_material(state))
 
         self._save_color_match(conn, state)
+        self._sync_cfs(conn, state, now)
 
         external = external_material(state)
         if external is not None:
@@ -247,6 +252,54 @@ class FeedTracker:
                 "suggestions": [m["id"] for m in (close or matches)[:6]],
             }
 
+    def _printing(self, state: dict) -> bool:
+        if getattr(self.engine, "active", None):
+            return True
+        if self.machine.phase is not None:
+            return True
+        # Creality's own print state: 1 printing, 5 paused (ha_creality_ws)
+        return state.get("state") in (1, 5)
+
+    def _sync_cfs(self, conn, state: dict, now: float) -> list[int]:
+        """Make the K2's CFS slots show the spool SpoolSync has in each slot (colour, type,
+        name, brand). Only when they differ, never while printing, and the same write at most
+        once per CFS_RETRY_S per slot (a tag the printer won't let us override can't loop)."""
+        if self.link is None or not self.cfs_sync or self._printing(state):
+            return []
+        reported = cfs_materials(state)
+        if not reported:
+            return []
+        written = []
+        rows = conn.execute(
+            "SELECT slot_no, spool_id FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16 "
+            "AND spool_id IS NOT NULL").fetchall()
+        for row in rows:
+            slot_no = row["slot_no"]
+            printer = reported.get(slot_no)
+            if printer is None:
+                continue
+            spool = inventory.get_spool(conn, row["spool_id"])
+            if spool is None or not spool.get("colour_hex"):
+                continue
+            same = creality_type(spool.get("material") or "") == printer.get("type") and \
+                colour_distance(spool["colour_hex"], printer.get("colour_hex") or "") < 1
+            if same:
+                continue
+            key = (spool["id"], spool["colour_hex"].upper(), creality_type(spool.get("material") or ""))
+            last = self._cfs_sent.get(slot_no)
+            if last and last[0] == key and now - last[1] < CFS_RETRY_S:
+                continue
+            self._cfs_sent[slot_no] = (key, now)
+            preset = inventory.get_preset(conn, spool["preset_id"])
+            try:
+                result = self.link.set_cfs_material(slot_no, spool, preset) or {}
+                written.append(slot_no)
+            except Exception as exc:
+                result = {"ok": False, "message": f"write failed: {type(exc).__name__}"}
+            self.cfs_results[slot_no] = {"at": _now_iso(), "spool_id": spool["id"],
+                                         "ok": bool(result.get("ok")), "message": result.get("message", "")}
+        return written
+
     def _fix_printer_filament(self, conn, spool_id: int, external: dict | None) -> None:
         """After a load the printer may have reset its filament - put ours back if it differs."""
         if self.link is None or external is None:
@@ -276,6 +329,7 @@ class FeedTracker:
             "pending": {"spool_id": self.pending["spool_id"], "since": self.pending["since"]} if self.pending else None,
             "ask": self.ask,
             "last_event": self.last_event,
+            "cfs_sync": {str(k): v for k, v in sorted(self.cfs_results.items())},
         }
 
 
