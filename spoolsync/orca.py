@@ -1,7 +1,7 @@
 """OrcaSlicer filament profiles made from SpoolSync's spools and presets.
 
 One profile per filament in stock (preset + colour, like the Spools page "In stock" groups) plus
-"SpoolSync - Loaded spool" for whatever is feeding the printer now. Each is an Orca *user* preset
+"SS - Loaded spool" for whatever is feeding the printer now. Each is an Orca *user* preset
 that inherits one of Orca's built-in Creality K2 profiles and overrides colour, temperatures,
 density and the preset's own tuning (Presets page -> Orca settings). The PC sync script
 (orca/spoolsync-orca-sync.py) writes them into Orca's user filament folder.
@@ -18,7 +18,8 @@ from pathlib import Path
 
 from . import inventory
 
-PREFIX = "SpoolSync - "
+PREFIX = "SS - "
+OLD_PREFIXES = ("SpoolSync - ",)  # earlier names: the PC helper removes these
 ORCA_VERSION = "2.3.0.4"
 
 # Orca's built-in K2 profiles (name -> setting_id), used as the base a profile inherits from.
@@ -143,6 +144,23 @@ def parse_tuning(value) -> dict:
     return out
 
 
+def profile_name(colour: str, preset: dict) -> str:
+    """Colour + the preset's type, brand at the end: "Black Matte Rapid PETG · Sunlu". The type is
+    the preset name without the brand (it keeps product lines like Rapid / HS that Orca tuning
+    differs on); words the colour name already has are left out ("Silk Silver PLA", not
+    "Silk Silver Silk PLA")."""
+    brand = (preset.get("brand") or "").strip()
+    colour_words = {w.lower() for w in colour.split()}
+    words = [w for w in (preset.get("name") or preset.get("material") or "").split()
+             if w.lower() != brand.lower() and w.lower() not in colour_words]
+    if brand and len(brand.split()) > 1:  # a multi-word brand ("Elegoo Inc") at the start of the name
+        name_words = (preset.get("name") or "").split()
+        if [w.lower() for w in name_words[:len(brand.split())]] == brand.lower().split():
+            words = [w for w in name_words[len(brand.split()):] if w.lower() not in colour_words]
+    name = " ".join([colour.strip(), *words]).strip()
+    return f"{name} · {brand}" if brand and name else (name or brand)
+
+
 def _safe(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]+', "-", " ".join(name.split())).strip(" .-")[:120]
 
@@ -243,7 +261,8 @@ def build(conn: sqlite3.Connection) -> dict:
             continue
         s = g["spool"]
         colour = s["colour_name"] or "Colour " + (hex_ or "?")
-        name = _safe(f"{preset['name']} {colour}")
+        # "Cherry Red PLA Matte · Sunlu": brand at the end, like everywhere in SpoolSync
+        name = _safe(profile_name(colour, preset))
         if name.lower() in used:
             name = _safe(f"{name} {hex_.lstrip('#')}")
         used.add(name.lower())
@@ -261,7 +280,7 @@ def build(conn: sqlite3.Connection) -> dict:
     def follow(name: str, spool_id, where: str) -> dict:
         spool = inventory.get_spool(conn, spool_id) if spool_id else None
         if spool and spool["preset_id"] in presets:
-            label = f"{spool['colour_name'] or ''} {presets[spool['preset_id']]['name']}".strip()
+            label = spool["label"]
             return profile(name, _with_spool_temps(presets[spool["preset_id"]], spool), spool["colour_hex"], spool["finish"],
                            f"{where}: {label} (roll #{spool['id']})")
         return profile(name, EMPTY_PRESET, "#808080", "", f"{where} is empty - load a spool in SpoolSync")
@@ -284,7 +303,8 @@ def build(conn: sqlite3.Connection) -> dict:
         files.append({"file": _safe(p["name"]) + ".json", "name": p["name"], "json": p,
                       "info": info_text(base)})
     digest = hashlib.sha1(json.dumps([f["json"] for f in files], sort_keys=True).encode()).hexdigest()[:16]
-    return {"version": digest, "prefix": PREFIX, "profiles": files, "spool_profile": spool_profile}
+    return {"version": digest, "prefix": PREFIX, "old_prefixes": list(OLD_PREFIXES), "profiles": files,
+            "spool_profile": spool_profile}
 
 
 def lane_data(conn: sqlite3.Connection) -> dict:

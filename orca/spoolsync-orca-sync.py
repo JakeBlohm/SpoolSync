@@ -1,13 +1,13 @@
 r"""Keep OrcaSlicer's filament list in step with SpoolSync.
 
 Runs in the background on the PC (started at log-on by the installer). Every 30 s it asks
-SpoolSync for its Orca profiles - "SpoolSync - Loaded spool" plus one per filament in stock - and
+SpoolSync for its Orca profiles - "SS - Loaded spool" plus one per filament in stock - and
 writes them into Orca's user filament folder(s). Profiles whose filament is gone are removed.
-Only files named "SpoolSync - ..." are ever touched; your own Orca profiles are left alone.
+Only files named "SS - ..." (or the old "SpoolSync - ...") are ever touched; your own Orca profiles are left alone.
 Orca reads profiles when it starts, so changes show up the next time Orca opens.
 
 Signed in to Orca's cloud: Orca downloads its cloud copy of a preset over the local file when the
-cloud copy looks current. So when a "SpoolSync - ..." preset already has a cloud id, the file is
+cloud copy looks current. So when an "SS - ..." preset already has a cloud id, the file is
 written as a local edit (sync_info = update, newer updated_time): Orca uploads ours instead of
 restoring the old one. The script also checks every loop (not just when SpoolSync changes), so a
 file Orca replaced is put back, and it keeps itself up to date from SpoolSync (/orca-tools/).
@@ -31,7 +31,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-PREFIX = "SpoolSync - "
+PREFIX = "SS - "
+OLD_PREFIXES = ("SpoolSync - ",)  # SpoolSync profiles under their earlier names: removed
 
 
 def orca_root() -> Path:
@@ -82,7 +83,9 @@ def info_for(existing: dict, server_info: str) -> str:
 
 def apply(data: dict, dirs: list[Path]) -> dict:
     """Write/update/remove SpoolSync profiles. Returns counts."""
-    wanted = {p["file"]: p for p in data.get("profiles", []) if p["file"].startswith(PREFIX)}
+    prefix = data.get("prefix") or PREFIX
+    ours = tuple({prefix, PREFIX, *OLD_PREFIXES, *(data.get("old_prefixes") or [])})
+    wanted = {p["file"]: p for p in data.get("profiles", []) if p["file"].startswith(prefix)}
     stats = {"written": 0, "removed": 0, "unchanged": 0}
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
@@ -101,8 +104,8 @@ def apply(data: dict, dirs: list[Path]) -> dict:
             target.write_text(text, encoding="utf-8")
             info_path.write_text(info, encoding="utf-8")
             stats["written"] += 1
-        for old in d.glob(PREFIX + "*.json"):
-            if old.name not in wanted:
+        for old in d.glob("*.json"):
+            if old.name.startswith(ours) and old.name not in wanted:
                 old.unlink(missing_ok=True)
                 old.with_suffix(".info").unlink(missing_ok=True)
                 stats["removed"] += 1

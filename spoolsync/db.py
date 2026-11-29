@@ -123,6 +123,11 @@ MIGRATIONS = [
     -- hours a dryer takes from "needs drying" to dry (blank = the material's default)
     ALTER TABLE presets ADD COLUMN dry_hours REAL;
     """
+    ,
+    """
+    -- the usage tracker's state for a running print, so a restart (e.g. Update mid-print) resumes it
+    ALTER TABLE prints ADD COLUMN engine_state TEXT;
+    """
 ]
 
 

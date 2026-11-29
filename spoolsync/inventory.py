@@ -53,6 +53,20 @@ _FINISH_WORDS = (
 )
 
 
+def nice_name(colour_name: str, material: str, finish: str, brand: str) -> str:
+    """How a spool is named everywhere: colour, material, finish, then the brand -
+    "Cherry Red PLA Matte · Sunlu". The finish is left out when the colour name already says it
+    ("Silk Silver PLA", not "Silk Silver PLA Silk")."""
+    colour = " ".join((colour_name or "").split())
+    finish = (finish or "").strip()
+    words = [colour, (material or "").strip()]
+    if finish and finish.lower() not in colour.lower():
+        words.append(finish[:1].upper() + finish[1:])
+    name = " ".join(w for w in words if w)
+    brand = (brand or "").strip()
+    return f"{name} · {brand}" if name and brand else (name or brand)
+
+
 def guess_style(*names: str) -> str:
     text = " ".join(n for n in names if n).lower()
     for word, style in _STYLE_WORDS:
@@ -177,7 +191,9 @@ def _spool_dict(row) -> dict:
         "material": row["material"],
         "colour_hex": row["colour_hex"],
         "colour_name": colour_name,
-        "label": f"{preset_name} {colour_name}".strip(),
+        "label": nice_name(colour_name, row["material"],
+                           (row["finish"] or "") or guess_finish(preset_name, colour_name), row["brand"])
+        or preset_name,
         "remaining_g": remaining_g,
         "initial_g": initial_g,
         "full_g": full_g,

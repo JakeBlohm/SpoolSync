@@ -1492,9 +1492,8 @@ def system_update(request: Request) -> dict:
     u = _updater(request)
     if u is None:
         raise HTTPException(404, _UPDATES_OFF["reason"])
-    snap = getattr(request.app.state.watcher, "last_snapshot", None)
-    if snap is not None and snap.state in ("printing", "paused"):
-        raise HTTPException(409, "printing - update after the print so usage isn't missed")
+    # fine during a print: the K2 prints on its own and SpoolSync resumes tracking it after the
+    # restart (UsageEngine.resume)
     return u.update()
 
 

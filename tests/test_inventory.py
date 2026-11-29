@@ -25,7 +25,7 @@ def test_create_spool_defaults(conn):
     assert spool["initial_g"] == 1000.0
     assert spool["colour_hex"] == "#000000"
     assert spool["serial"] == "000100"
-    assert spool["label"] == "Sunlu PETG"
+    assert spool["label"] == "PETG · Sunlu"
     assert spool["preset_name"] == "Sunlu PETG"
     assert spool["archived"] is False
     assert spool["percent"] == 100
@@ -34,7 +34,7 @@ def test_create_spool_defaults(conn):
 def test_create_spool_colour_name(conn):
     spool = create_spool(conn, 3, colour_name="Black")
 
-    assert spool["label"] == "Sunlu PETG Black"
+    assert spool["label"] == "Black PETG · Sunlu"
 
 
 def test_create_spool_unknown_preset(conn):
@@ -233,3 +233,11 @@ def test_percent_capped(conn):
     s = create_spool(conn, 3, remaining_g=1100)
 
     assert s["percent"] == 100
+
+
+def test_nice_name():
+    from spoolsync.inventory import nice_name
+
+    assert nice_name("Cherry Red", "PLA", "matte", "Sunlu") == "Cherry Red PLA Matte · Sunlu"
+    assert nice_name("Silk Silver", "PLA", "silk", "GEEETECH") == "Silk Silver PLA · GEEETECH"
+    assert nice_name("", "PETG", "", "") == "PETG"

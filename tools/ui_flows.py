@@ -123,14 +123,15 @@ def main() -> int:
             if not cfs.is_visible():
                 problems.append("Storage page has no CFS area")
             else:
-                before = next(x for x in api("/api/slots") if x["slot_no"] == 1)
-                cfs.locator(".slot-tile").first.get_by_role("button", name="Remove").click()
+                before = next(x for x in api("/api/slots") if 1 <= x["slot_no"] <= 16 and x["spool"])
+                n = [x["slot_no"] for x in api("/api/slots") if 1 <= x["slot_no"] <= 16].index(before["slot_no"])
+                cfs.locator(".slot-tile").nth(n).get_by_role("button", name="Remove").click()
                 page.wait_for_timeout(1000)
-                tile = page.locator("section.card", has_text="CFS").first.locator(".slot-tile").first
+                tile = page.locator("section.card", has_text="CFS").first.locator(".slot-tile").nth(n)
                 tile.locator("select").select_option(str(before["spool"]["id"]))
                 tile.get_by_role("button", name="Set").click()
                 page.wait_for_timeout(1000)
-                after = next(x for x in api("/api/slots") if x["slot_no"] == 1)
+                after = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
                 if not after["spool"] or after["spool"]["id"] != before["spool"]["id"]:
                     problems.append("setting a CFS slot's spool on the Storage page didn't save")
     finally:

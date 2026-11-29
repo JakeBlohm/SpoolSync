@@ -7,7 +7,7 @@
 
   function spoolName(spool) {
     if (!spool) return "";
-    return spool.label || spool.colour_name || "Spool " + spool.id;
+    return SS.spoolName(spool);
   }
 
   function dialog() {

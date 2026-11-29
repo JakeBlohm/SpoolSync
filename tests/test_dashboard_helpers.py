@@ -30,6 +30,7 @@ globalThis.SS = {
   api: async () => { throw new Error("no network"); },
   grams: (g) => g == null ? "?" : Math.round(g) + " g",
   showError: () => {},
+  spoolName: (s) => (s && (s.label || "Spool " + s.id)) || "",
   clearError: () => {},
 };
 """

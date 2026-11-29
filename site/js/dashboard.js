@@ -394,9 +394,8 @@
   }
 
   function spoolTitle(s) {
-    return [SS.spoolColourName(s), s.material, SS.cap(s.finish || "")]
-      .filter(Boolean)
-      .join(" ");
+    // the name without the brand (the brand is shown next to it)
+    return SS.spoolName({ ...s, brand: "" });
   }
 
   function printerExternalLine() {
@@ -475,7 +474,7 @@
       select.style.flex = "1 1 140px";
       select.style.minWidth = "0";
       (Array.isArray(spools) ? spools : []).forEach((s) => {
-        select.append(SS.el("option", { value: String(s.id) }, spoolTitle(s) + (s.brand ? " · " + s.brand : "")));
+        select.append(SS.el("option", { value: String(s.id) }, SS.spoolName(s)));
       });
       const row = SS.el("div", { class: "slot-info" });
       row.append(select, button("Load", () => act(async () => {
@@ -550,7 +549,7 @@
       }
       row.append(
         SS.swatch(sp, "md"),
-        SS.el("span", { class: "pf-name", title: spoolText(sp) }, spoolTitle(sp) + (sp.brand ? " · " + sp.brand : "")),
+        SS.el("span", { class: "pf-name", title: spoolText(sp) }, SS.spoolName(sp)),
         SS.el("span", { class: "meta mono" }, SS.grams(sp.remaining_g))
       );
       if (sl.feeding) row.append(SS.el("span", { class: "badge feeding" }, "Feeding"));

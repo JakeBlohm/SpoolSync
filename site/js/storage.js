@@ -17,7 +17,7 @@
 
   function spoolLabel(spool) {
     if (!spool) return "";
-    return spool.label || spool.name || spool.colour_name || "Spool " + spool.id;
+    return SS.spoolName(spool);
   }
 
   function actionRow(...buttons) {
@@ -197,10 +197,10 @@
     select.append(SS.el("option", { value: "" }, slot.spool ? "Change to…" : "Pick the spool…"));
     best.forEach((id) => {
       const sp = allSpools.find((x) => x.id === id);
-      select.append(SS.el("option", { value: String(id) }, "★ " + spoolLabel(sp) + (sp.brand ? " · " + sp.brand : "")));
+      select.append(SS.el("option", { value: String(id) }, "★ " + spoolLabel(sp)));
     });
     allSpools.filter((sp) => !best.includes(sp.id) && !(slot.spool && sp.id === slot.spool.id)).forEach((sp) => {
-      select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp) + (sp.brand ? " · " + sp.brand : "")));
+      select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp)));
     });
     if (best.length && !slot.spool) select.value = String(best[0]);
     const set = SS.el("button", { class: "btn primary small", type: "button", onclick: () => {
