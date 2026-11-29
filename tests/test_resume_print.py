@@ -59,3 +59,17 @@ def test_print_ended_during_restart_is_still_charged(conn):
 def test_update_allowed_while_printing(client):
     r = client.post("/api/system/update")
     assert r.status_code != 409
+
+
+def test_restart_from_a_version_without_saved_state(conn):
+    """The first update: the old version left an open print row with no saved state."""
+    sp = _loaded_spool(conn)
+    from datetime import datetime
+    conn.execute("INSERT INTO prints (printer_id, filename, state, progress, usage_known, estimated, started_at)"
+                 " VALUES (1, 'box.gcode', 'printing', 0.3, 1, 0, ?)", (datetime.now().isoformat(timespec="seconds"),))
+    conn.commit()
+    bus = EventBus()
+    w = Watcher(Seq([_snap("printing", 0.4), _snap("complete", 1.0)]), conn, bus, UsageEngine(conn, bus))
+    w.tick(); w.tick()
+    assert inventory.get_spool(conn, sp["id"])["remaining_g"] == 900.0
+    assert conn.execute("SELECT COUNT(*) FROM prints").fetchone()[0] == 1

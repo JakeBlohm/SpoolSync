@@ -56,6 +56,17 @@ class UsageEngine:
         cfs_connected: bool = True,
         box_meta: dict | None = None,
     ) -> int:
+        # SpoolSync was restarted mid-print by a version that didn't save its state: this print's
+        # row is still open - adopt it and count the print from the start, not from now
+        adopt = self.conn.execute(
+            "SELECT id FROM prints WHERE printer_id = ? AND filename = ? AND ended_at IS NULL"
+            " AND engine_state IS NULL AND state IN ('printing', 'paused')"
+            " AND started_at >= datetime('now', 'localtime', '-2 days') ORDER BY id DESC LIMIT 1",
+            (self.printer_id, filename),
+        ).fetchone()
+        if adopt is not None:
+            progress = 0.0
+
         usage = parse_gcode_usage(gcode_text or "") or {}
         grams = usage.get("grams")
         plan: dict[int, dict] = {}
@@ -91,13 +102,17 @@ class UsageEngine:
                              "colour": colours[i] if i < len(colours) else ""} for i in used]
 
         with self.conn:
-            cursor = self.conn.execute(
-                "INSERT INTO prints "
-                "(printer_id, filename, state, progress, usage_known, estimated, started_at) "
-                "VALUES (?, ?, 'printing', ?, ?, 0, ?)",
-                (self.printer_id, filename, progress, usage_known, _now()),
-            )
-            print_id = cursor.lastrowid
+            if adopt is not None:
+                print_id = adopt[0]
+                self.conn.execute("UPDATE prints SET usage_known = ? WHERE id = ?", (usage_known, print_id))
+            else:
+                cursor = self.conn.execute(
+                    "INSERT INTO prints "
+                    "(printer_id, filename, state, progress, usage_known, estimated, started_at) "
+                    "VALUES (?, ?, 'printing', ?, ?, 0, ?)",
+                    (self.printer_id, filename, progress, usage_known, _now()),
+                )
+                print_id = cursor.lastrowid
             if box_meta is not None:
                 self.conn.execute(
                     "UPDATE prints SET box_meta = ? WHERE id = ?",
