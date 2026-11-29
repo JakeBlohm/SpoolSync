@@ -162,10 +162,13 @@ class GcodeSync:
         self.seen: dict = {}                        # relpath -> (size, mtime_ns) last loop (still being written?)
         self.upload = uploader or (lambda folder, f: upload_gcode(server, token, folder, f))
         self.list_remote = lister or (lambda folder: {
-            f["name"]: f.get("size") for f in _get_json(server, token, "/api/files?path=" + urllib.parse.quote(folder)).get("files", [])})
+            f["name"]: {"size": f.get("size"), "modified": f.get("modified")}
+            for f in _get_json(server, token, "/api/files?path=" + urllib.parse.quote(folder)).get("files", [])})
 
-    def run(self, root: Path) -> dict:
-        stats = {"uploaded": 0, "already_there": 0, "failed": 0}
+    def run(self, root: Path, now_please: bool = False) -> dict:
+        """now_please (Pull now from SpoolSync): don't wait a loop to see the file is finished,
+        only that it hasn't changed for 3 s."""
+        stats = {"uploaded": 0, "already_there": 0, "failed": 0, "errors": []}
         if not root.is_dir():
             return stats
         remote_cache: dict = {}
@@ -179,7 +182,10 @@ class GcodeSync:
             if self.state.get(rel) == sig:
                 continue
             # wait until the file has stopped changing (slicer still writing it)
-            if self.seen.get(rel) != tuple(sig) or now - st.st_mtime < 5:
+            if now_please:
+                if now - st.st_mtime < 3:
+                    continue
+            elif self.seen.get(rel) != tuple(sig) or now - st.st_mtime < 5:
                 self.seen[rel] = tuple(sig)
                 continue
             folder = f.parent.relative_to(root).as_posix()
@@ -191,7 +197,13 @@ class GcodeSync:
                             remote_cache[folder] = self.list_remote(folder)
                         except Exception:
                             remote_cache[folder] = {}
-                    if remote_cache[folder].get(f.name) == st.st_size:
+                    there = remote_cache[folder].get(f.name)
+                    if not isinstance(there, dict):
+                        there = {"size": there, "modified": None}
+                    # same size AND not older than this file: it's this one (a re-slice of the
+                    # same size but newer must still go up)
+                    if there.get("size") == st.st_size and (there.get("modified") is None
+                                                            or there["modified"] >= st.st_mtime - 2):
                         self.state[rel] = sig
                         stats["already_there"] += 1
                         continue
@@ -201,6 +213,7 @@ class GcodeSync:
                 log(f"uploaded {rel} to the printer")
             except Exception as e:
                 stats["failed"] += 1
+                stats["errors"].append(f"{rel}: {e}"[:300])
                 log(f"upload of {rel} failed, will retry: {e}")
         if stats["uploaded"] or stats["already_there"]:
             try:
@@ -260,6 +273,7 @@ def main(argv=None) -> int:
     last_self_check = 0.0
     failing = False
     gcode = GcodeSync(args.server, args.token, settings_path().with_name("gcode-sync-state.json"))
+    pulled = None  # the last "Pull now" request number handled (None = not asked yet)
     while True:
         try:
             data = fetch(args.server, args.token)
@@ -283,7 +297,44 @@ def main(argv=None) -> int:
             failing = True
         if args.once:
             return 0 if not failing else 1
-        time.sleep(args.interval)
+        # sleep until the next loop, but answer "Pull now" on the Files tab within ~3 s
+        end = time.time() + args.interval
+        while time.time() < end:
+            pulled = pull_if_asked(args.server, args.token, gcode, pulled)
+            time.sleep(min(3.0, max(0.0, end - time.time())))
+
+
+def pull_if_asked(server: str, token: str | None, gcode: "GcodeSync", pulled):
+    """Run the gcode folder sync now if SpoolSync's Files tab asked (Pull now). Returns the
+    request number handled. The first check only learns the current number."""
+    try:
+        st = _get_json(server, token, "/api/files/pull?helper=1")
+    except Exception:
+        return pulled
+    req = int(st.get("request") or 0)
+    if pulled is None or req <= pulled:
+        return req  # first look, nothing new, or SpoolSync restarted (its count starts at 0 again)
+    folder = load_json(settings_path()).get("gcode_folder")
+    if folder:
+        stats = gcode.run(Path(folder), now_please=True)
+    else:
+        stats = {"uploaded": 0, "already_there": 0, "failed": 1,
+                 "errors": ["no gcode folder set on this PC (SPOOLSYNC_GCODE_DIR when installing)"]}
+    try:
+        _post_json(server, token, "/api/files/pull/done", {"request": req, **stats})
+    except Exception as e:
+        log(f"couldn't report the pull: {e}")
+    log(f"pull now: {stats['uploaded']} uploaded, {stats['failed']} failed")
+    return req
+
+
+def _post_json(server: str, token: str | None, path: str, body: dict) -> dict:
+    req = urllib.request.Request(server.rstrip("/") + path, data=json.dumps(body).encode(), method="POST")
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read())
 
 
 if __name__ == "__main__":

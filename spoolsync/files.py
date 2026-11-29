@@ -41,6 +41,23 @@ def clean_name(name: str) -> str:
     return name
 
 
+def _sha256_and_size(fileobj) -> tuple[str, int | None]:
+    """Hash a seekable upload without keeping it in memory, then rewind it."""
+    import hashlib
+
+    h = hashlib.sha256()
+    try:
+        start = fileobj.tell()
+    except (AttributeError, OSError):
+        return "", None
+    size = 0
+    for chunk in iter(lambda: fileobj.read(1 << 20), b""):
+        h.update(chunk)
+        size += len(chunk)
+    fileobj.seek(start)
+    return h.hexdigest(), size
+
+
 def _join(*parts: str) -> str:
     return "/".join(p for p in parts if p)
 
@@ -111,13 +128,41 @@ class MoonrakerFiles:
         return r.content
 
     def upload(self, folder: str, name: str, fileobj) -> dict:
+        """Upload (replacing a file with the same name). Sends a sha256 so Moonraker rejects a
+        damaged upload, and checks the printer ended up with this exact file at this exact name."""
         folder = clean_path(folder)
         name = clean_name(name)
+        target = _join(folder, name)
+        digest, size = _sha256_and_size(fileobj)
         data = {"root": "gcodes"}
+        if digest:
+            data["checksum"] = digest
         if folder:
             data["path"] = folder
-        self._req("POST", "/server/files/upload", data=data, files={"file": (name, fileobj)})
-        return {"path": _join(folder, name)}
+        r = self._req("POST", "/server/files/upload", data=data, files={"file": (name, fileobj)})
+        try:
+            body = r.json()
+            item = (body.get("result") or body).get("item") or {}
+            got = str(item.get("path") or "")
+        except Exception:
+            got = ""
+        got = got[len("gcodes/"):] if got.startswith("gcodes/") else got
+        if got and got != target:
+            # the printer saved it under another name (e.g. kept the old file) - put it in place
+            try:
+                self._req("DELETE", "/server/files/gcodes/" + quote(target))
+            except FilesError as e:
+                if e.status != 404:
+                    raise
+            self._req("POST", "/server/files/move",
+                      json={"source": _join("gcodes", got), "dest": _join("gcodes", target)})
+        try:
+            on_printer = self.metadata(target).get("size")
+        except FilesError:
+            on_printer = None
+        if on_printer is not None and size is not None and int(on_printer) != size:
+            raise FilesError(f"the printer has {on_printer} bytes of {name}, the upload was {size} - try again", 502)
+        return {"path": target, "size": size}
 
     def mkdir(self, path: str) -> None:
         path = clean_path(path, allow_root=False)

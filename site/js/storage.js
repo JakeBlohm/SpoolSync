@@ -2,6 +2,8 @@
   const SS = window.SS;
   let storage = { groups: [], standalone: [] };
   let unplaced = [];
+  let allSpools = [];
+  let cfsSlots = []; // the printer's CFS slots (1A-4D), from /api/slots
   let current = null; // spool open in the tile dialog
   let editing = null; // {kind: "group"|"slot", item}
 
@@ -171,9 +173,71 @@
     return card;
   }
 
+  // ---- CFS: its own storage area, made from the slots the printer reports ------------------
+  function cfsTile(slot) {
+    const tile = SS.el("div", { class: "card slot-tile" });
+    tile.style.border = slot.spool ? "1px solid var(--border)" : "1px dashed var(--border)";
+    tile.style.padding = "10px";
+    tile.style.display = "flex";
+    tile.style.flexDirection = "column";
+    tile.style.gap = "6px";
+    tile.style.minWidth = "0";
+    tile.append(SS.el("span", { class: "meta" }, "Slot " + slot.label));
+    if (slot.spool) {
+      const line = SS.el("div", { class: "spool-line" });
+      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)));
+      tile.append(line, SS.el("span", {}, SS.grams(slot.spool.remaining_g)));
+    } else {
+      tile.append(SS.el("div", { class: "meta" }, slot.present ? "Unknown spool - which one is it?" : "Empty"));
+    }
+    const select = SS.el("select", { "aria-label": "Spool in slot " + slot.label });
+    select.style.flex = "1 1 120px";
+    select.style.minWidth = "0";
+    const best = (slot.suggestions || []).filter((id) => allSpools.some((sp) => sp.id === id));
+    select.append(SS.el("option", { value: "" }, slot.spool ? "Change to…" : "Pick the spool…"));
+    best.forEach((id) => {
+      const sp = allSpools.find((x) => x.id === id);
+      select.append(SS.el("option", { value: String(id) }, "★ " + spoolLabel(sp) + (sp.brand ? " · " + sp.brand : "")));
+    });
+    allSpools.filter((sp) => !best.includes(sp.id) && !(slot.spool && sp.id === slot.spool.id)).forEach((sp) => {
+      select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp) + (sp.brand ? " · " + sp.brand : "")));
+    });
+    if (best.length && !slot.spool) select.value = String(best[0]);
+    const set = SS.el("button", { class: "btn primary small", type: "button", onclick: () => {
+      if (!select.value) return SS.showError("Pick the spool that's in slot " + slot.label + " first.");
+      run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: Number(select.value) } }));
+    } }, "Set");
+    const row = SS.el("div", {});
+    row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "6px";
+    row.append(select, set);
+    if (slot.spool) {
+      row.append(SS.el("button", { class: "btn small", type: "button", title: "Take this spool out of the slot (it becomes unplaced)",
+        onclick: () => run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: null } })) }, "Remove"));
+    }
+    tile.append(row);
+    return tile;
+  }
+
+  function cfsCard() {
+    const card = SS.el("section", { class: "card" });
+    card.append(SS.el("h2", {}, "CFS"));
+    if (!cfsSlots.length) {
+      card.append(SS.el("div", { class: "meta" }, "No CFS seen yet - it shows up here once the printer reports its slots."));
+      return card;
+    }
+    card.append(SS.el("div", { class: "meta" }, "Protection: sealed · prints from here · slots come from the printer"));
+    const grid = SS.el("div", { class: "slot-grid" });
+    cfsSlots.forEach((slot) => grid.append(cfsTile(slot)));
+    card.append(grid);
+    return card;
+  }
+
   function render() {
     const root = $("app");
     while (root.firstChild) root.removeChild(root.firstChild);
+    root.append(cfsCard());
     const groups = storage.groups || [];
     if (!groups.length) {
       root.append(SS.el("section", { class: "card" }, SS.el("div", { class: "meta" }, "No groups")));
@@ -186,8 +250,12 @@
 
   async function reload() {
     SS.clearError();
-    const [storageData, spools] = await Promise.all([SS.api("/api/storage"), SS.api("/api/spools")]);
+    const [storageData, spools, slots] = await Promise.all([
+      SS.api("/api/storage"), SS.api("/api/spools"), SS.api("/api/slots").catch(() => []),
+    ]);
     storage = storageData || { groups: [], standalone: [] };
+    allSpools = (Array.isArray(spools) ? spools : []).filter((sp) => sp && !sp.archived);
+    cfsSlots = (Array.isArray(slots) ? slots : []).filter((sl) => sl.slot_no >= 1 && sl.slot_no <= 16);
     unplaced = (Array.isArray(spools) ? spools : []).filter(
       (spool) => spool && spool.place && (spool.place.kind === "none" || spool.place.kind === "printer") && !spool.archived
     );

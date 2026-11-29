@@ -463,6 +463,10 @@ def move_spool(
                 conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (other_id, previous_id))
         if target_id is not None:
             conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (spool_id, target_id))
+            # it left the CFS (the slot then asks which spool is in it, if the printer sees one)
+            conn.execute(
+                "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16"
+                " AND spool_id = ?", (spool_id,))
         _cleanup_slotless(conn)
 
     return {

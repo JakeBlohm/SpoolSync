@@ -498,7 +498,7 @@
     card.append(head);
     if (slot.needs_match) {
       card.append(SS.el("div", { class: "meta" }, "Unknown spool - which one is it?"));
-      card.append(DH.assignRow(slot.n, spools, load));
+      card.append(DH.assignRow(slot.n, spools, load, slot.suggestions));
       return card;
     }
     if (!slot.spool) {

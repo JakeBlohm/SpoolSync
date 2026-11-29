@@ -578,7 +578,37 @@ def _slot_dict(conn, row) -> dict:
         "colour_hex": colour_hex,
         "spool": spool,
         "needs_match": bool(present and spool is None),
+        "suggestions": _slot_suggestions(conn, material_code, colour_hex) if present and spool is None else [],
     }
+
+
+def _rgb(hex_value: str):
+    h = (hex_value or "").strip().lstrip("#")[:6]
+    try:
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) if len(h) == 6 else None
+    except ValueError:
+        return None
+
+
+def _slot_suggestions(conn, material_code: str, colour_hex: str, limit: int = 6) -> list[int]:
+    """Spools most likely to be in an unknown CFS slot: same material code as the printer
+    reports, then nearest colour. Spools already in another CFS slot come last."""
+    from spoolsync.cfs_codes import effective
+
+    want = _rgb(colour_hex)
+    in_cfs = {r[0] for r in conn.execute(
+        "SELECT spool_id FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16 AND spool_id IS NOT NULL")}
+    ranked = []
+    for sp in inventory.list_spools(conn):
+        preset = inventory.get_preset(conn, sp["preset_id"]) or {}
+        same_material = bool(material_code) and effective(preset, sp.get("finish") or "")["material_code"] == material_code
+        rgb = _rgb(sp.get("colour_hex") or "")
+        dist = sum((a - b) ** 2 for a, b in zip(rgb, want)) ** 0.5 if rgb and want else 999
+        if not same_material and dist > 60:
+            continue
+        ranked.append((sp["id"] in in_cfs, not same_material, dist, sp["id"]))
+    ranked.sort()
+    return [r[3] for r in ranked[:limit]]
 
 
 def _list_slots(conn) -> list[dict]:
@@ -608,6 +638,9 @@ def _get_slot(conn, slot_no: int) -> dict:
 
 
 def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
+    """Say which spool is in a slot. For a CFS slot this keeps what the printer reported
+    (tag/material/colour), so the watcher doesn't see a "new" reading on its next poll and
+    throw the choice away. The spool leaves its storage place (it's in the CFS now)."""
     if spool_id is not None and inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
 
@@ -616,66 +649,44 @@ def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
         "SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?",
         (slot_no,),
     ).fetchone()
+    reported = row is not None and slot_no != 0 and bool(row["tag_seen"])
+    if spool_id is not None:
+        present = 1
+    elif reported:
+        present = 1 if row["present"] else 0  # the printer still says something is there
+    else:
+        present = 0
 
     with conn:
         if row is None:
             conn.execute(
-                """
-                INSERT INTO slots (
-                    printer_id,
-                    slot_no,
-                    spool_id,
-                    present,
-                    material_code,
-                    colour_hex,
-                    tag_seen,
-                    updated_at
-                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    slot_no,
-                    spool_id,
-                    1 if spool_id is not None else 0,
-                    "",
-                    "",
-                    "",
-                    now,
-                ),
+                "INSERT INTO slots (printer_id, slot_no, spool_id, present, material_code, colour_hex,"
+                " tag_seen, updated_at) VALUES (1, ?, ?, ?, '', '', '', ?)",
+                (slot_no, spool_id, present, now),
+            )
+        elif reported:
+            conn.execute(
+                "UPDATE slots SET spool_id = ?, present = ?, updated_at = ?"
+                " WHERE printer_id = 1 AND slot_no = ?",
+                (spool_id, present, now, slot_no),
             )
         else:
             conn.execute(
-                """
-                UPDATE slots
-                SET spool_id = ?,
-                    present = ?,
-                    material_code = ?,
-                    colour_hex = ?,
-                    tag_seen = ?,
-                    updated_at = ?
-                WHERE printer_id = 1 AND slot_no = ?
-                """,
-                (
-                    spool_id,
-                    1 if spool_id is not None else 0,
-                    "",
-                    "",
-                    "",
-                    now,
-                    slot_no,
-                ),
+                "UPDATE slots SET spool_id = ?, present = ?, material_code = '', colour_hex = '',"
+                " tag_seen = '', updated_at = ? WHERE printer_id = 1 AND slot_no = ?",
+                (spool_id, present, now, slot_no),
             )
 
         if spool_id is not None:
             conn.execute(
-                """
-                UPDATE slots
-                SET spool_id = NULL,
-                    present = 0,
-                    updated_at = ?
-                WHERE printer_id = 1 AND spool_id = ? AND slot_no != ?
-                """,
+                "UPDATE slots SET spool_id = NULL, present = CASE WHEN tag_seen != '' AND slot_no != 0"
+                " THEN present ELSE 0 END, updated_at = ?"
+                " WHERE printer_id = 1 AND spool_id = ? AND slot_no != ?",
                 (now, spool_id, slot_no),
             )
+            if slot_no != 0:
+                conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+                storage._cleanup_slotless(conn)
 
     return _get_slot(conn, slot_no)
 
@@ -1628,14 +1639,15 @@ async def files_tidy(request: Request) -> dict:
 
 
 @router.get("/files/thumb")
-def files_thumb(request: Request, path: str = Query(...)):
+def files_thumb(request: Request, path: str = Query(...), v: str = Query("")):
     from fastapi.responses import Response
 
     found = _files_call(_files(request).thumbnail, path)
     if not found:
         raise HTTPException(404, "no thumbnail")
     data, ctype = found
-    return Response(data, media_type=ctype, headers={"Cache-Control": "max-age=86400"})
+    # cache only versioned URLs (?v=modified-size): a re-upload with the same name changes v
+    return Response(data, media_type=ctype, headers={"Cache-Control": "max-age=86400" if v else "no-cache"})
 
 
 @router.get("/files/meta")
@@ -1666,6 +1678,62 @@ async def files_upload(request: Request):
     for up in uploads:
         done.append(await asyncio.to_thread(_files_call, files.upload, folder, up.filename, up.file))
     return {"uploaded": done}
+
+
+# ---- "Pull now": ask the PC helper (orca/spoolsync-orca-sync.py) to send its gcode folder now.
+# The helper polls GET /files/pull every few seconds; it runs the folder sync at once when the
+# request number went up, then reports back with POST /files/pull/done.
+def _pull_state(request: Request) -> dict:
+    st = getattr(request.app.state, "pc_pull", None)
+    if st is None:
+        st = request.app.state.pc_pull = {"request": 0, "requested_at": None, "done": 0, "result": None,
+                                          "helper_seen": None}
+    return st
+
+
+@router.post("/files/pull")
+def files_pull_request(request: Request) -> dict:
+    st = _pull_state(request)
+    st["request"] += 1
+    st["requested_at"] = datetime.now().isoformat(timespec="seconds")
+    return _pull_status(st)
+
+
+def _pull_status(st: dict) -> dict:
+    import time as _t
+
+    seen = st.get("helper_seen")
+    return {"request": st["request"], "done": st["done"], "result": st["result"],
+            "helper_online": bool(seen and _t.time() - seen < 90)}
+
+
+@router.get("/files/pull")
+def files_pull_status(request: Request, helper: int = Query(0)) -> dict:
+    import time as _t
+
+    st = _pull_state(request)
+    if helper:
+        st["helper_seen"] = _t.time()
+    return _pull_status(st)
+
+
+class PullDone(BaseModel):
+    request: int
+    uploaded: int = 0
+    already_there: int = 0
+    failed: int = 0
+    errors: list[str] = []
+
+
+@router.post("/files/pull/done")
+def files_pull_done(body: PullDone, request: Request) -> dict:
+    import time as _t
+
+    st = _pull_state(request)
+    st["helper_seen"] = _t.time()
+    st["done"] = max(st["done"], body.request)
+    st["result"] = {**body.model_dump(), "at": datetime.now().isoformat(timespec="seconds")}
+    return _pull_status(st)
 
 
 @router.post("/files/folder", status_code=201)
