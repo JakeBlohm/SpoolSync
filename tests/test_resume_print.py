@@ -90,3 +90,33 @@ def test_more_filaments_than_slots_map_to_matching_cfs_spool(conn):
     m = map_filaments(conn, 7, ["PLA"] * 7, colours + ["#F0F0F0", "#101010", "#5A5A5A"])
     assert [m[i] for i in range(4)] == [1, 2, 3, 4]
     assert m[4] == 1 and m[5] == 4 and m[6] == 3
+
+
+def test_confirm_spools_for_a_multi_colour_print(conn):
+    presets = inventory.list_presets(conn)
+    pla = next(p for p in presets if p["material"] == "PLA")
+    a = inventory.create_spool(conn, pla["id"], colour_hex="#FFFFFF", remaining_g=500)
+    b = inventory.create_spool(conn, pla["id"], colour_hex="#000000", remaining_g=500)
+    c = inventory.create_spool(conn, pla["id"], colour_hex="#010101", remaining_g=500)
+    for n, sp in ((1, a), (2, b)):
+        conn.execute("INSERT OR REPLACE INTO slots (printer_id, slot_no, spool_id, present) VALUES (1, ?, ?, 1)",
+                     (n, sp["id"]))
+    conn.commit()
+    bus = EventBus()
+    eng = UsageEngine(conn, bus)
+    gcode = "; filament used [g] = 10, 20\n; filament_colour = #FFFFFF;#000000\n; filament_type = PLA;PLA\n"
+    eng.start("duo.gcode", gcode, {1: a["id"], 2: b["id"]}, 0.0)
+    info = eng.spool_choices()
+    assert [(f["label"], f["colour"], f["spool_id"]) for f in info["filaments"]] == \
+        [("1A", "#FFFFFF", a["id"]), ("1B", "#000000", b["id"])]
+    assert info["confirmed"] is False
+    eng.confirm_spools({2: c["id"]})  # it was really the other black roll
+    assert eng.spool_choices()["confirmed"] is True
+    eng.finish("complete", 1.0)
+    assert inventory.get_spool(conn, c["id"])["remaining_g"] == 480.0
+    assert inventory.get_spool(conn, b["id"])["remaining_g"] == 500.0
+
+
+def test_print_spools_endpoint_without_a_print(client):
+    assert client.get("/api/print/spools").json() == {"filaments": []}
+    assert client.post("/api/print/spools", json={"slots": {"1": None}}).status_code == 409

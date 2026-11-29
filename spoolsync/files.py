@@ -127,6 +127,14 @@ class MoonrakerFiles:
         r = self._req("GET", "/server/files/gcodes/" + quote(path))
         return r.content
 
+    def read_ends(self, path: str, head: int, tail: int) -> tuple[bytes, bytes]:
+        """The first `head` and last `tail` bytes (HTTP Range), for reading a gcode's comments."""
+        path = clean_path(path, allow_root=False)
+        url = "/server/files/gcodes/" + quote(path)
+        a = self._req("GET", url, headers={"Range": f"bytes=0-{head - 1}"}).content[:head]
+        b = self._req("GET", url, headers={"Range": f"bytes=-{tail}"}).content[-tail:]
+        return a, b
+
     def upload(self, folder: str, name: str, fileobj) -> dict:
         """Upload (replacing a file with the same name). Sends a sha256 so Moonraker rejects a
         damaged upload, and checks the printer ended up with this exact file at this exact name."""
@@ -227,6 +235,15 @@ class LocalFiles:
         if not p.is_file():
             raise FilesError("file not found", 404)
         return p.read_bytes()
+
+    def read_ends(self, path: str, head: int, tail: int) -> tuple[bytes, bytes]:
+        p = self._p(path, False)
+        if not p.is_file():
+            raise FilesError("file not found", 404)
+        with open(p, "rb") as fh:
+            a = fh.read(head)
+            fh.seek(max(0, p.stat().st_size - tail))
+            return a, fh.read(tail)
 
     def upload(self, folder: str, name: str, fileobj) -> dict:
         target = self._p(folder) / clean_name(name)

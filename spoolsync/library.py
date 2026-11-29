@@ -82,6 +82,7 @@ class ArchivingFiles:
                 raise
         for f in out["files"]:
             f["on_printer"] = True
+        self._enrich(path, out["files"])
         names = {f["name"] for f in out["files"]}
         dirs = {d["name"] for d in out["dirs"]}
         prefix = path + "/" if path else ""
@@ -117,7 +118,69 @@ class ArchivingFiles:
         if self.archived(path):
             t = self._thumb(path)
             return (t.read_bytes(), "image/png") if t.is_file() else None
-        return self.backend.thumbnail(path)
+        try:
+            found = self.backend.thumbnail(path)
+        except FilesError:
+            found = None
+        if found:
+            return found
+        t = self._meta_thumb(path)  # read out of the gcode itself (see _enrich)
+        return (t.read_bytes(), "image/png") if t.is_file() else None
+
+    # ---- details read out of the gcode (the K2's file list has no time / filament / thumbnail)
+    def _meta_path(self) -> Path:
+        return self.dir / ".meta" / "index.json"
+
+    def _meta_thumb(self, path: str) -> Path:
+        return self.dir / ".meta" / "thumbs" / (clean_path(path, allow_root=False) + ".png")
+
+    def _enrich(self, folder: str, files: list, budget: int = 25) -> None:
+        """Fill in print time, filament and thumbnail from each file's own comments. Read once per
+        file version (path + size + modified), then cached; at most `budget` new reads per listing."""
+        if not hasattr(self.backend, "read_ends"):
+            return
+        from . import gcode_meta
+
+        try:
+            cache = json.loads(self._meta_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cache = {}
+        changed = False
+        for f in files:
+            p = _join(folder, f["name"])
+            key = f"{f.get('size')}|{f.get('modified')}"
+            entry = cache.get(p)
+            if entry is None or entry.get("key") != key:
+                if budget <= 0 or not str(f["name"]).lower().endswith((".gcode", ".gco", ".g")):
+                    continue
+                budget -= 1
+                try:
+                    head, tail = self.backend.read_ends(p, gcode_meta.HEAD_BYTES, gcode_meta.TAIL_BYTES)
+                except Exception:
+                    continue
+                head_t, tail_t = head.decode("utf-8", "replace"), tail.decode("utf-8", "replace")
+                entry = {"key": key, "meta": gcode_meta.parse(head_t, tail_t)}
+                png = gcode_meta.thumbnail(head_t)
+                t = self._meta_thumb(p)
+                if png:
+                    t.parent.mkdir(parents=True, exist_ok=True)
+                    t.write_bytes(png)
+                else:
+                    t.unlink(missing_ok=True)
+                entry["thumb"] = bool(png)
+                cache[p] = entry
+                changed = True
+            meta = entry.get("meta") or {}
+            for k, v in meta.items():
+                if f.get(k) in (None, "", 0, []):
+                    f[k] = v
+            if entry.get("thumb"):
+                f["has_thumbnail"] = True
+        if changed:
+            self._meta_path().parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._meta_path().with_suffix(".tmp")
+            tmp.write_text(json.dumps(cache), encoding="utf-8")
+            tmp.replace(self._meta_path())
 
     def download(self, path: str):
         if self.archived(path):
