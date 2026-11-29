@@ -13,9 +13,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import com.spoolsync.app.ApiClient
+import com.spoolsync.app.ApiException
 import com.spoolsync.app.MifareClassicIo
 import com.spoolsync.app.TagPayload
 import com.spoolsync.app.Prefs
+import com.spoolsync.app.TagLookup
 import com.spoolsync.app.TagReader
 import com.spoolsync.app.TagWriter
 import com.spoolsync.app.UrlConnectionHttp
@@ -67,10 +69,10 @@ fun ScanScreen(
 
             try {
                 if (writeId == null) {
-                    val spool = client.spoolByUid(uid)
-                    if (spool != null) {
+                    val spoolId = client.spoolByUid(uid)?.id ?: spoolIdWrittenOnTag(client, currentTag, uid)
+                    if (spoolId != null) {
                         withContext(Dispatchers.Main) {
-                            onNavigate(Routes.spool(spool.id))
+                            onNavigate(Routes.spool(spoolId))
                         }
                     } else {
                         unknownUidFlow.value = uid
@@ -184,6 +186,35 @@ fun ScanScreen(
         }
         inspectResults?.forEach { line ->
             Text(line)
+        }
+    }
+}
+
+/**
+ * For a tag the server hasn't linked (e.g. the first of two tags written for one spool): read the spool id
+ * SpoolSync wrote on it. Returns null for anything unreadable, foreign, or not matching the spool's colour.
+ */
+private fun spoolIdWrittenOnTag(client: ApiClient, tag: Tag, uid: String): Int? {
+    val mc = MifareClassic.get(tag) ?: return null
+    return try {
+        val key = hexToBytes(client.tagKey(uid).keyAHex)
+        mc.connect()
+        val blocks = TagReader(MifareClassicIo(mc)).read(key).mapValues { it.value.toHex() }
+        val claim = TagLookup.claimedSpool(client.inspectTag(uid, blocks)) ?: return null
+        val spool = try {
+            client.spool(claim.spoolId)
+        } catch (e: ApiException) {
+            return null
+        }
+        if (TagLookup.matches(claim, spool)) spool.id else null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } finally {
+        try {
+            mc.close()
+        } catch (_: Exception) {
         }
     }
 }
