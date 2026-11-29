@@ -18,11 +18,20 @@ def filament_to_slot(index: int, count: int, loaded_slot: int | None = None) -> 
     return index + 1
 
 
-def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int | None = None) -> dict:
-    """Which CFS slot each filament of a slice prints from: filament n -> slot n when that slot
-    holds a spool (Orca's Load AMS puts the slots in order); otherwise the CFS spool that fits it
-    best (same material family, nearest colour - the K2 matches by colour itself). Never a slot
-    of a CFS unit that isn't there. Returns {filament index: slot_no}."""
+SAME_COLOUR = 40.0   # RGB distance: "that's this colour" when matching a slice to the CFS
+
+
+def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int | None = None,
+                  names=None) -> dict:
+    """Which CFS slot each filament of a slice prints from. The slice's own filament order
+    doesn't say where a colour is in the CFS, so (like the K2's own auto-map) each filament goes
+    to the CFS slot holding the same spool: the same SpoolSync profile name ("SS - ..."), else
+    the same material family and colour. Each slot is used once where possible. A filament with
+    no match goes to slot n if that's free, else the nearest spool. Never a slot of a CFS unit
+    that isn't there. Returns {filament index: slot_no}."""
+    from .feed import colour_distance
+    from .orca import family
+
     if count == 1 and loaded_slot is not None:
         return {0: loaded_slot}
     rows = conn.execute(
@@ -33,17 +42,60 @@ def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int |
         sp = inventory.get_spool(conn, spool_id)
         if sp is not None:
             filled[int(slot_no)] = sp
-    types, colours = list(types or []), list(colours or [])
-    out = {}
+    if not filled:
+        return {i: i + 1 for i in range(count)}
+    types, colours, names = list(types or []), list(colours or []), list(names or [])
+    profile_of = _profile_names(conn, filled)
+
+    def want(i):
+        return (types[i] if i < len(types) else "", colours[i] if i < len(colours) else "",
+                (names[i] if i < len(names) else "").strip().lower())
+
+    # every (filament, slot) that's a real match, best first: same profile name, then colour
+    pairs = []
     for i in range(count):
-        if i + 1 in filled or not filled:
-            out[i] = i + 1
+        w_type, w_colour, w_name = want(i)
+        for n, sp in filled.items():
+            same_name = bool(w_name) and profile_of.get(n, "").lower() == w_name
+            same_family = not w_type or not sp.get("material") or family(w_type) == family(sp["material"])
+            dist = colour_distance(w_colour, sp.get("colour_hex") or "") if w_colour else 999.0
+            if same_name:
+                pairs.append(((0, dist, n != i + 1, n), i, n))
+            elif same_family and dist <= SAME_COLOUR:
+                pairs.append(((1, dist, n != i + 1, n), i, n))
+    pairs.sort()
+    out: dict[int, int] = {}
+    used: set[int] = set()
+    for _key, i, n in pairs:            # one slot per filament where the CFS allows it
+        if i not in out and n not in used:
+            out[i], used = n, used | {n}
+    for _key, i, n in pairs:            # two filaments of the same colour: they share the slot
+        if i not in out:
+            out[i] = n
+    for i in range(count):
+        if i in out:
             continue
-        want_type = types[i] if i < len(types) else ""
-        want_colour = colours[i] if i < len(colours) else ""
-        best = best_spool([dict(sp, _slot=n) for n, sp in filled.items()], want_type, want_colour)
+        if i + 1 in filled and i + 1 not in used:
+            out[i] = i + 1
+            used.add(i + 1)
+            continue
+        w_type, w_colour, _ = want(i)
+        free = [dict(sp, _slot=n) for n, sp in filled.items() if n not in used] or \
+            [dict(sp, _slot=n) for n, sp in filled.items()]
+        best = best_spool(free, w_type, w_colour)
         out[i] = best["_slot"] if best else i + 1
+        used.add(out[i])
     return out
+
+
+def _profile_names(conn, filled: dict) -> dict[int, str]:
+    """slot_no -> the Orca profile name ("SS - White PLA · Sunlu") of the spool in it."""
+    try:
+        from .orca import build
+        spool_profile = build(conn).get("spool_profile") or {}
+    except Exception:
+        return {}
+    return {n: spool_profile.get(sp["id"], "") for n, sp in filled.items()}
 
 
 def best_spool(spools: list[dict], material: str, colour: str, max_distance: float | None = None):
@@ -105,7 +157,7 @@ class UsageEngine:
             usage_known = 1
             if cfs_connected:
                 slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"),
-                                          loaded_slot)
+                                          loaded_slot, usage.get("names"))
                 for index, value in enumerate(grams):
                     if value is None or value <= 0:
                         continue
@@ -223,7 +275,8 @@ class UsageEngine:
 
         start_progress = self.active.get("start_progress", 0.0)
         plan: dict[int, dict] = {}
-        slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"), loaded_slot)
+        slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"), loaded_slot,
+                                  usage.get("names"))
         for index, value in enumerate(grams):
             if value is None or value <= 0:
                 continue
