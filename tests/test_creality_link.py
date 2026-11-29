@@ -161,3 +161,21 @@ def test_load_route_skips_printer_while_printing(client):
 def test_link_is_off_for_the_fake_adapter(client):
     assert client.app.state.creality is None
     assert client.get("/api/printer").json()["external"] is None
+
+
+def test_cfs_materials_and_write():
+    printer = FakePrinter()
+    # INVENTED FIXTURE - replace with real data (CFS box shape per ha_creality_ws)
+    printer.box["materialBoxs"].append({"id": 1, "state": 1, "type": 0, "materials": [
+        {"id": i, "vendor": "Generic", "type": "PLA", "color": "#0ffffff", "name": "Generic PLA",
+         "rfid": "", "state": 1} for i in range(4)]})
+    link = cl.CrealityLink("k2", connect=printer.connect)
+    slots = cl.cfs_materials(link.fetch())
+    assert sorted(slots) == [1, 2, 3, 4] and slots[3]["box_id"] == 1 and slots[3]["slot_id"] == 2
+    spool = {"material": "PETG", "colour_hex": "#E53935", "label": "Cherry Red PETG", "brand": "Sunlu"}
+    result = link.set_cfs_material(3, spool, None)
+    assert result["ok"], result
+    sent = [m for m in printer.sent if m["method"] == "set"][0]["params"]["modifyMaterial"]
+    assert sent["boxId"] == 1 and sent["id"] == 2 and "rfid" not in sent
+    assert cl.cfs_materials(link.fetch())[3]["colour_hex"] == "#E53935"
+    assert not link.set_cfs_material(9, spool, None)["ok"]

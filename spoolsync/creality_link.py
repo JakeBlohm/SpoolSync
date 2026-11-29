@@ -18,6 +18,7 @@ import json
 import time
 
 EXTERNAL_TYPE = 1
+CFS_TYPE = 0
 
 # Creality's own material type names; anything else is sent as typed.
 _BASE_TYPES = {
@@ -76,6 +77,30 @@ def external_material(state: dict | None) -> dict | None:
                 "max_temp": mat.get("maxTemp"),
             }
     return None
+
+
+def cfs_materials(state: dict | None) -> dict[int, dict]:
+    """Each CFS slot's filament as the printer reports it, keyed by SpoolSync slot_no
+    (1..16 = 1A..4D): CFS boxes (type 0) in id order, materials in id order."""
+    boxes = ((state or {}).get("boxsInfo") or {}).get("materialBoxs") or []
+    cfs = sorted((b for b in boxes if isinstance(b, dict) and b.get("type") == CFS_TYPE),
+                 key=lambda b: b.get("id", 0))
+    out: dict[int, dict] = {}
+    for unit, box in enumerate(cfs[:4]):
+        mats = sorted((m for m in box.get("materials") or [] if isinstance(m, dict)),
+                      key=lambda m: m.get("id", 0))
+        for index, mat in enumerate(mats[:4]):
+            out[unit * 4 + index + 1] = {
+                "box_id": box.get("id", 0),
+                "slot_id": mat.get("id", index),
+                "type": mat.get("type", ""),
+                "name": mat.get("name", ""),
+                "vendor": mat.get("vendor", ""),
+                "colour_hex": from_creality_colour(mat.get("color", "")),
+                "rfid": mat.get("rfid", ""),
+                "state": mat.get("state"),
+            }
+    return out
 
 
 def material_payload(spool: dict, preset: dict | None, box_id: int = 0, slot_id: int = 0) -> dict:
@@ -192,6 +217,26 @@ class CrealityLink:
         except Exception as exc:
             return {"ok": False, "message": f"write failed: {type(exc).__name__}"}
         after = external_material(self.fetch())
+        ok = bool(after) and after["type"] == payload["type"] and \
+            after["colour_hex"] == from_creality_colour(payload["color"])
+        return {
+            "ok": ok,
+            "message": "" if ok else "printer didn't confirm the new filament",
+            "sent": payload,
+            "printer_reports": after,
+        }
+
+    def set_cfs_material(self, slot_no: int, spool: dict, preset: dict | None) -> dict:
+        """Write the spool's filament to CFS slot slot_no (1..16) and read it back."""
+        current = cfs_materials(self.state(max_age=10)).get(int(slot_no))
+        if current is None:
+            return {"ok": False, "message": f"printer doesn't report CFS slot {slot_no}"}
+        payload = material_payload(spool, preset, current["box_id"], current["slot_id"])
+        try:
+            self._exchange([{"method": "set", "params": {"modifyMaterial": payload}}], None, 0.5)
+        except Exception as exc:
+            return {"ok": False, "message": f"write failed: {type(exc).__name__}"}
+        after = cfs_materials(self.fetch()).get(int(slot_no))
         ok = bool(after) and after["type"] == payload["type"] and \
             after["colour_hex"] == from_creality_colour(payload["color"])
         return {

@@ -222,3 +222,68 @@ def test_already_loaded_skips_the_wait(client):
     client.post(f"/api/spools/{spool['id']}/load", json={"loaded_on_printer": True})
     assert client.get("/api/feed").json()["pending"] is None
     assert client.get(f"/api/spools/{spool['id']}").json()["place"]["feeding"]
+
+
+# INVENTED FIXTURE - replace with real data (no CFS capture yet; shape per ha_creality_ws:
+# CFS units are type 0 boxes, four materials each, external holder is type 1)
+def cfs_state(colours, type_="PLA", printer_state=0):
+    boxes = [{"id": 0, "type": 1, "materials": [{"id": 0, "type": "PLA", "color": "#0ffffff"}]}]
+    boxes.append({"id": 1, "type": 0, "materials": [
+        {"id": i, "type": type_, "color": "#0" + c.lstrip("#").lower(), "name": "x", "vendor": "Generic"}
+        for i, c in enumerate(colours)]})
+    return {"state": printer_state, "boxsInfo": {"materialBoxs": boxes}}
+
+
+class CfsLink(FakeLink):
+    def __init__(self):
+        super().__init__()
+        self.cfs = []
+
+    def set_cfs_material(self, slot_no, spool, preset):
+        self.cfs.append((slot_no, spool["id"]))
+        return {"ok": True}
+
+
+def _put_in_slot(conn, slot_no, spool_id):
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO slots (printer_id, slot_no) VALUES (1, ?)", (slot_no,))
+        conn.execute("UPDATE slots SET spool_id = ? WHERE printer_id = 1 AND slot_no = ?", (spool_id, slot_no))
+
+
+def test_cfs_slot_colours_are_pushed_to_the_printer(conn):
+    red = inventory.create_spool(conn, 12, colour_hex="#E53935")
+    white = inventory.create_spool(conn, 12, colour_hex="#FFFFFF")
+    _put_in_slot(conn, 1, red["id"])
+    _put_in_slot(conn, 2, white["id"])
+    clock, link = Clock(), CfsLink()
+    tr = FeedTracker(link=link, clock=clock)
+    tr.process(conn, cfs_state(["#FFFFFF", "#FFFFFF", "#000000", "#000000"]))
+    assert link.cfs == [(1, red["id"])]            # 1B already shows white
+    assert tr.status_brief()["cfs_sync"]["1"]["ok"] is True
+    # printer still shows the old colour: not re-sent straight away...
+    clock.t = 60
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4))
+    assert len(link.cfs) == 1
+    # ...but tried again after a while
+    clock.t = 6 * 60
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4))
+    assert len(link.cfs) == 2
+    # once the printer shows it, nothing more is sent
+    clock.t = 20 * 60
+    tr.process(conn, cfs_state(["#E53935", "#FFFFFF", "#000000", "#000000"]))
+    assert len(link.cfs) == 2
+
+
+def test_cfs_colours_are_not_pushed_while_printing(conn):
+    red = inventory.create_spool(conn, 12, colour_hex="#E53935")
+    _put_in_slot(conn, 1, red["id"])
+    clock, link = Clock(), CfsLink()
+    tr = FeedTracker(link=link, clock=clock)
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4, printer_state=1))
+    assert link.cfs == []
+
+    class Engine:
+        active = {"print_id": 1}
+    tr = FeedTracker(link=link, clock=clock, engine=Engine())
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4))
+    assert link.cfs == []
