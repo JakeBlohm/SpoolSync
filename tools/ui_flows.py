@@ -125,11 +125,15 @@ def main() -> int:
             else:
                 before = next(x for x in api("/api/slots") if 1 <= x["slot_no"] <= 16 and x["spool"])
                 n = [x["slot_no"] for x in api("/api/slots") if 1 <= x["slot_no"] <= 16].index(before["slot_no"])
-                cfs.locator(".slot-tile").nth(n).get_by_role("button", name="Remove").click()
+                # the CFS tiles look like the other storage tiles: click one for Set / Remove
+                cfs.locator(".slot-tile").nth(n).click()
+                page.locator("#cfs-remove").click()
                 page.wait_for_timeout(1000)
-                tile = page.locator("section.card", has_text="CFS").first.locator(".slot-tile").nth(n)
-                tile.locator("select").select_option(str(before["spool"]["id"]))
-                tile.get_by_role("button", name="Set").click()
+                if page.locator("section.card", has_text="CFS").first.locator(".slot-tile select").count():
+                    problems.append("CFS tiles still have their own pickers instead of looking like storage tiles")
+                page.locator("section.card", has_text="CFS").first.locator(".slot-tile").nth(n).click()
+                page.locator("#cfs-select").select_option(str(before["spool"]["id"]))
+                page.locator("#cfs-set").click()
                 page.wait_for_timeout(1000)
                 after = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
                 if not after["spool"] or after["spool"]["id"] != before["spool"]["id"]:
