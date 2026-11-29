@@ -84,10 +84,7 @@
 
   function spoolText(spool) {
     if (!spool) return "";
-    if (spool.label) return spool.label;
-    if (spool.name) return spool.name;
-    const parts = [spool.brand, spool.material, spool.colour_name].filter(Boolean);
-    return parts.length ? parts.join(" ") : "Spool " + spool.id;
+    return SS.spoolName(spool);
   }
 
   function slotMetaText(label, n) {

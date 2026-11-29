@@ -93,6 +93,15 @@ window.SS = {
     return hit ? hit[1] : "";
   },
   cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; },
+  // "Cherry Red PLA Matte · Sunlu": colour, material, finish, then the brand (as the server's label)
+  spoolName(spool) {
+    if (!spool) return "";
+    const colour = SS.spoolColourName(spool);
+    const finish = spool.finish && !colour.toLowerCase().includes(String(spool.finish).toLowerCase()) ? SS.cap(spool.finish) : "";
+    const name = [colour, spool.material, finish].filter(Boolean).join(" ");
+    if (name) return spool.brand ? name + " · " + spool.brand : name;
+    return spool.label || spool.brand || "Spool " + spool.id;
+  },
   spoolColourName(spool) {
     return (spool && spool.colour_name) || SS.colourName(spool && spool.colour_hex) || "";
   },

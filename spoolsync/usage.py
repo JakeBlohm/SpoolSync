@@ -56,6 +56,17 @@ class UsageEngine:
         cfs_connected: bool = True,
         box_meta: dict | None = None,
     ) -> int:
+        # SpoolSync was restarted mid-print by a version that didn't save its state: this print's
+        # row is still open - adopt it and count the print from the start, not from now
+        adopt = self.conn.execute(
+            "SELECT id FROM prints WHERE printer_id = ? AND filename = ? AND ended_at IS NULL"
+            " AND engine_state IS NULL AND state IN ('printing', 'paused')"
+            " AND started_at >= datetime('now', 'localtime', '-2 days') ORDER BY id DESC LIMIT 1",
+            (self.printer_id, filename),
+        ).fetchone()
+        if adopt is not None:
+            progress = 0.0
+
         usage = parse_gcode_usage(gcode_text or "") or {}
         grams = usage.get("grams")
         plan: dict[int, dict] = {}
@@ -91,13 +102,17 @@ class UsageEngine:
                              "colour": colours[i] if i < len(colours) else ""} for i in used]
 
         with self.conn:
-            cursor = self.conn.execute(
-                "INSERT INTO prints "
-                "(printer_id, filename, state, progress, usage_known, estimated, started_at) "
-                "VALUES (?, ?, 'printing', ?, ?, 0, ?)",
-                (self.printer_id, filename, progress, usage_known, _now()),
-            )
-            print_id = cursor.lastrowid
+            if adopt is not None:
+                print_id = adopt[0]
+                self.conn.execute("UPDATE prints SET usage_known = ? WHERE id = ?", (usage_known, print_id))
+            else:
+                cursor = self.conn.execute(
+                    "INSERT INTO prints "
+                    "(printer_id, filename, state, progress, usage_known, estimated, started_at) "
+                    "VALUES (?, ?, 'printing', ?, ?, 0, ?)",
+                    (self.printer_id, filename, progress, usage_known, _now()),
+                )
+                print_id = cursor.lastrowid
             if box_meta is not None:
                 self.conn.execute(
                     "UPDATE prints SET box_meta = ? WHERE id = ?",
@@ -114,8 +129,46 @@ class UsageEngine:
             "types": usage.get("types") or [],
             "colours": usage.get("colours") or [],
         }
+        self._save()
         self.bus.publish("print_started", {"print_id": print_id, "filename": filename})
         return print_id
+
+    # ---- survive a restart (Update during a print) -------------------------------------------
+    def _save(self) -> None:
+        """Keep the running print's state in the database (prints.engine_state)."""
+        if self.active is None:
+            return
+        state = dict(self.active)
+        state["plan"] = {str(k): v for k, v in (self.active.get("plan") or {}).items()}
+        import time as _t
+        state["saved_at"] = _t.time()
+        with self.conn:
+            self.conn.execute("UPDATE prints SET engine_state = ? WHERE id = ?",
+                              (json.dumps(state), self.active["print_id"]))
+
+    def resume(self, filename: str, max_age_s: float | None = None) -> bool:
+        """After a restart: pick up the open print of this file where it was (same spools,
+        same plan, swaps so far). True if there was one."""
+        if self.active is not None or not filename:
+            return self.active is not None
+        row = self.conn.execute(
+            "SELECT id, engine_state FROM prints WHERE printer_id = ? AND filename = ? AND ended_at IS NULL"
+            " AND engine_state IS NOT NULL ORDER BY id DESC LIMIT 1",
+            (self.printer_id, filename),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            state = json.loads(row[1])
+            state["plan"] = {int(k): v for k, v in (state.get("plan") or {}).items()}
+        except (TypeError, ValueError):
+            return False
+        import time as _t
+        if max_age_s is not None and _t.time() - float(state.get("saved_at") or 0) > max_age_s:
+            return False  # an old leftover (e.g. a crash long ago) - don't charge it now
+        state["print_id"] = row[0]
+        self.active = state
+        return True
 
     def retry_plan(
         self,
@@ -153,17 +206,22 @@ class UsageEngine:
                 "UPDATE prints SET usage_known = 1 WHERE id = ?",
                 (self.active["print_id"],),
             )
+        self._save()
         return True
 
     def update_progress(self, p: float) -> None:
         if self.active is None:
             return
+        changed = abs(p - (self.active.get("saved_progress") or 0.0)) >= 0.005
         self.active["progress"] = p
         with self.conn:
             self.conn.execute(
                 "UPDATE prints SET progress = ? WHERE id = ?",
                 (p, self.active["print_id"]),
             )
+        if changed:  # every 0.5 %: plenty for a resume, without a write every poll
+            self.active["saved_progress"] = p
+            self._save()
 
     def swap(self, slot_no: int, new_spool_id: int | None, p: float) -> None:
         if self.active is None:
@@ -174,6 +232,7 @@ class UsageEngine:
         segments = plan[slot_no].setdefault("segments", [])
         if not segments or segments[-1][0] != new_spool_id:
             segments.append([new_spool_id, p])
+            self._save()
 
     def finish(self, state: str, p: float) -> list[dict]:
         if self.active is None:
@@ -244,7 +303,8 @@ class UsageEngine:
                           or active.get("force_estimated")) else 0
         with self.conn:
             self.conn.execute(
-                "UPDATE prints SET state = ?, progress = ?, estimated = ?, ended_at = ? WHERE id = ?",
+                "UPDATE prints SET state = ?, progress = ?, estimated = ?, ended_at = ?, engine_state = NULL"
+                " WHERE id = ?",
                 (state, end_p, estimated, _now(), active["print_id"]),
             )
 

@@ -97,6 +97,15 @@ class Watcher:
             gcode_text = self.adapter.fetch_gcode(snap.filename)
             self.engine.retry_plan(gcode_text, slot_spools, snap.loaded_slot)
 
+        if self.engine.active is None and snap.filename and snap.state in (
+            "printing", "paused", "complete", "cancelled", "error"
+        ):
+            # SpoolSync restarted (e.g. Update) during this print: carry on tracking it, or charge
+            # it if it ended while we were restarting
+            ended = snap.state not in ("printing", "paused")
+            if self.engine.resume(snap.filename, max_age_s=1800 if ended else None):
+                self._last_published_progress = snap.progress
+                self._gcode_retries = 0
         if snap.state in ("printing", "paused") and self.engine.active is None:
             rows = self.conn.execute(
                 "SELECT slot_no, spool_id FROM slots WHERE printer_id = ?",

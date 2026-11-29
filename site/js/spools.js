@@ -28,7 +28,7 @@
   }
 
   function fullName(s) {
-    return [SS.spoolColourName(s), typeText(s), s.brand ? "· " + s.brand : ""].filter(Boolean).join(" ");
+    return SS.spoolName(s);
   }
 
   function onPrinter(s) {
