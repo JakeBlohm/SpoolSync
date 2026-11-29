@@ -182,8 +182,21 @@ class GcodeSync:
             rel = f.relative_to(root).as_posix()
             st = f.stat()
             sig = [st.st_size, st.st_mtime_ns]
+            folder = f.parent.relative_to(root).as_posix()
+            folder = "" if folder == "." else folder
             if self.state.get(rel) == sig:
-                continue
+                # sent before. On Pull now, send it again if it's gone from the printer (e.g. a
+                # duplicate was cleaned up on the K2's screen)
+                if not now_please:
+                    continue
+                if folder not in remote_cache:
+                    try:
+                        remote_cache[folder] = self.list_remote(folder)
+                    except Exception:
+                        remote_cache[folder] = None
+                if remote_cache[folder] is None or f.name in remote_cache[folder]:
+                    continue
+                self.state.pop(rel, None)
             # wait until the file has stopped changing (slicer still writing it)
             if now_please:
                 if now - st.st_mtime < 3:
@@ -191,16 +204,14 @@ class GcodeSync:
             elif self.seen.get(rel) != tuple(sig) or now - st.st_mtime < 5:
                 self.seen[rel] = tuple(sig)
                 continue
-            folder = f.parent.relative_to(root).as_posix()
-            folder = "" if folder == "." else folder
             try:
                 if rel not in self.state:  # never sent by us: maybe it's on the printer already
                     if folder not in remote_cache:
                         try:
                             remote_cache[folder] = self.list_remote(folder)
                         except Exception:
-                            remote_cache[folder] = {}
-                    there = remote_cache[folder].get(f.name)
+                            remote_cache[folder] = None
+                    there = (remote_cache[folder] or {}).get(f.name)
                     if not isinstance(there, dict):
                         there = {"size": there, "modified": None}
                     # same size AND not older than this file: it's this one (a re-slice of the
