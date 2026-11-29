@@ -43,6 +43,19 @@
     </form>
   </dialog>
 
+  <dialog id="cfs-dialog">
+    <form id="cfs-form">
+      <h2 id="cfs-title">CFS slot</h2>
+      <p class="meta" id="cfs-now"></p>
+      <label>Spool in this slot <select id="cfs-select"></select></label>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="cfs-set">Set</button>
+        <button type="button" class="btn" id="cfs-remove" title="Take this spool out of the slot (it becomes unplaced)">Remove</button>
+        <button type="button" class="btn" id="cfs-close">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="edit-dialog">
     <form id="edit-form">
       <h2 id="edit-title">Edit</h2>

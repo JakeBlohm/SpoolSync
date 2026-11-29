@@ -38,10 +38,14 @@
     return text;
   }
 
-  function slotTile(slot) {
+  // opts.cfs = the CFS slot (from /api/slots): drops / drags / clicks act on that slot
+  function slotTile(slot, opts = {}) {
     const tile = SS.el("div", { class: "card slot-tile" });
-    if (slot.id != null) tile.dataset.drop = "slot:" + slot.id;
-    if (slot.spool) draggable(tile, slot.spool, null);
+    const cfs = opts.cfs || null;
+    if (cfs) tile.dataset.drop = "cfs:" + cfs.slot_no;
+    else if (slot.id != null) tile.dataset.drop = "slot:" + slot.id;
+    if (slot.spool) draggable(tile, slot.spool, cfs ? cfs.slot_no : null);
+    tile.style.minWidth = "0";
     tile.style.border = slot.spool ? "1px solid var(--border)" : "1px dashed var(--border)";
     tile.style.padding = "10px";
     tile.style.display = "flex";
@@ -67,10 +71,15 @@
       info.append(SS.el("span", {}, SS.grams(slot.spool.remaining_g)), SS.moistureBadge(slot.spool));
       if (slot.feeding) info.append(SS.el("span", { class: "badge badge-feeding" }, "feeding"));
       tile.append(info);
+    } else {
+      tile.append(SS.el("div", { class: "meta" }, cfs && cfs.present ? "Unknown spool - tap to pick it" : "Empty"));
+    }
+    if (cfs) {
+      tile.style.cursor = "pointer";
+      tile.addEventListener("click", () => openCfsDialog(cfs));
+    } else if (slot.spool) {
       tile.style.cursor = "pointer";
       tile.addEventListener("click", () => openTileDialog(slot.spool));
-    } else {
-      tile.append(SS.el("div", { class: "meta" }, "Empty"));
     }
     return tile;
   }
@@ -184,27 +193,21 @@
   }
 
   // ---- CFS: its own storage area, made from the slots the printer reports ------------------
+  // Looks like any other storage tile; clicking it picks / changes / removes its spool.
   function cfsTile(slot) {
-    const tile = SS.el("div", { class: "card slot-tile" });
-    tile.style.border = slot.spool ? "1px solid var(--border)" : "1px dashed var(--border)";
-    tile.style.padding = "10px";
-    tile.style.display = "flex";
-    tile.style.flexDirection = "column";
-    tile.style.gap = "6px";
-    tile.style.minWidth = "0";
-    tile.dataset.drop = "cfs:" + slot.slot_no;
-    if (slot.spool) draggable(tile, slot.spool, slot.slot_no);
-    tile.append(SS.el("span", { class: "meta" }, "Slot " + slot.label));
-    if (slot.spool) {
-      const line = SS.el("div", { class: "spool-line" });
-      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)), rollNo(slot.spool));
-      tile.append(line, SS.el("span", {}, SS.grams(slot.spool.remaining_g)));
-    } else {
-      tile.append(SS.el("div", { class: "meta" }, slot.present ? "Unknown spool - which one is it?" : "Empty"));
-    }
-    const select = SS.el("select", { "aria-label": "Spool in slot " + slot.label });
-    select.style.flex = "1 1 120px";
-    select.style.minWidth = "0";
+    const full = slot.spool ? allSpools.find((sp) => sp.id === slot.spool.id) || slot.spool : null;
+    return slotTile({ label: "CFS · " + slot.label, spool: full }, { cfs: slot });
+  }
+
+  let cfsEditing = null;
+
+  function openCfsDialog(slot) {
+    cfsEditing = slot;
+    $("cfs-title").textContent = "CFS slot " + slot.label;
+    $("cfs-now").textContent = slot.spool ? "Now: " + spoolLabel(slot.spool) + " #" + slot.spool.id
+      : (slot.present ? "The printer sees a spool here - which one is it?" : "Empty");
+    const select = $("cfs-select");
+    while (select.firstChild) select.removeChild(select.firstChild);
     const best = (slot.suggestions || []).filter((id) => allSpools.some((sp) => sp.id === id));
     select.append(SS.el("option", { value: "" }, slot.spool ? "Change to…" : "Pick the spool…"));
     best.forEach((id) => {
@@ -215,21 +218,24 @@
       select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp) + " #" + sp.id));
     });
     if (best.length && !slot.spool) select.value = String(best[0]);
-    const set = SS.el("button", { class: "btn primary small", type: "button", onclick: () => {
-      if (!select.value) return SS.showError("Pick the spool that's in slot " + slot.label + " first.");
-      run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: Number(select.value) } }));
-    } }, "Set");
-    const row = SS.el("div", {});
-    row.style.display = "flex";
-    row.style.flexWrap = "wrap";
-    row.style.gap = "6px";
-    row.append(select, set);
-    if (slot.spool) {
-      row.append(SS.el("button", { class: "btn small", type: "button", title: "Take this spool out of the slot (it becomes unplaced)",
-        onclick: () => run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: null } })) }, "Remove"));
-    }
-    tile.append(row);
-    return tile;
+    $("cfs-remove").hidden = !slot.spool;
+    $("cfs-dialog").showModal();
+  }
+
+  function submitCfs(event) {
+    event.preventDefault();
+    const slot = cfsEditing;
+    const value = $("cfs-select").value;
+    if (!slot) return;
+    if (!value) return SS.showError("Pick the spool that's in slot " + slot.label + " first.");
+    $("cfs-dialog").close();
+    run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: Number(value) } }));
+  }
+
+  function removeCfs() {
+    const slot = cfsEditing;
+    $("cfs-dialog").close();
+    if (slot) run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: null } }));
   }
 
   function cfsCard() {
@@ -239,7 +245,8 @@
       card.append(SS.el("div", { class: "meta" }, "No CFS seen yet - it shows up here once the printer reports its slots."));
       return card;
     }
-    card.append(SS.el("div", { class: "meta" }, "Protection: sealed · prints from here · slots come from the printer · drag spools between places"));
+    card.append(SS.el("div", { class: "meta" }, "Protection: sealed"));
+    card.append(SS.el("div", { class: "meta rules" }, "Prints from here · slots come from the printer"));
     const grid = SS.el("div", { class: "slot-grid" });
     cfsSlots.forEach((slot) => grid.append(cfsTile(slot)));
     card.append(grid);
@@ -536,6 +543,9 @@
     $("tile-unload").addEventListener("click", unloadCurrent);
     $("tile-dried").addEventListener("click", markDried);
     $("tile-close").addEventListener("click", () => $("tile-dialog").close());
+    $("cfs-form").addEventListener("submit", submitCfs);
+    $("cfs-remove").addEventListener("click", removeCfs);
+    $("cfs-close").addEventListener("click", () => $("cfs-dialog").close());
     $("edit-form").addEventListener("submit", submitEdit);
     $("edit-delete").addEventListener("click", deleteEditing);
     $("edit-close").addEventListener("click", () => $("edit-dialog").close());
