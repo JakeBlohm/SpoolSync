@@ -73,3 +73,20 @@ def test_restart_from_a_version_without_saved_state(conn):
     w.tick(); w.tick()
     assert inventory.get_spool(conn, sp["id"])["remaining_g"] == 900.0
     assert conn.execute("SELECT COUNT(*) FROM prints").fetchone()[0] == 1
+
+
+def test_more_filaments_than_slots_map_to_matching_cfs_spool(conn):
+    """7 filaments, one CFS: filaments 5-7 go to the CFS spool that fits, never to 2A-2C."""
+    from spoolsync.usage import map_filaments
+
+    presets = inventory.list_presets(conn)
+    pla = next(p for p in presets if p["material"] == "PLA")
+    colours = ["#FFFFFF", "#AAAAAA", "#555555", "#000000"]
+    for n, hex_ in enumerate(colours, start=1):
+        sp = inventory.create_spool(conn, pla["id"], colour_hex=hex_, remaining_g=500)
+        conn.execute("INSERT OR REPLACE INTO slots (printer_id, slot_no, spool_id, present) VALUES (1, ?, ?, 1)",
+                     (n, sp["id"]))
+    conn.commit()
+    m = map_filaments(conn, 7, ["PLA"] * 7, colours + ["#F0F0F0", "#101010", "#5A5A5A"])
+    assert [m[i] for i in range(4)] == [1, 2, 3, 4]
+    assert m[4] == 1 and m[5] == 4 and m[6] == 3

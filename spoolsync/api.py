@@ -1016,12 +1016,19 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
         }
 
     entries = []
+    by_slot: dict[int, dict] = {}
+    slots_for = usage.map_filaments(conn, len(body.grams), body.types, body.colours)
 
     for index, grams in enumerate(body.grams):
         if grams <= 0:
             continue
 
-        slot_no = usage.filament_to_slot(index, len(body.grams))
+        slot_no = slots_for.get(index, index + 1)
+        if slot_no in by_slot:  # two filaments from the same slot: add them up
+            e = by_slot[slot_no]
+            e["needed_g"] += grams
+            e["enough"] = e["remaining_g"] >= e["needed_g"] and e["spool_label"] != "Empty slot"
+            continue
         slot = _get_slot(conn, slot_no)
         spool = slot.get("spool")
 
@@ -1044,6 +1051,7 @@ def check(body: CheckBody, conn=Depends(get_conn)) -> dict:
                 "spool_label": spool_label,
             }
         )
+        by_slot[slot_no] = entries[-1]
 
     warnings = [
         f"Not enough filament in {e['label']}: {e['spool_label']} has {round(e['remaining_g'])} g, "
