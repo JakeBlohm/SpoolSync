@@ -112,7 +112,15 @@ fun AppNav(context: Context, tags: StateFlow<Tag?>) {
             }
             composable(Routes.SPOOL) { backStackEntry ->
                 val spoolId = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: 0
-                SpoolDetailScreen(context, spoolId) { route -> navController.navigate(route) }
+                SpoolDetailScreen(
+                    context, spoolId, tags,
+                    onScanned = { id ->
+                        // Replace this spool page rather than stacking one per scan.
+                        navController.navigate(Routes.spool(id)) {
+                            popUpTo(Routes.SPOOL) { inclusive = true }
+                        }
+                    }
+                ) { route -> navController.navigate(route) }
             }
             composable("new") {
                 NewSpoolScreen(context) { route -> navController.navigate(route) }

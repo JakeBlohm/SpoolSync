@@ -66,7 +66,7 @@ fun ScanScreen(
             val client = ApiClient(baseUrl, token, UrlConnectionHttp())
 
             try {
-                val spoolId = client.spoolByUid(uid)?.id ?: spoolIdWrittenOnTag(client, currentTag, uid)
+                val spoolId = lookUpTag(client, currentTag)
                 if (spoolId != null) {
                     withContext(Dispatchers.Main) {
                         onNavigate(Routes.spool(spoolId))
@@ -152,6 +152,12 @@ fun ScanScreen(
             Text(line)
         }
     }
+}
+
+/** The spool a tag belongs to: by its linked UID, else by the spool id written on it. Null if unknown. */
+internal fun lookUpTag(client: ApiClient, tag: Tag): Int? {
+    val uid = tag.id.toHex()
+    return client.spoolByUid(uid)?.id ?: spoolIdWrittenOnTag(client, tag, uid)
 }
 
 /**
