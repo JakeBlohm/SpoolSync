@@ -87,10 +87,10 @@ fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Un
             Spacer(modifier = Modifier.size(16.dp))
 
             Button(
-                onClick = { onNavigate("scan?write=$spoolId") },
+                onClick = { onNavigate(Routes.write(spoolId)) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Write tag")
+                Text("Write tags")
             }
 
             Spacer(modifier = Modifier.size(8.dp))
