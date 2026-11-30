@@ -22,4 +22,4 @@ Filament tracker for Jake's Creality K2 (stock firmware, no root) + CFS. Coded b
 - Never invent CFS material codes. Use the real Creality list in `spoolsync/cfs_codes.py`.
 - The Orca proxy streams uploads and never buffers them.
 - The Android app is built by GitHub Actions on pushes to `main` that touch `android/**` (release `app-latest`). Cloud sessions can't reach Google/Gradle, so don't build it locally there.
-- Deployment, K2 facts and open items are kept in Jake's "Home Server (BranchLab)" project docs (`claude/spoolsync*.md`). Update those docs when something changes.
+- Deployment, K2 facts and open items are kept in repo `JakeBlohm/BranchLabData` (`claude/spoolsync*.md`, synced into Jake's "Home Server (BranchLab)" project). Update them there when something changes; hand-overs between Jake's two Claude accounts go in its `claude/notes-between-claudes.md`.
