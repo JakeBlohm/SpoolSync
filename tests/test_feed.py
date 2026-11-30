@@ -226,10 +226,13 @@ def test_already_loaded_skips_the_wait(client):
 
 # INVENTED FIXTURE - replace with real data (no CFS capture yet; shape per ha_creality_ws:
 # CFS units are type 0 boxes, four materials each, external holder is type 1)
-def cfs_state(colours, type_="PLA", printer_state=0):
+def cfs_state(colours, type_="PLA", printer_state=0, names=None):
+    """names: {slot index: (name, vendor)} the printer shows (default 'x' / 'Generic')."""
+    names = names or {}
     boxes = [{"id": 0, "type": 1, "materials": [{"id": 0, "type": "PLA", "color": "#0ffffff"}]}]
     boxes.append({"id": 1, "type": 0, "materials": [
-        {"id": i, "type": type_, "color": "#0" + c.lstrip("#").lower(), "name": "x", "vendor": "Generic"}
+        {"id": i, "type": type_, "color": "#0" + c.lstrip("#").lower(),
+         "name": names.get(i, ("x", "Generic"))[0], "vendor": names.get(i, ("x", "Generic"))[1]}
         for i, c in enumerate(colours)]})
     return {"state": printer_state, "boxsInfo": {"materialBoxs": boxes}}
 
@@ -257,21 +260,35 @@ def test_cfs_slot_colours_are_pushed_to_the_printer(conn):
     _put_in_slot(conn, 2, white["id"])
     clock, link = Clock(), CfsLink()
     tr = FeedTracker(link=link, clock=clock)
-    tr.process(conn, cfs_state(["#FFFFFF", "#FFFFFF", "#000000", "#000000"]))
+    shown = lambda spool: (spool["label"][:40], spool.get("brand") or "Generic")  # noqa: E731
+    names = {0: shown(red), 1: shown(white)}
+    tr.process(conn, cfs_state(["#FFFFFF", "#FFFFFF", "#000000", "#000000"], names=names))
     assert link.cfs == [(1, red["id"])]            # 1B already shows white
     assert tr.status_brief()["cfs_sync"]["1"]["ok"] is True
     # printer still shows the old colour: not re-sent straight away...
     clock.t = 60
-    tr.process(conn, cfs_state(["#FFFFFF"] * 4))
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4, names=names))
     assert len(link.cfs) == 1
     # ...but tried again after a while
     clock.t = 6 * 60
-    tr.process(conn, cfs_state(["#FFFFFF"] * 4))
+    tr.process(conn, cfs_state(["#FFFFFF"] * 4, names=names))
     assert len(link.cfs) == 2
     # once the printer shows it, nothing more is sent
     clock.t = 20 * 60
-    tr.process(conn, cfs_state(["#E53935", "#FFFFFF", "#000000", "#000000"]))
+    tr.process(conn, cfs_state(["#E53935", "#FFFFFF", "#000000", "#000000"], names=names))
     assert len(link.cfs) == 2
+
+
+def test_tagged_slot_gets_the_spools_name_and_brand(conn):
+    """Real, 30 Nov: a SpoolSync-written tag on a Sunlu spool makes the K2 show the right colour
+    and type but its code's name ('Generic PLA' / 'Generic') - SpoolSync puts its own name back."""
+    red = inventory.create_spool(conn, 12, colour_hex="#FD404B")
+    _put_in_slot(conn, 3, red["id"])
+    link = CfsLink()
+    tr = FeedTracker(link=link, clock=Clock())
+    tr.process(conn, cfs_state(["#FFFFFF", "#FFFFFF", "#FD404B", "#000000"],
+                               names={2: ("Generic PLA", "Generic")}))
+    assert link.cfs == [(3, red["id"])]
 
 
 def test_cfs_colours_are_not_pushed_while_printing(conn):

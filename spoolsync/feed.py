@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 
 from spoolsync import inventory, storage
-from spoolsync.creality_link import cfs_materials, creality_type, external_material
+from spoolsync.creality_link import cfs_materials, creality_type, external_material, material_payload
 
 MIN_FEED_S = 10.0          # seconds in state 2 for a load to count
 PENDING_S = 15 * 60        # "Ready to load" gives up after this
@@ -262,7 +262,7 @@ class FeedTracker:
 
     def _sync_cfs(self, conn, state: dict, now: float) -> list[int]:
         """Make the K2's CFS slots show the spool SpoolSync has in each slot (colour, type,
-        name, brand). Only when they differ, never while printing, and the same write at most
+        name, brand). Only when any of them differ, never while printing, and the same write at most
         once per CFS_RETRY_S per slot (a tag the printer won't let us override can't loop)."""
         if self.link is None or not self.cfs_sync or self._printing(state):
             return []
@@ -281,16 +281,20 @@ class FeedTracker:
             spool = inventory.get_spool(conn, row["spool_id"])
             if spool is None or not spool.get("colour_hex"):
                 continue
+            preset = inventory.get_preset(conn, spool["preset_id"])
+            want = material_payload(spool, preset)
+            # name + brand too: a tagged spool's slot shows the tag's code name ("Generic PLA")
             same = creality_type(spool.get("material") or "") == printer.get("type") and \
-                colour_distance(spool["colour_hex"], printer.get("colour_hex") or "") < 1
+                colour_distance(spool["colour_hex"], printer.get("colour_hex") or "") < 1 and \
+                want["name"] == (printer.get("name") or "") and want["vendor"] == (printer.get("vendor") or "")
             if same:
                 continue
-            key = (spool["id"], spool["colour_hex"].upper(), creality_type(spool.get("material") or ""))
+            key = (spool["id"], spool["colour_hex"].upper(), creality_type(spool.get("material") or ""),
+                   want["name"], want["vendor"])
             last = self._cfs_sent.get(slot_no)
             if last and last[0] == key and now - last[1] < CFS_RETRY_S:
                 continue
             self._cfs_sent[slot_no] = (key, now)
-            preset = inventory.get_preset(conn, spool["preset_id"])
             try:
                 result = self.link.set_cfs_material(slot_no, spool, preset) or {}
                 written.append(slot_no)
