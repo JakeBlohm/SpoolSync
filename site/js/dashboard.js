@@ -456,9 +456,11 @@
   }
 
   function externalCard(slot, spools) {
-    const card = SS.el("div", { class: "card slot external" });
+    const card = SS.el("div", { class: "card slot external" + (slot.in_toolhead ? " in-toolhead" : "") });
     const head = SS.el("div", { class: "slot-head" });
-    head.append(SS.el("span", { class: "slot-title" }, "On the printer"), SS.el("span", { class: "slot-kind" }, "External"));
+    head.append(SS.el("span", { class: "slot-title" }, "On the printer"),
+      slot.in_toolhead ? SS.el("span", { class: "badge badge-loaded", title: "The K2 says this is feeding the nozzle" }, "Loaded")
+        : SS.el("span", { class: "slot-kind" }, "External"));
     card.append(head);
 
     const spool = slot.spool;
@@ -491,9 +493,11 @@
   }
 
   function cfsCard(slot, spools) {
-    const card = SS.el("div", { class: "card slot" + (slot.present ? "" : " empty") });
+    const card = SS.el("div", { class: "card slot" + (slot.present ? "" : " empty") + (slot.in_toolhead ? " in-toolhead" : "") });
     const head = SS.el("div", { class: "slot-head" });
-    head.append(SS.el("span", { class: "slot-title" }, "Slot " + (slot.label || slot.n)), SS.el("span", { class: "slot-kind" }, "CFS"));
+    head.append(SS.el("span", { class: "slot-title" }, "Slot " + (slot.label || slot.n)),
+      slot.in_toolhead ? SS.el("span", { class: "badge badge-loaded", title: "The K2 says this slot is feeding the nozzle" }, "Loaded")
+        : SS.el("span", { class: "slot-kind" }, "CFS"));
     card.append(head);
     if (slot.needs_match) {
       card.append(SS.el("div", { class: "meta" }, "Unknown spool - which one is it?"));

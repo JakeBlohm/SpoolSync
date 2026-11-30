@@ -71,3 +71,18 @@ def test_print_sends_the_chosen_slots(client, tmp_path, monkeypatch):
     r = client.post("/api/files/print", json={"path": "two.gcode", "slots": {"0": 3, "2": 1}})
     assert r.status_code == 200
     assert seen == {"path": "two.gcode", "slots": {0: 3, 2: 1}}
+
+
+def test_dashboard_slots_flag_the_one_feeding_the_nozzle(client):
+    from spoolsync.creality_link import selected_slot
+
+    state = _cfs_state(["#FFFFFF", "#FF0000", "#000000", "#0000FF"])
+    state["boxsInfo"]["materialBoxs"][0]["materials"][2]["selected"] = 1
+    assert selected_slot(state) == 3
+    client.app.state.creality = Link(state)
+    slots = {s["slot_no"]: s for s in client.get("/api/slots").json()}
+    assert slots[0]["in_toolhead"] is False
+    client.app.state.creality = Link({"boxsInfo": {"materialBoxs": [
+        {"id": 0, "type": 1, "materials": [{"id": 0, "type": "PLA", "color": "#0ffffff", "selected": 1}]}]}})
+    assert selected_slot(client.app.state.creality.state()) == 0
+    assert {s["slot_no"]: s for s in client.get("/api/slots").json()}[0]["in_toolhead"] is True
