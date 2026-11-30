@@ -18,6 +18,7 @@ import sqlite3
 import sys
 import time
 import urllib.request
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -49,6 +50,30 @@ def printer_view(state: dict | None) -> dict:
             if slot is not None:
                 slot["percent"] = mat.get("percent")
                 slot["selected"] = mat.get("selected")
+    return out
+
+
+# values that change all the time and say nothing about feeding
+NOISY = re.compile(r"temp|time|pos|speed|fan|progress|layer|flow|usage|light|video|curr|elapse|remain|percent|humid", re.I)
+
+
+def k2_scalars(state: dict | None) -> dict:
+    """Every other plain value the K2 reports (top level and per CFS box, not per slot), to
+    find a signal for CFS loading / unloading: feedState stays 0 for those (Jess, 30 Nov)."""
+    out: dict[str, object] = {}
+    for key, value in (state or {}).items():
+        if key != "boxsInfo" and not isinstance(value, (dict, list)) and not NOISY.search(key):
+            out[key] = value
+    info = (state or {}).get("boxsInfo") or {}
+    for key, value in info.items():
+        if not isinstance(value, (dict, list)) and not NOISY.search(key):
+            out[f"boxsInfo.{key}"] = value
+    for box in info.get("materialBoxs") or []:
+        if not isinstance(box, dict):
+            continue
+        for key, value in box.items():
+            if not isinstance(value, (dict, list)) and not NOISY.search(key):
+                out[f"box{box.get('id')}.{key}"] = value
     return out
 
 
@@ -102,7 +127,8 @@ def describe_printer(p: dict | None) -> str:
     if not p:
         return "-"
     return (f"type={p.get('type')!r} colour={p.get('colour_hex') or '?'} name={p.get('name')!r} "
-            f"vendor={p.get('vendor')!r} rfid={p.get('rfid')!r} state={p.get('state')} %={p.get('percent')}")
+            f"vendor={p.get('vendor')!r} rfid={p.get('rfid')!r} state={p.get('state')} %={p.get('percent')} "
+            f"selected={p.get('selected')}")
 
 
 def describe_ours(s: dict | None) -> str:
@@ -135,6 +161,10 @@ def diff_lines(prev: dict, cur: dict, conn) -> list[str]:
     for key in ("printer_ok", "feed_state", "print_state"):
         if prev.get(key) != cur.get(key):
             lines.append(f"{key} = {cur.get(key)}")
+    a, b = prev.get("k2", {}), cur.get("k2", {})
+    for key in sorted(set(a) | set(b)):
+        if a.get(key) != b.get(key):
+            lines.append(f"k2 {key} = {b.get(key)!r}")
     return lines
 
 
@@ -187,9 +217,11 @@ def main(argv=None) -> int:
             "ask": {"message": (feed.get("ask") or {}).get("message")} if feed.get("ask") else None,
             "feed_state": (state or {}).get("feedState", prev.get("feed_state")),
             "print_state": (state or {}).get("state", prev.get("print_state")),
+            "k2": k2_scalars(state),
         }
         if state is None:
             cur["printer"] = prev.get("printer", {})  # a missed poll isn't a slot change
+            cur["k2"] = prev.get("k2", {})
         lines = diff_lines(prev, cur, conn)
         if not prev:
             lines = [f"baseline {l}" for l in lines]

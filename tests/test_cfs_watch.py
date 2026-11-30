@@ -40,3 +40,22 @@ def test_spoolsync_view_reads_slot_assignments(conn):
     view = cfs_watch.spoolsync_view(conn)
     assert view[2]["id"] == spool["id"] and view[2]["colour_hex"] == "#333333"
     assert "(empty)" == cfs_watch.describe_ours(view.get(3))
+
+
+def test_other_k2_fields_are_logged():
+    """feedState stays 0 for CFS loads (Jess, 30 Nov): log any other K2 value that changes."""
+    import importlib.util, pathlib
+    path = pathlib.Path(__file__).resolve().parent.parent / "tools" / "cfs_watch.py"
+    spec = importlib.util.spec_from_file_location("cfs_watch_k2", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    # INVENTED FIXTURE - replace with real data (field names made up to test the diff)
+    a = {"feedState": 0, "nozzleTemp": "200", "cfsState": 0,
+         "boxsInfo": {"materialBoxs": [{"id": 1, "type": 0, "state": 0, "temp": 30, "materials": []}]}}
+    b = {"feedState": 0, "nozzleTemp": "210", "cfsState": 3,
+         "boxsInfo": {"materialBoxs": [{"id": 1, "type": 0, "state": 2, "temp": 31, "materials": []}]}}
+    prev = {"k2": mod.k2_scalars(a)}
+    cur = {"k2": mod.k2_scalars(b)}
+    lines = mod.diff_lines(prev, cur, None)
+    assert "k2 cfsState = 3" in lines and "k2 box1.state = 2" in lines
+    assert not any("Temp" in l or "temp" in l for l in lines)
