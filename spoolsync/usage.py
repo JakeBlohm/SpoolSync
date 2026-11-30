@@ -247,6 +247,7 @@ class UsageEngine:
             "usage_known": usage_known,
             "types": usage.get("types") or [],
             "colours": usage.get("colours") or [],
+            "purge_g": usage.get("purge_g") or [],
         }
         self._save()
         self.bus.publish("print_started", {"print_id": print_id, "filename": filename})
@@ -327,6 +328,7 @@ class UsageEngine:
         self.active["plan"] = plan
         self.active["usage_known"] = 1
         self.active["types"] = usage.get("types") or []
+        self.active["purge_g"] = usage.get("purge_g") or []
         self.active["colours"] = usage.get("colours") or []
         with self.conn:
             self.conn.execute(
@@ -361,9 +363,10 @@ class UsageEngine:
             segments.append([new_spool_id, p])
             self._save()
 
-    def finish(self, state: str, p: float) -> list[dict]:
+    def finish(self, state: str, p: float, printer_used_mm: float | None = None) -> list[dict]:
         if self.active is None:
             return []
+        self._note_printer_used(printer_used_mm, state, p)
 
         active = self.active
         plan = active.get("plan", {})
@@ -513,6 +516,30 @@ class UsageEngine:
                 segs.append([spool_id, self.active.get("progress", 0.0)])
         self.active["spools_confirmed"] = True
         self._save()
+
+    def _note_printer_used(self, used_mm: float | None, state: str, p: float) -> None:
+        """Keep what the printer itself measured (Klipper print_stats.filament_used: everything
+        the gcode extruded, all colours together) next to what SpoolSync charged, so the two can
+        be compared in History - and the purge estimate checked against a real print."""
+        active = self.active or {}
+        plan = active.get("plan") or {}
+        start = active.get("start_progress", 0.0)
+        end_p = 1.0 if state == "complete" else min(max(p, 0.0), 1.0)
+        charged = sum((e.get("grams") or 0.0) for e in plan.values()) * max(0.0, end_p - start)
+        purge = sum(active.get("purge_g") or []) * max(0.0, end_p - start)
+        try:
+            row = self.conn.execute("SELECT box_meta FROM prints WHERE id = ?", (active.get("print_id"),)).fetchone()
+            if row is None:
+                return
+            meta = json.loads(row["box_meta"] or "{}") if row["box_meta"] else {}
+            meta["charged_g"] = round(charged, 1)
+            meta["purge_g"] = round(purge, 1)
+            if used_mm and used_mm > 0 and start == 0:
+                meta["printer_used_mm"] = round(float(used_mm), 1)
+            with self.conn:
+                self.conn.execute("UPDATE prints SET box_meta = ? WHERE id = ?", (json.dumps(meta), active["print_id"]))
+        except Exception:
+            pass
 
     def status(self) -> dict | None:
         if self.active is None:

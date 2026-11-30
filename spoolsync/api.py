@@ -703,6 +703,26 @@ def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
     return _get_slot(conn, slot_no)
 
 
+def _measured(box_meta) -> dict:
+    """What the K2 measured for a print (Klipper filament_used, all colours) next to what
+    SpoolSync charged and the purge estimate in that. Grams from mm assume 1.75 mm PLA."""
+    import json as _json
+    import math
+
+    try:
+        meta = _json.loads(box_meta or "{}") or {}
+    except ValueError:
+        return {}
+    out = {}
+    if meta.get("printer_used_mm"):
+        out["printer_used_g"] = round(meta["printer_used_mm"] * math.pi * 0.875 ** 2 / 1000 * 1.24, 1)
+    if meta.get("charged_g") is not None:
+        out["charged_g"] = meta["charged_g"]
+    if meta.get("purge_g"):
+        out["purge_g"] = meta["purge_g"]
+    return out
+
+
 def _list_prints(conn, limit: int = 50) -> list[dict]:
     fn = getattr(usage, "list_prints", None)
     if fn is not None:
@@ -710,7 +730,7 @@ def _list_prints(conn, limit: int = 50) -> list[dict]:
 
     rows = conn.execute(
         """
-        SELECT id, filename, started_at, ended_at, state, progress, estimated, usage_known
+        SELECT id, filename, started_at, ended_at, state, progress, estimated, usage_known, box_meta
         FROM prints
         ORDER BY id DESC
         LIMIT ?
@@ -749,6 +769,7 @@ def _list_prints(conn, limit: int = 50) -> list[dict]:
                 "estimated": row["estimated"],
                 "usage_known": row["usage_known"],
                 "usage": usage_list,
+                **_measured(row["box_meta"]),
             }
         )
 
