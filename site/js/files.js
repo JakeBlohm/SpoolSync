@@ -206,6 +206,23 @@
     return tr;
   }
 
+  // load a thumbnail once its row scrolls into view (a long folder doesn't fetch them all)
+  const thumbWatch = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      thumbWatch.unobserve(e.target);
+      const go = e.target._onVisible;
+      e.target._onVisible = null;
+      if (go) go();
+    });
+  }, { rootMargin: "200px" }) : null;
+
+  function whenVisible(el, fn) {
+    if (!thumbWatch) return fn();
+    el._onVisible = fn;
+    thumbWatch.observe(el);
+  }
+
   function fileRow(f) {
     const full = join(path, f.name);
     const isPrinting = printingFile && printingFile === full;
@@ -214,13 +231,15 @@
     // gcode files carry their own picture: ask even if the printer's list says there's none
     if (f.has_thumbnail || /\.(gcode|gco|g)$/i.test(f.name)) {
       const url = thumbUrl(full, f);
-      const img = new Image();
-      img.onload = () => {
-        thumb.textContent = "";
-        thumb.style.backgroundImage = `url("${url}")`;
-      };
-      img.loading = "lazy";
-      img.src = url;
+      // (a detached <img loading="lazy"> never loads, which is why every icon stayed a cube)
+      whenVisible(thumb, () => {
+        const img = new Image();
+        img.onload = () => {
+          thumb.textContent = "";
+          thumb.style.backgroundImage = `url("${url}")`;
+        };
+        img.src = url;
+      });
     }
     const name = SS.el("td", {});
     const title = SS.el("div", { class: "f-name" }, f.name);

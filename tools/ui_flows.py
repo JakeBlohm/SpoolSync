@@ -32,6 +32,29 @@ def main() -> int:
             page.on("pageerror", lambda e: problems.append(f"JS error: {e}"))
             page.on("dialog", lambda d: d.accept())
 
+            # files: a gcode's own picture shows as its icon (it stayed a cube: lazy detached img)
+            import base64, struct, uuid, zlib
+
+            def _png():
+                raw = b"".join(b"\x00" + bytes([220, 60, 60]) * 8 for _ in range(8))
+                ch = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+                return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0))
+                        + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
+            enc = base64.b64encode(_png()).decode()
+            gcode = (f"; HEADER_BLOCK_START\n; HEADER_BLOCK_END\n;\n; thumbnail begin 8x8 {len(enc)}\n; {enc}\n"
+                     "; thumbnail end\nG28\n").encode()
+            boundary = uuid.uuid4().hex
+            body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"flowthumb.gcode\"\r\n"
+                    "Content-Type: application/octet-stream\r\n\r\n").encode() + gcode + f"\r\n--{boundary}--\r\n".encode()
+            urllib.request.urlopen(urllib.request.Request(BASE + "/api/files/upload", data=body, method="POST",
+                                   headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}))
+            page.goto(BASE + "/files.html", wait_until="networkidle")
+            page.wait_for_timeout(1500)
+            row = page.locator("tr", has_text="flowthumb.gcode").first
+            bg = row.locator(".file-thumb").evaluate("e => e.style.backgroundImage") if row.count() else ""
+            if "thumb" not in bg:
+                problems.append(f"a gcode's picture isn't shown as its file icon (background: {bg!r})")
+
             # presets: edit + save must not duplicate
             page.goto(BASE + "/presets.html", wait_until="networkidle")
             before = len(api("/api/presets"))
