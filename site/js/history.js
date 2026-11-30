@@ -108,6 +108,16 @@
       if (print.estimated) {
         notesCell.appendChild(SS.el("span", { class: "badge" }, "estimated"));
       }
+      if (print.purge_g) {
+        if (notesCell.childNodes.length) notesCell.appendChild(document.createTextNode(" "));
+        notesCell.appendChild(SS.el("span", { class: "meta", title: "Estimated purge at colour changes (included in the grams)" },
+          "incl. ~" + formatUsageGrams(print.purge_g) + " purge"));
+      }
+      if (print.printer_used_g) {
+        if (notesCell.childNodes.length) notesCell.appendChild(document.createTextNode(" "));
+        notesCell.appendChild(SS.el("span", { class: "meta", title: "What the K2 itself counted as extruded (all colours; grams assume PLA)" },
+          "K2 measured ~" + formatUsageGrams(print.printer_used_g)));
+      }
       if (Number(print.usage_known) === 0) {
         if (notesCell.childNodes.length) notesCell.appendChild(document.createTextNode(" "));
         notesCell.appendChild(SS.el("span", { class: "warn" }, "grams unknown - weigh the spool"));

@@ -169,3 +169,21 @@ def test_confirm_spools_for_a_multi_colour_print(conn):
 def test_print_spools_endpoint_without_a_print(client):
     assert client.get("/api/print/spools").json() == {"filaments": []}
     assert client.post("/api/print/spools", json={"slots": {"1": None}}).status_code == 409
+
+
+def test_history_keeps_what_the_k2_measured_next_to_the_charge(conn):
+    """Jess: doesn't the K2 report usage? Klipper's filament_used (all colours) is kept per print
+    next to what SpoolSync charged and the purge estimate, to check one against the other."""
+    from spoolsync.api import _list_prints
+
+    ids = _cfs(conn, ["#FFFFFF", "#000000"])
+    eng = UsageEngine(conn, EventBus())
+    gcode = ("; filament used [g] = 10, 20\n; filament_colour = #FFFFFF;#000000\n; filament_type = PLA;PLA\n"
+             "; flush_volumes_matrix = 0,100,100,0\n; filament_density = 1.24;1.24\n"
+             "; purge_in_prime_tower = 0\n; total filament change = 4\n")
+    eng.start("duo.gcode", gcode, {1: ids[0], 2: ids[1]}, 0.0)
+    eng.finish("complete", 1.0, printer_used_mm=10500.0)
+    row = _list_prints(conn)[0]
+    assert row["purge_g"] == 0.5                       # 2 loads each x 100 mm³ x 1.24
+    assert row["charged_g"] == 30.5
+    assert row["printer_used_g"] == round(10500 * 3.14159265 * 0.875 ** 2 / 1000 * 1.24, 1)

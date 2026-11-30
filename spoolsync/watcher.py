@@ -160,7 +160,7 @@ class Watcher:
             "standby",
         ):
             state = "cancelled" if snap.state == "standby" else snap.state
-            self.engine.finish(state, snap.progress)
+            self.engine.finish(state, snap.progress, getattr(snap, "filament_used_mm", None))
             self._last_published_progress = None
             self._gcode_retries = 0
 
