@@ -1215,6 +1215,11 @@ def _job_info(snap, engine=None, request=None) -> dict | None:
         "time_left": left,
         "filament_used_m": round(float(getattr(snap, "filament_used_mm", 0.0) or 0.0) / 1000, 2),
         "warning": _print_warning(engine, request) if request is not None and snap.state in ("printing", "paused") else "",
+        # for the 3D preview (preview.html?live=1): how far into the file the printer is
+        "file_position": int(getattr(snap, "file_position", 0) or 0),
+        "file_size": int(getattr(snap, "file_size", 0) or 0),
+        "current_layer": int(getattr(snap, "current_layer", 0) or 0),
+        "total_layer": int(getattr(snap, "total_layer", 0) or 0),
     }
 
 
@@ -1739,6 +1744,24 @@ def files_download(request: Request, path: str = Query(...)):
     name = path.rsplit("/", 1)[-1]
     return Response(data, media_type="application/octet-stream",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_q(name)}"})
+
+
+@router.get("/files/gcode")
+def files_gcode(request: Request, path: str = Query(...), v: str = Query("")):
+    """The whole gcode for the 3D preview (preview.html), gzipped when the browser accepts it
+    (gcode shrinks ~4x, so phones on Wi-Fi get it much sooner). X-Gcode-Size = the real size, for
+    the progress bar. Versioned URLs (?v=modified-size) may be cached by the browser."""
+    import gzip
+
+    from fastapi.responses import Response
+
+    data = _files_call(_files(request).download, path)
+    headers = {"X-Gcode-Size": str(len(data)), "Cache-Control": "private, max-age=604800" if v else "no-cache",
+               "Vary": "Accept-Encoding"}
+    if "gzip" in request.headers.get("accept-encoding", "").lower() and len(data) > 1024:
+        data = gzip.compress(data, compresslevel=1)
+        headers["Content-Encoding"] = "gzip"
+    return Response(data, media_type="text/plain; charset=utf-8", headers=headers)
 
 
 @router.post("/files/upload")

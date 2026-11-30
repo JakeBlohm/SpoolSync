@@ -14,6 +14,10 @@ class PrinterSnapshot:
     box_meta: dict = field(default_factory=dict)
     print_duration: float = 0.0     # seconds actually printing (Klipper print_stats)
     filament_used_mm: float = 0.0
+    file_position: int = 0          # bytes of the gcode the printer has read (virtual_sdcard), for the 3D preview
+    file_size: int = 0
+    current_layer: int = 0          # print_stats.info, when the gcode sets it (SET_PRINT_STATS_INFO)
+    total_layer: int = 0
 
 
 class PrinterAdapter:

@@ -114,6 +114,10 @@
       if (job.filament_used_m) stat("Filament", job.filament_used_m.toFixed(1) + " m");
       main.append(stats);
       if (job.warning) main.append(SS.el("div", { class: "job-warning" }, "⚠ " + job.warning));
+      if (!/\.(3mf|bgcode)$/i.test(job.path || "")) {
+        main.append(SS.el("a", { class: "btn small job-3d", href: "/preview.html?live=1",
+          title: "3D view of this print's toolpaths, following the printer" }, "3D view"));
+      }
     }
 
     const current = p.current;

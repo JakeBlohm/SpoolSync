@@ -52,6 +52,9 @@ class MoonrakerAdapter(PrinterAdapter):
             print_stats = status.get("print_stats", {})
             virtual_sdcard = status.get("virtual_sdcard", {})
             parsed = parse_box(status.get("box"))
+            info = print_stats.get("info") or {}
+            if not isinstance(info, dict):
+                info = {}
 
             return PrinterSnapshot(
                 connected=True,
@@ -63,6 +66,10 @@ class MoonrakerAdapter(PrinterAdapter):
                 box_meta=parsed.get("meta", {}),
                 print_duration=float(print_stats.get("print_duration", 0.0) or 0.0),
                 filament_used_mm=float(print_stats.get("filament_used", 0.0) or 0.0),
+                file_position=_int(virtual_sdcard.get("file_position")),
+                file_size=_int(virtual_sdcard.get("file_size")),
+                current_layer=_int(info.get("current_layer")),
+                total_layer=_int(info.get("total_layer")),
             )
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             return PrinterSnapshot(connected=False, state="offline")
@@ -112,3 +119,10 @@ class MoonrakerAdapter(PrinterAdapter):
 
     def info(self) -> dict:
         return {"adapter": self.name, "host": self._host, "port": self._port}
+
+
+def _int(value) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0

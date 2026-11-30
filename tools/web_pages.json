@@ -8,7 +8,9 @@
     "/history.html",
     "/settings.html",
     "/camera.html",
-    "/live.html"
+    "/live.html",
+    "/preview.html?path=demo_two_colour_box.gcode",
+    "/preview.html?live=1"
   ],
   "widths": [
     1280,
@@ -72,6 +74,15 @@
       "CFS 1",
       "Black PETG",
       "Dashboard"
+    ],
+    "/preview.html?path=demo_two_colour_box.gcode": [
+      "Layer 60 / 60",
+      "T0 · PLA",
+      "T1 · PETG",
+      "60 layers"
+    ],
+    "/preview.html?live=1": [
+      "No print running"
     ]
   }
 }

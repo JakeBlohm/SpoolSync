@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpoolSync - 3D preview</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+</head>
+<body data-page="preview" class="gv-page">
+<canvas id="gv-canvas" class="gv-canvas" aria-label="3D preview of the G-code"></canvas>
+<div class="live-top gv-top">
+  <a class="live-btn" id="gv-back" href="/files.html" title="Back">← Files</a>
+  <div class="gv-title"><span class="gv-name" id="gv-name">3D preview</span><span class="gv-sub" id="gv-sub"></span></div>
+  <div class="live-actions">
+    <div class="gv-seg" role="group" aria-label="Colour by">
+      <button class="live-btn" type="button" data-mode="filament" aria-pressed="true">Filament</button>
+      <button class="live-btn" type="button" data-mode="feature" aria-pressed="false">Feature</button>
+    </div>
+    <div class="gv-seg" role="group" aria-label="View">
+      <button class="live-btn" type="button" data-view="iso" title="Reset view">⟲</button>
+      <button class="live-btn" type="button" data-view="top" title="From above">Top</button>
+      <button class="live-btn" type="button" data-view="front" title="From the front">Front</button>
+    </div>
+  </div>
+</div>
+<div class="gv-legend" id="gv-legend"></div>
+<div class="gv-status" id="gv-status" role="status"><div class="gv-status-text" id="gv-status-text">Loading…</div><div class="live-job-bar gv-load-bar"><span id="gv-load-fill"></span></div></div>
+<div class="gv-bottom" id="gv-bottom" hidden>
+  <div class="gv-row">
+    <span class="gv-label" id="gv-layer-label"></span>
+    <span style="flex:1"></span>
+    <button class="live-btn" type="button" id="gv-follow" hidden>● Follow the print</button>
+  </div>
+  <label class="gv-row"><span class="gv-k">Layer</span><input type="range" id="gv-layer" min="1" max="1" value="1"></label>
+  <label class="gv-row"><span class="gv-k">Moves</span><input type="range" id="gv-moves" min="0" max="1000" value="1000"></label>
+  <div class="gv-help meta">Drag to turn · right-drag or two fingers to move · scroll or pinch to zoom</div>
+</div>
+<script src="/js/api.js"></script>
+<script src="/js/gcode_parse.js"></script>
+<script src="/js/gcode_view.js"></script>
+<script src="/js/preview.js"></script>
+</body>
+</html>

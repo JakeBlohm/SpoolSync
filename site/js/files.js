@@ -274,8 +274,13 @@
       printBtn.disabled = true;
       printBtn.title = "The printer is busy";
     }
+    actions.append(printBtn);
+    if (/\.(gcode|gco|g)$/i.test(f.name)) {
+      const v = (f.modified || "") + "-" + (f.size || "");
+      actions.append(SS.el("a", { class: "btn small", href: "/preview.html?path=" + encodeURIComponent(full) + "&v=" + encodeURIComponent(v),
+        title: "3D preview of the toolpaths in their filament colours" }, "3D"));
+    }
     actions.append(
-      printBtn,
       btn("Rename / move", () => openMove(f.name, false)),
       btn("⬇", () => download(full)),
       btn("Delete", () => removeItem(f.name, false), "danger")

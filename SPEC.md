@@ -1350,3 +1350,21 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   generic base (inherits chain resolved from Orca's profiles, bundled in `orca_data/k2_bases.json`) + our
   overrides, `inherits: ""`, own `filament_id` = "P" + md5(profile name)[:7] (Orca's user-filament form),
   .info base_id empty. Lanes point at the stock-group profile of the spool in that slot.
+
+## 19. 3D G-code preview (30 Nov 2026, Claude in chat) - beats older sections where they differ
+- `site/preview.html` (full screen, no nav bar, like live.html) + `js/preview.js`. No libraries: `js/gcode_parse.js`
+  turns raw gcode bytes into extrusion segments (x0 y0 z0 x1 y1 z1, tool, `;TYPE:` feature, byte offset of the line),
+  layers (`;LAYER_CHANGE` / `;LAYER:`, else from Z), colours/types from `; filament_colour` / `; filament_type`, bed
+  from `; printable_area`. G0/G1/G2/G3 (I/J or R), G90/G91, M82/M83, G92, T<n>. Runs in `js/gcode_worker.js`.
+  `js/gcode_view.js` draws every segment as an instanced, camera-facing, bead-shaded quad (WebGL2), over a bed grid.
+- `?path=<file>[&v=modified-size]`: Files tab "3D" button (plain gcode only). Layer + "Moves" sliders scrub through
+  the print; colour by Filament (file's colours per T<n>) or Feature; views ⟲ / Top / Front; drag turns, right-drag
+  or two fingers move, wheel or pinch zooms.
+- `?live=1`: Dashboard job card "3D view" and the camera page's "3D" button. Follows the current print from
+  `/api/printer` every 3 s: segments before `job.file_position` (Klipper `virtual_sdcard.file_position`; else
+  progress × size) solid, the rest a faint ghost, a white marker at the nozzle. Moving a slider stops following until
+  "Follow the print".
+- `GET /api/files/gcode?path=&v=`: the whole file, gzipped when accepted (level 1), `X-Gcode-Size` = real size,
+  cached a week when `v` is given. `job` in `/api/printer` adds `file_position`, `file_size`, `current_layer`,
+  `total_layer` (print_stats.info).
+- Demo mode writes `demo_two_colour_box.gcode` (two colours, arcs, thumbnail) into the local gcodes folder.

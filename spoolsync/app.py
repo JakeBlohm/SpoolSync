@@ -105,6 +105,10 @@ def create_app(config_path=None) -> FastAPI:
             # printer files + the archive of older ones kept on SpoolSync (library.py)
             app.state.files = ArchivingFiles(make_files(adapter, Path(app.state.db_path).parent),
                                              Path(app.state.db_path).parent / "library")
+            if app.state.cfg["demo"] and getattr(app.state.files.backend, "kind", "") == "local":
+                from .demo import write_demo_gcode
+
+                write_demo_gcode(app.state.files.backend.root)  # something to open in the 3D preview
             from .catalog import Catalog
 
             app.state.catalog = Catalog(Path(app.state.db_path).parent)
