@@ -20,6 +20,7 @@
       needs_match: !!(slot && slot.needs_match),
       colour_hex: slot && slot.colour_hex ? slot.colour_hex : "",
       suggestions: slot && Array.isArray(slot.suggestions) ? slot.suggestions : [],
+      in_toolhead: !!(slot && slot.in_toolhead),
     };
   }
 

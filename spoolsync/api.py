@@ -224,8 +224,20 @@ def health() -> dict:
 
 
 @router.get("/slots")
-def get_slots(conn=Depends(get_conn)) -> list[dict]:
-    return _list_slots(conn)
+def get_slots(conn=Depends(get_conn), request: Request = None) -> list[dict]:
+    slots = _list_slots(conn)
+    # the slot feeding the toolhead, as the K2 reports it (cached by the 2 s link poll)
+    current = None
+    link = getattr(request.app.state, "creality", None) if request is not None else None
+    if link is not None:
+        from spoolsync.creality_link import selected_slot
+        try:
+            current = selected_slot(link.state(max_age=15))
+        except Exception:
+            current = None
+    for s in slots:
+        s["in_toolhead"] = current is not None and int(s.get("slot_no", -1)) == current
+    return slots
 
 
 @router.put("/slots/{slot_no}")

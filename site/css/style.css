@@ -502,3 +502,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 .ps-ok { color: var(--ok, #3fb950); }
 .ps-warn { color: var(--warn, #d29922); white-space: nowrap; }
 #dlg-print { max-width: 640px; }
+
+/* Dashboard: the slot the K2 is feeding the nozzle from */
+.card.slot.in-toolhead { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--accent-soft); }
+.badge-loaded { background: var(--accent); color: #0b1416; font-weight: 600; }

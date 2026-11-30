@@ -99,8 +99,21 @@ def cfs_materials(state: dict | None) -> dict[int, dict]:
                 "colour_hex": from_creality_colour(mat.get("color", "")),
                 "rfid": mat.get("rfid", ""),
                 "state": mat.get("state"),
+                "selected": bool(mat.get("selected")),
             }
     return out
+
+
+def selected_slot(state: dict | None) -> int | None:
+    """The slot the K2 says is feeding the toolhead: 1..16 for a CFS slot, 0 for the external
+    holder, None if it doesn't say (each material has selected = 1 for the one in use)."""
+    for n, m in cfs_materials(state).items():
+        if m.get("selected"):
+            return n
+    ext = external_material(state)
+    if ext and ext.get("selected"):
+        return 0
+    return None
 
 
 def material_payload(spool: dict, preset: dict | None, box_id: int = 0, slot_id: int = 0) -> dict:
