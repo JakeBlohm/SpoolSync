@@ -392,7 +392,9 @@
     const line = SS.el("div", { class: "spool-line" });
     const text = SS.el("div", { class: "sl-text" });
     text.append(SS.el("div", { class: "sl-name", title: spoolText(spool) }, spoolTitle(spool)));
-    text.append(SS.el("div", { class: "meta" }, [spool.brand, SS.grams(spool.remaining_g) + " left"].filter(Boolean).join(" · ")));
+    const left = SS.grams(spool.remaining_g) + " left" +
+      (spool.used_this_print_g ? " (−" + SS.grams(spool.used_this_print_g) + " this print)" : "");
+    text.append(SS.el("div", { class: "meta" }, [spool.brand, left].filter(Boolean).join(" · ")));
     line.append(SS.swatch(spool, "lg"), text);
     if (extra) line.append(extra);
     return line;

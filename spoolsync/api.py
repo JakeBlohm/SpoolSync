@@ -241,6 +241,17 @@ def get_slots(conn=Depends(get_conn), request: Request = None) -> list[dict]:
         except Exception:
             current = None
         phase = "loaded" if current is not None else None
+    # the running print's use so far, live (charged to the spool when the print ends)
+    engine = getattr(request.app.state, "engine", None) if request is not None else None
+    live = engine.live_usage() if engine is not None and hasattr(engine, "live_usage") else {}
+    for s in slots:
+        sp = s.get("spool")
+        if sp and live.get(sp.get("id")):
+            used = live[sp["id"]]
+            sp["used_this_print_g"] = used
+            sp["remaining_g"] = round(max(0.0, (sp.get("remaining_g") or 0.0) - used), 1)
+            if sp.get("full_g"):
+                sp["percent"] = min(100, round(100 * sp["remaining_g"] / sp["full_g"]))
     for s in slots:
         mine = current is not None and int(s.get("slot_no", -1)) == current
         s["in_toolhead"] = mine and phase == "loaded"
