@@ -61,3 +61,13 @@ def test_no_thumbnail_in_gcode_is_remembered(tmp_path):
     real = lf.read_ends
     lf.read_ends = lambda *a: calls.append(a) or real(*a)
     assert files.thumbnail("plain.gcode") is None and not calls
+
+
+def test_used_names_for_the_colour_dots():
+    """Files tab: hovering a colour dot shows the sliced filament's quick name (Jake, 30 Nov)."""
+    # INVENTED FIXTURE - replace with real data (Orca end-of-file lines)
+    tail = ('; filament used [g] = 0.00, 12.50, 3.10\n; filament_type = PLA;PLA;PETG\n'
+            '; filament_colour = #FFFFFF;#090909;#BAC4C4\n'
+            '; filament_settings_id = "SS - White PLA · Sunlu";"SS - Black PLA Matte · ELEGOO";"SS - Grey PETG · Overture"\n')
+    meta = gcode_meta.parse("", tail)
+    assert meta["used_names"] == ["SS - Black PLA Matte · ELEGOO", "SS - Grey PETG · Overture"]

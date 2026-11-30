@@ -24,6 +24,9 @@ from pathlib import Path, PurePosixPath
 
 from .files import FilesError, _join, _sorted, clean_path
 
+# bump when gcode_meta.parse learns something new, so cached files are read again
+META_VERSION = 2
+
 
 def _image_type(data: bytes) -> str:
     """'image/png' / 'image/jpeg' for real image bytes, else '' (a printer answering a missing
@@ -188,7 +191,7 @@ class ArchivingFiles:
         changed = False
         for f in files:
             p = _join(folder, f["name"])
-            key = f"{f.get('size')}|{f.get('modified')}"
+            key = f"{META_VERSION}|{f.get('size')}|{f.get('modified')}"
             entry = cache.get(p)
             if entry is None or entry.get("key") != key:
                 if budget <= 0 or not str(f["name"]).lower().endswith((".gcode", ".gco", ".g")):

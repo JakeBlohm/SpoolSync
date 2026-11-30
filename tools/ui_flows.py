@@ -54,10 +54,17 @@ def main() -> int:
             bg = row.locator(".file-thumb").evaluate("e => e.style.backgroundImage") if row.count() else ""
             if "thumb" not in bg:
                 problems.append(f"a gcode's picture isn't shown as its file icon (background: {bg!r})")
+            else:
+                row.locator(".file-thumb").click()
+                page.wait_for_timeout(300)
+                if not page.locator("#dlg-thumb[open] #thumb-big").count():
+                    problems.append("clicking a file's picture doesn't open it enlarged")
+                page.locator("#thumb-close").click()
 
             # files: Print shows the file's colours next to the CFS slots that have them loaded
             multi = ("; filament used [g] = 10.00, 5.00\n; filament_type = PLA;PLA\n"
-                     "; filament_colour = #FFFFFF;#000000\nG28\n").encode()
+                     "; filament_colour = #FFFFFF;#000000\n"
+                     "; filament_settings_id = \"SS - White PLA · Flow\";\"SS - Black PLA · Flow\"\nG28\n").encode()
             body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"flowmulti.gcode\"\r\n"
                     "Content-Type: application/octet-stream\r\n\r\n").encode() + multi + f"\r\n--{boundary}--\r\n".encode()
             urllib.request.urlopen(urllib.request.Request(BASE + "/api/files/upload", data=body, method="POST",
@@ -70,6 +77,16 @@ def main() -> int:
             if rows != 2 or page.locator("#print-spools select").count() != 2:
                 problems.append(f"the Print dialog doesn't list the file's 2 colours against the CFS ({rows})")
             page.locator("#print-cancel").click()
+            # files: hovering a colour dot shows its quick name; clicking the dots lists the full names
+            tip = page.locator("tr", has_text="flowmulti.gcode").first.locator(".f-dot").last.get_attribute("title") or ""
+            if tip != "Black\nPLA":
+                problems.append(f"a colour dot's hover text isn't the quick name ({tip!r})")
+            page.locator("tr", has_text="flowmulti.gcode").first.locator(".f-dots").click()
+            page.wait_for_timeout(1200)
+            names = page.locator("#colours-list .colour-row .type-main").all_inner_texts()
+            if names != ["SS - White PLA · Flow", "SS - Black PLA · Flow"]:
+                problems.append(f"the colour dots don't list the sliced filament names ({names})")
+            page.locator("#colours-close").click()
 
             # presets: edit + save must not duplicate
             page.goto(BASE + "/presets.html", wait_until="networkidle")
