@@ -1548,6 +1548,27 @@ def control_macro(body: MacroBody, request: Request) -> dict:
     return _control_result(result)
 
 
+class ExcludeBody(BaseModel):
+    name: str
+
+
+@router.get("/print/objects")
+def print_objects(request: Request) -> dict:
+    """The running print's labelled parts (Klipper exclude_object), for the 3D view's Skip part."""
+    from . import print_objects as po
+
+    return _control_errors(lambda: po.objects(request.app.state.adapter))
+
+
+@router.post("/print/exclude")
+def print_exclude(body: ExcludeBody, request: Request) -> dict:
+    """Skip one part for the rest of the print (EXCLUDE_OBJECT NAME=...)."""
+    from . import print_objects as po
+
+    adapter = _control_adapter(request)
+    return _control_errors(lambda: po.exclude(adapter, body.name))
+
+
 # ---- self-update (Settings page)
 def _updater(request: Request):
     return getattr(request.app.state, "updater", None)

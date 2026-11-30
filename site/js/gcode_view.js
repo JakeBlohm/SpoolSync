@@ -9,14 +9,17 @@
   layout(location=0) in vec2 corner;   // x: 0 start / 1 end, y: -1 / 1 side
   layout(location=1) in vec3 a;
   layout(location=2) in vec3 b;
-  layout(location=3) in uvec2 attr;    // tool, feature
+  layout(location=3) in uvec4 attr;    // tool, feature, part, -
   uniform mat4 viewProj;
   uniform vec3 eye;
   uniform float radius;
   uniform int mode;                    // 0 filament colour, 1 feature
   uniform vec3 palette[64];
   uniform vec4 tint;                   // a > 0: draw everything in this colour
+  uniform uint excl[8];                // bit per part: skipped (Klipper exclude_object)
+  uniform uint selected;               // highlighted part (0 = none)
   out vec3 vCol; out float vSide; out vec3 vN; out vec3 vV;
+  flat out int vFlag;                  // 0 normal, 1 skipped part, 2 selected part
   void main() {
     vec3 d = b - a;
     float len = length(d);
@@ -30,12 +33,17 @@
     gl_Position = viewProj * vec4(p, 1.0);
     int idx = mode == 0 ? int(min(attr.x, 31u)) : 32 + int(min(attr.y, 31u));
     vCol = tint.a > 0.0 ? tint.rgb : palette[idx];
+    uint obj = attr.z;
+    vFlag = 0;
+    if (obj > 0u && ((excl[obj >> 5u] >> (obj & 31u)) & 1u) == 1u) { vFlag = 1; vCol = mix(vCol, vec3(0.95, 0.25, 0.25), 0.75); }
+    if (obj > 0u && obj == selected) { vFlag = 2; vCol = mix(vCol, vec3(0.13, 0.72, 0.81), 0.6); }
     vSide = corner.y; vN = n; vV = v;
   }`;
 
   const FS = `#version 300 es
   precision mediump float;
   in vec3 vCol; in float vSide; in vec3 vN; in vec3 vV;
+  flat in int vFlag;
   uniform float alpha;
   out vec4 color;
   void main() {
@@ -47,7 +55,7 @@
     vec3 H = normalize(L + vV);
     float spec = pow(max(dot(N, H), 0.0), 40.0) * 0.25;
     vec3 c = vCol * (0.38 + 0.62 * diff) + spec;
-    color = vec4(c, alpha);
+    color = vec4(c, alpha < 1.0 && vFlag > 0 ? min(1.0, alpha * 4.0) : alpha);
   }`;
 
   const LINE_VS = `#version 300 es
@@ -134,7 +142,7 @@
     const prog = compile(gl, VS, FS);
     const lineProg = compile(gl, LINE_VS, LINE_FS);
     const U = {};
-    ["viewProj", "eye", "radius", "mode", "palette", "tint", "alpha"].forEach((k) => (U[k] = gl.getUniformLocation(prog, k)));
+    ["viewProj", "eye", "radius", "mode", "palette", "tint", "alpha", "excl", "selected"].forEach((k) => (U[k] = gl.getUniformLocation(prog, k)));
     const LU = { viewProj: gl.getUniformLocation(lineProg, "viewProj"), col: gl.getUniformLocation(lineProg, "col") };
 
     const quad = gl.createBuffer();
@@ -154,7 +162,7 @@
     });
     gl.bindVertexArray(markVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, markAttr);
-    gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array([0, 0]), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array([0, 0, 0, 0]), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
 
     const bedVao = gl.createVertexArray();
@@ -168,6 +176,9 @@
       mode: 0,
       palette: new Float32Array(64 * 3),
       marker: null,
+      excl: new Uint32Array(8),
+      selected: 0,
+      onPick: null,
       yaw: -Math.PI / 4, pitch: 0.62, dist: 300, target: [0, 0, 0],
       radius: 0.21,
       dirty: true,
@@ -179,7 +190,7 @@
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, first * 24);
       gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, first * 24 + 12);
       gl.bindBuffer(gl.ARRAY_BUFFER, aBuf);
-      gl.vertexAttribIPointer(3, 2, gl.UNSIGNED_BYTE, 0, first * 2);
+      gl.vertexAttribIPointer(3, 4, gl.UNSIGNED_BYTE, 0, first * 4);
     }
 
     function setPalette() {
@@ -224,11 +235,13 @@
       st.n = data ? data.n : 0;
       st.end = st.n;
       st.ghostTo = st.n;
+      st.excl.fill(0);
+      st.selected = 0;
       st.radius = data ? Math.min(data.lineWidth, Math.max(data.layerHeight * 2.2, 0.25)) / 2 : 0.21;
       gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
       gl.bufferData(gl.ARRAY_BUFFER, data ? data.pos : new Float32Array(6), gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, attrBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, data ? data.attr : new Uint8Array(2), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, data ? data.attr : new Uint8Array(4), gl.STATIC_DRAW);
       st.model = modelBounds(data);
       setPalette();
       buildBed();
@@ -243,6 +256,47 @@
     }
 
     function setMode(mode) { st.mode = mode === "feature" ? 1 : 0; redraw(); }
+
+    // Parts (indexes into data.objects): which are skipped, which one is highlighted.
+    function setParts(excluded, selected) {
+      st.excl.fill(0);
+      (excluded || []).forEach((i) => { if (i > 0 && i < 256) st.excl[i >> 5] |= 1 << (i & 31); });
+      st.selected = selected > 0 && selected < 256 ? selected : 0;
+      redraw();
+    }
+
+    // The labelled part under a screen point (canvas client coords): nearest box the view ray hits, or 0.
+    function pick(cx, cy) {
+      const d = st.data;
+      if (!d || !d.objects) return 0;
+      const rect = canvas.getBoundingClientRect();
+      const nx = ((cx - rect.left) / rect.width) * 2 - 1, ny = 1 - ((cy - rect.top) / rect.height) * 2;
+      const eye = eyePos();
+      let f = [st.target[0] - eye[0], st.target[1] - eye[1], st.target[2] - eye[2]];
+      const fl = Math.hypot(f[0], f[1], f[2]); f = f.map((v) => v / fl);
+      let r = [f[1], -f[0], 0];
+      const rl = Math.hypot(r[0], r[1]) || 1; r = r.map((v) => v / rl);
+      const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+      const t = Math.tan(0.35), aspect = rect.width / rect.height;
+      const dir = [0, 1, 2].map((k) => f[k] + r[k] * nx * t * aspect + u[k] * ny * t);
+      let best = 0, bestT = Infinity;
+      const pad = st.radius * 2;
+      for (let i = 1; i < d.objects.length; i++) {
+        const o = d.objects[i];
+        if (!o || !isFinite(o.min[0])) continue;
+        let t0 = 0, t1 = Infinity, hit = true;
+        for (let k = 0; k < 3 && hit; k++) {
+          const lo = o.min[k] - pad, hi = o.max[k] + pad;
+          if (Math.abs(dir[k]) < 1e-9) { if (eye[k] < lo || eye[k] > hi) hit = false; continue; }
+          let a = (lo - eye[k]) / dir[k], b = (hi - eye[k]) / dir[k];
+          if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+          if (t0 > t1) hit = false;
+        }
+        if (hit && t0 < bestT) { bestT = t0; best = i; }
+      }
+      return best;
+    }
 
     // Nozzle marker at [x, y, z] (or null).
     function setMarker(p) {
@@ -328,6 +382,8 @@
       gl.uniform3fv(U.palette, st.palette);
       gl.uniform4f(U.tint, 0, 0, 0, 0);
       gl.uniform1f(U.alpha, 1);
+      gl.uniform1uiv(U.excl, st.excl);
+      gl.uniform1ui(U.selected, st.selected);
       if (st.end > 0) {
         bindSegs(segVao, posBuf, attrBuf, 0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.end);
@@ -335,9 +391,11 @@
       if (st.marker) {
         gl.uniform1f(U.radius, 0.9);
         gl.uniform4f(U.tint, 1, 1, 1, 1);
+        gl.uniform1ui(U.selected, 0);
         bindSegs(markVao, markPos, markAttr, 0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
         gl.uniform1f(U.radius, st.radius);
+        gl.uniform1ui(U.selected, st.selected);
       }
       if (st.ghostTo > st.end) {
         gl.enable(gl.BLEND);
@@ -375,8 +433,10 @@
       redraw();
     }
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    let tap = null;
     canvas.addEventListener("pointerdown", (e) => {
       canvas.setPointerCapture(e.pointerId);
+      tap = pointers.size === 0 && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, shift: e.shiftKey });
       lastPinch = 0; lastMid = null;
     });
@@ -384,8 +444,10 @@
       const p = pointers.get(e.pointerId);
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap = null;
       p.x = e.clientX; p.y = e.clientY;
       if (pointers.size >= 2) {
+        tap = null;
         const [p1, p2] = [...pointers.values()];
         const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
         const mid = [(p1.x + p2.x) / 2, (p1.y + p2.y) / 2];
@@ -402,7 +464,12 @@
       }
     });
     const up = (e) => { pointers.delete(e.pointerId); lastPinch = 0; lastMid = null; };
-    canvas.addEventListener("pointerup", up);
+    canvas.addEventListener("pointerup", (e) => {
+      const wasTap = tap && pointers.size === 1;
+      up(e);
+      if (wasTap && st.onPick) st.onPick(pick(e.clientX, e.clientY));
+      tap = null;
+    });
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
@@ -419,7 +486,9 @@
 
     buildBed();
     redraw();
-    return { setData, setRange, setMode, setMarker, view, redraw, destroy, featureColour,
+    function onPick(fn) { st.onPick = fn; }
+
+    return { setData, setRange, setMode, setMarker, setParts, pick, onPick, view, redraw, destroy, featureColour,
       state: st };
   }
 

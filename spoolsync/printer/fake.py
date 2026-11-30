@@ -38,6 +38,9 @@ class FakeAdapter(PrinterAdapter):
                 self.status["output_pin LED"] = {
                     "value": float(script.rsplit("=", 1)[1])
                 }
+            eo = self.status.get("exclude_object")
+            if script.startswith("EXCLUDE_OBJECT NAME=") and isinstance(eo, dict):
+                eo.setdefault("excluded_objects", []).append(script.split("=", 1)[1].upper())
             if script.startswith("G28") and "toolhead" in self.status:
                 self.status["toolhead"]["homed_axes"] = "xyz"
         return True

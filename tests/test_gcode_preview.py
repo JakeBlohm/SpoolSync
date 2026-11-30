@@ -26,10 +26,11 @@ const job = JSON.parse(fs.readFileSync(0, "utf8"));
 const P = ctx.GcodeParser;
 const out = job.cases.map((c) => {
   const r = P.parse(c.text, c.chunk || 0);
-  const tools = {}; for (let i = 0; i < r.n; i++) tools[r.attr[i * 2]] = (tools[r.attr[i * 2]] || 0) + 1;
+  const tools = {}; for (let i = 0; i < r.n; i++) tools[r.attr[i * 4]] = (tools[r.attr[i * 4]] || 0) + 1;
   return { n: r.n, layers: r.layerStart.length - 1, layerStart: Array.from(r.layerStart), layerZ: Array.from(r.layerZ),
     pos: Array.from(r.pos), offs: Array.from(r.offs), tools, colours: r.colours, types: r.types,
     features: r.features, bed: r.bed, bytes: r.bytes, lineWidth: r.lineWidth,
+    objects: r.objects, parts: Array.from({ length: r.n }, (_, i) => r.attr[i * 4 + 2]),
     segAt: (c.at || []).map((o) => P.segmentAt(r.offs, r.n, o)),
     layerOf: (c.layerOf || []).map((s) => P.layerOf(r.layerStart, s)) };
 });
@@ -177,3 +178,72 @@ def test_moonraker_snapshot_reads_file_position_and_layer_info():
     snap = adapter.get_snapshot()
     assert snap.file_position == 4000 and snap.file_size == 10000
     assert snap.current_layer == 12 and snap.total_layer == 0
+
+
+# ---- parts (exclude_object) ------------------------------------------------------------------------
+
+def test_parser_reads_labelled_parts():
+    (r,) = run_parser({"text": demo_gcode()})
+    names = [o["name"] for o in r["objects"][1:]]
+    assert r["objects"][0] is None
+    assert names == ["Box_id_0_copy_0", "Peg_id_1_copy_0"]
+    box, peg = r["objects"][1], r["objects"][2]
+    assert box["center"] == [130, 130] and peg["polygon"][0] == [192, 62]
+    assert peg["min"][0] == pytest.approx(193, abs=0.1) and peg["max"][0] == pytest.approx(207, abs=0.1)
+    assert peg["max"][2] == pytest.approx(12.0)
+    assert set(r["parts"]) == {0, 1, 2}  # the purge line belongs to no part
+    assert r["parts"][0] == 0
+
+
+def _printing_with_parts(client, excluded=()):
+    adapter = client.app.state.adapter
+    adapter.status = {
+        "print_stats": {"state": "printing"},
+        "exclude_object": {
+            "objects": [{"name": "BOX_ID_0_COPY_0", "center": [130, 130]}, {"name": "PEG_ID_1_COPY_0", "center": [200, 70]}],
+            "excluded_objects": list(excluded), "current_object": "BOX_ID_0_COPY_0"},
+    }
+    return adapter
+
+
+def test_print_objects_lists_parts(client):
+    _printing_with_parts(client, excluded=["PEG_ID_1_COPY_0"])
+    r = client.get("/api/print/objects").json()
+    assert r["supported"] is True and r["state"] == "printing"
+    assert [(o["name"], o["excluded"], o["current"]) for o in r["objects"]] == [
+        ("BOX_ID_0_COPY_0", False, True), ("PEG_ID_1_COPY_0", True, False)]
+
+
+def test_print_objects_without_exclude_object(client):
+    client.app.state.adapter.status = {"print_stats": {"state": "printing"}}
+    r = client.get("/api/print/objects").json()
+    assert r["supported"] is False and r["reason"]
+
+
+def test_skip_a_part_sends_exclude_object(client):
+    adapter = _printing_with_parts(client)
+    r = client.post("/api/print/exclude", json={"name": "peg_id_1_copy_0"})
+    assert r.status_code == 200 and r.json()["already"] is False
+    assert adapter.gcode_log[-1] == "EXCLUDE_OBJECT NAME=PEG_ID_1_COPY_0"
+    # again: nothing sent
+    n = len(adapter.gcode_log)
+    assert client.post("/api/print/exclude", json={"name": "PEG_ID_1_COPY_0"}).json()["already"] is True
+    assert len(adapter.gcode_log) == n
+    # the last part left can't be skipped (that's a cancel)
+    r = client.post("/api/print/exclude", json={"name": "BOX_ID_0_COPY_0"})
+    assert r.status_code == 409 and "last part" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("name,code", [("NOPE", 404), ("BOX ID; M112", 400), ("A\nM112", 400), ("", 400)])
+def test_skip_refuses_unknown_or_unsafe_names(client, name, code):
+    adapter = _printing_with_parts(client)
+    assert client.post("/api/print/exclude", json={"name": name}).status_code == code
+    assert not any(g.startswith("EXCLUDE_OBJECT") for g in adapter.gcode_log)
+
+
+def test_skip_needs_a_running_print(client):
+    adapter = _printing_with_parts(client)
+    adapter.status["print_stats"]["state"] = "complete"
+    r = client.post("/api/print/exclude", json={"name": "PEG_ID_1_COPY_0"})
+    assert r.status_code == 409
+    assert not any(g.startswith("EXCLUDE_OBJECT") for g in adapter.gcode_log)

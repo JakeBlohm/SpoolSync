@@ -81,13 +81,17 @@ def demo_gcode() -> str:
         "G1 Z0.3 F600",
         "G1 X20 Y10 F9000",
         "G1 X120 Y10 E8 F1500 ; purge line",
+        "EXCLUDE_OBJECT_DEFINE NAME=Box_id_0_copy_0 CENTER=130,130 POLYGON=[[105,105],[155,105],[155,155],[105,155]]",
+        "EXCLUDE_OBJECT_DEFINE NAME=Peg_id_1_copy_0 CENTER=200,70 POLYGON=[[192,62],[208,62],[208,78],[192,78]]",
     ]
+    px, py, pr = 200.0, 70.0, 7.0
     cx, cy, half, r = 130.0, 130.0, 25.0, 6.0
     for layer in range(60):
         z = round(0.2 + layer * 0.2, 2)
         out += [";LAYER_CHANGE", f";Z:{z}", f"G1 Z{z} F600"]
         if layer == 30:
             out.append("T1")
+        out.append("EXCLUDE_OBJECT_START NAME=Box_id_0_copy_0")
         out.append(";TYPE:Outer wall")
         x0, x1, y0, y1 = cx - half, cx + half, cy - half, cy + half
         out.append(f"G1 X{x0 + r:.3f} Y{y0:.3f} F9000")
@@ -116,6 +120,12 @@ def demo_gcode() -> str:
             kr = 6 + 4 * math.cos((layer - 30) / 30 * math.pi / 2)
             out.append(f"G1 X{cx + kr:.3f} Y{cy:.3f} F9000")
             out.append(f"G2 X{cx + kr:.3f} Y{cy:.3f} I{-kr:.3f} J0 E{2 * math.pi * kr * 0.033:.4f} F3000")
+        out.append("EXCLUDE_OBJECT_END NAME=Box_id_0_copy_0")
+        # a second part, a round peg, for skipping one part mid-print
+        out += ["EXCLUDE_OBJECT_START NAME=Peg_id_1_copy_0", ";TYPE:Outer wall",
+                f"G1 X{px + pr:.3f} Y{py:.3f} F9000",
+                f"G3 X{px + pr:.3f} Y{py:.3f} I{-pr:.3f} J0 E{2 * math.pi * pr * 0.033:.4f} F3000",
+                "EXCLUDE_OBJECT_END NAME=Peg_id_1_copy_0"]
     out += [
         "G1 Z20 F600",
         "M104 S0",

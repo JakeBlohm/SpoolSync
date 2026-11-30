@@ -3,6 +3,8 @@
 //   ?live=1       the printer's current print: printed part solid, the rest as a ghost, the nozzle marked,
 //                 following virtual_sdcard.file_position (/api/printer job) every 3 s. Moving a slider stops
 //                 following until "Follow the print".
+// Parts: files sliced with OrcaSlicer's "Label objects" list their parts (tap one in 3D or in the Parts panel to
+// highlight it). During a print the panel can skip a part (Klipper exclude_object via /api/print/exclude).
 (function () {
   const $ = (id) => document.getElementById(id);
   const P = window.GcodeParser;
@@ -38,6 +40,7 @@
 
   try {
     view = window.GcodeView($("gv-canvas"));
+    window.__gcodeView = view; // for tools/ui_flows.py and debugging
   } catch (e) {
     status(e.message || String(e), 0, true);
     return;
@@ -102,7 +105,131 @@
     $("gv-sub").textContent = layers + " layers · " + mm(b.max[0] - b.min[0]) + " × " + mm(b.max[1] - b.min[1]) + " × " +
       (b.max[2]).toFixed(1) + " mm";
     legend();
+    parts.selected = 0;
+    renderParts();
     if (live && lastJob) followJob(lastJob); else scrub();
+    if (live) pollParts();
+  }
+
+  // ---- parts (labelled objects; skip one mid-print) -----------------------------------------------
+  const parts = { printer: null, selected: 0, open: false, busy: false };
+
+  function partName(name) {
+    const m = /^(.*?)_id_(\d+)_copy_(\d+)$/i.exec(name || "");
+    if (!m) return name || "";
+    return m[1].replace(/_/g, " ") + (Number(m[3]) > 0 ? " (copy " + (Number(m[3]) + 1) + ")" : "");
+  }
+
+  function fileParts() {
+    return data && data.objects ? data.objects.slice(1).map((o, i) => ({ idx: i + 1, name: o.name })) : [];
+  }
+
+  // Parts to list: the printer's during a print (they're what can be skipped), else the file's labels.
+  function partRows() {
+    const file = fileParts();
+    const byName = new Map(file.map((p) => [p.name.toUpperCase(), p.idx]));
+    const pr = parts.printer;
+    if (live && pr && pr.supported && pr.objects.length) {
+      // Klipper upper-cases names: show the file's spelling, send the printer's
+      return pr.objects.map((o) => {
+        const idx = byName.get(o.name.toUpperCase()) || 0;
+        return { idx, name: o.name, label: idx ? data.objects[idx].name : o.name, excluded: o.excluded, current: o.current };
+      });
+    }
+    return file.map((p) => ({ idx: p.idx, name: p.name, label: p.name, excluded: false, current: false }));
+  }
+
+  function canSkip() {
+    const pr = parts.printer;
+    return !!(live && pr && pr.supported && (pr.state === "printing" || pr.state === "paused") && pr.objects.length > 0);
+  }
+
+  function renderParts() {
+    const rows = partRows();
+    const pr = parts.printer;
+    const btn = $("gv-parts-btn");
+    btn.hidden = !data || (!rows.length && !(live && pr && pr.state === "printing"));
+    btn.textContent = rows.length ? "Parts (" + rows.length + ")" : "Parts";
+    btn.setAttribute("aria-expanded", parts.open ? "true" : "false");
+    $("gv-parts").hidden = !parts.open || btn.hidden;
+    const excluded = rows.filter((r) => r.excluded && r.idx).map((r) => r.idx);
+    view.setParts(excluded, parts.selected);
+    const list = $("gv-parts-list");
+    list.textContent = "";
+    let note = "";
+    if (!rows.length) {
+      note = live && pr && !pr.supported ? pr.reason || "The printer can't skip parts."
+        : "This file has no part labels. In OrcaSlicer turn on Print settings → Others → \"Label objects\" and \"Exclude objects\", then slice again.";
+    } else if (!live) note = "Tap a part to find it. Skipping works during a print: open the 3D view from the Dashboard.";
+    else if (pr && !pr.supported) note = pr.reason || "The printer can't skip parts.";
+    else if (!canSkip()) note = "Skipping works while the print is running.";
+    $("gv-parts-note").textContent = note;
+    const left = rows.filter((r) => !r.excluded).length;
+    rows.forEach((r) => {
+      const row = SS.el("div", { class: "gv-part" + (r.idx && r.idx === parts.selected ? " sel" : "") + (r.excluded ? " skipped" : ""),
+        title: r.name });
+      row.append(SS.el("span", { class: "gv-part-name" }, partName(r.label)));
+      if (r.current) row.append(SS.el("span", { class: "gv-part-state now" }, "printing"));
+      if (r.excluded) row.append(SS.el("span", { class: "gv-part-state skipped" }, "skipped"));
+      else if (canSkip() && left > 1) {
+        const b = SS.el("button", { class: "btn small danger", type: "button" }, "Skip");
+        b.addEventListener("click", (e) => { e.stopPropagation(); askSkip(r); });
+        row.append(b);
+      }
+      row.addEventListener("click", () => { parts.selected = r.idx === parts.selected ? 0 : r.idx; renderParts(); });
+      list.append(row);
+    });
+  }
+
+  $("gv-parts-btn").addEventListener("click", () => { parts.open = !parts.open; renderParts(); });
+  $("gv-parts-close").addEventListener("click", () => { parts.open = false; parts.selected = 0; renderParts(); });
+  view.onPick((idx) => {
+    if (!data || !data.objects || data.objects.length < 2) return;
+    parts.selected = idx;
+    if (idx) parts.open = true;
+    renderParts();
+    const sel = $("gv-parts-list").querySelector(".sel");
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+  });
+
+  let skipping = null;
+  function askSkip(row) {
+    skipping = row;
+    parts.selected = row.idx;
+    renderParts();
+    $("gv-skip-name").textContent = partName(row.label);
+    $("gv-skip-dlg").showModal();
+  }
+  $("gv-skip-cancel").addEventListener("click", () => $("gv-skip-dlg").close());
+  $("gv-skip-go").addEventListener("click", async () => {
+    const row = skipping;
+    const go = $("gv-skip-go");
+    if (!row || go.disabled) return;
+    go.disabled = true;
+    let error = "";
+    try {
+      await SS.api("/api/print/exclude", { method: "POST", body: { name: row.name } });
+    } catch (e) {
+      error = e.message;
+    }
+    $("gv-skip-dlg").close();
+    go.disabled = false;
+    if (!error) parts.selected = 0; // so it shows red (skipped) rather than highlighted
+    await pollParts();
+    if (error) $("gv-parts-note").textContent = "Couldn't skip it: " + error;
+  });
+
+  async function pollParts() {
+    if (!live || !data || parts.busy) return;
+    parts.busy = true;
+    try {
+      parts.printer = await SS.api("/api/print/objects");
+    } catch (e) {
+      parts.printer = { supported: false, state: "", objects: [], reason: "Can't ask the printer about parts: " + e.message };
+    } finally {
+      parts.busy = false;
+    }
+    renderParts();
   }
 
   // ---- legend -------------------------------------------------------------------------------------
@@ -116,7 +243,7 @@
     const idx = mode === "filament" ? 0 : 1;
     // which tools / features occur (sampled, so huge files stay quick)
     const step = Math.max(1, Math.floor(data.n / 200000));
-    for (let i = 0; i < data.n; i += step) used.set(a[i * 2 + idx], true);
+    for (let i = 0; i < data.n; i += step) used.set(a[i * 4 + idx], true);
     [...used.keys()].sort((x, y) => x - y).forEach((k) => {
       let colour, label;
       if (mode === "filament") {
@@ -217,6 +344,8 @@
       $("gv-legend").textContent = "";
       $("gv-name").textContent = "3D preview";
       $("gv-sub").textContent = "";
+      parts.open = false;
+      renderParts();
       status("No print running. Open a file from Files to preview it.", 0, true);
       return;
     }
@@ -229,7 +358,10 @@
         if (meta && meta.modified) version = meta.modified + "-" + (meta.size || "");
       } catch (e) { /* not cached then */ }
       load(job.path, version);
-    } else if (printing || p.state === "complete") followJob(job);
+    } else {
+      if (printing || p.state === "complete") followJob(job);
+      if (printing) pollParts();
+    }
   }
 
   if (live) {

@@ -4,7 +4,10 @@
 //
 // Output (finish()): only extruding moves, as segments
 //   pos      Float32Array, 6 per segment: x0 y0 z0 x1 y1 z1 (mm, Z up)
-//   attr     Uint8Array, 2 per segment: tool (T0..), feature index (into features)
+//   attr     Uint8Array, 4 per segment: tool (T0..), feature index (into features), part (index into objects,
+//            0 = not in a labelled part), 0
+//   objects  labelled parts (EXCLUDE_OBJECT_DEFINE/_START): [{name, center, polygon, min:[x,y,z], max:[x,y,z]}],
+//            objects[0] = null
 //   offs     Float64Array, byte offset of the line each segment came from
 //   layerStart Uint32Array(layers + 1): first segment of each layer (+ total at the end), layerZ Float32Array
 //   colours / types (per tool, from the file's ; filament_colour / ; filament_type), features (";TYPE:" names),
@@ -18,7 +21,7 @@
     this.n = 0;
     this.cap = 1 << 16;
     this.pos = new Float32Array(this.cap * 6);
-    this.attr = new Uint8Array(this.cap * 2);
+    this.attr = new Uint8Array(this.cap * 4);
     this.offs = new Float64Array(this.cap);
     this.layerStart = [];
     this.layerZ = [];
@@ -28,6 +31,9 @@
     this.absCoord = true; this.absExtrude = true;
     this.tool = 0;
     this.feature = 0;
+    this.object = 0;
+    this.objects = [null];
+    this.objectIdx = {};
     this.features = ["Other"];
     this.featureIdx = { Other: 0 };
     this.colours = []; this.extruderColours = []; this.types = [];
@@ -45,7 +51,7 @@
   GcodeParser.prototype._grow = function () {
     this.cap *= 2;
     const pos = new Float32Array(this.cap * 6); pos.set(this.pos); this.pos = pos;
-    const attr = new Uint8Array(this.cap * 2); attr.set(this.attr); this.attr = attr;
+    const attr = new Uint8Array(this.cap * 4); attr.set(this.attr); this.attr = attr;
     const offs = new Float64Array(this.cap); offs.set(this.offs); this.offs = offs;
   };
 
@@ -61,8 +67,15 @@
     const i = this.n++;
     const p = this.pos, b = i * 6;
     p[b] = x0; p[b + 1] = y0; p[b + 2] = z0; p[b + 3] = x1; p[b + 4] = y1; p[b + 5] = z1;
-    this.attr[i * 2] = this.tool > 255 ? 255 : this.tool;
-    this.attr[i * 2 + 1] = this.feature;
+    this.attr[i * 4] = this.tool > 255 ? 255 : this.tool;
+    this.attr[i * 4 + 1] = this.feature;
+    this.attr[i * 4 + 2] = this.object;
+    if (this.object) {
+      const o = this.objects[this.object];
+      o.min[0] = Math.min(o.min[0], x0, x1); o.max[0] = Math.max(o.max[0], x0, x1);
+      o.min[1] = Math.min(o.min[1], y0, y1); o.max[1] = Math.max(o.max[1], y0, y1);
+      o.min[2] = Math.min(o.min[2], z0, z1); o.max[2] = Math.max(o.max[2], z0, z1);
+    }
     this.offs[i] = off;
     const mn = this.min, mx = this.max;
     if (x0 < mn[0]) mn[0] = x0; if (x0 > mx[0]) mx[0] = x0;
@@ -131,6 +144,40 @@
     }
   };
 
+  // Labelled parts: EXCLUDE_OBJECT_DEFINE NAME=.. CENTER=x,y POLYGON=[[x,y],..], _START NAME=.., _END.
+  GcodeParser.prototype._excludeObject = function (buf, s, e) {
+    if (e - s > 20000) return;
+    let str = "";
+    for (let i = s; i < e; i++) str += String.fromCharCode(buf[i]);
+    const m = /^EXCLUDE_OBJECT_(DEFINE|START|END)\b(.*)$/i.exec(str.split(";")[0].trim());
+    if (!m) return;
+    const kind = m[1].toUpperCase(), rest = m[2];
+    if (kind === "END") { this.object = 0; return; }
+    const nm = /\bNAME=("[^"]*"|\S+)/i.exec(rest);
+    if (!nm) return;
+    const name = nm[1].replace(/"/g, "");
+    const idx = this._objectIndex(name);
+    if (kind === "START") { this.object = idx; return; }
+    if (!idx) return;
+    const o = this.objects[idx];
+    const cm = /\bCENTER=(-?[\d.]+),(-?[\d.]+)/i.exec(rest);
+    if (cm) o.center = [parseFloat(cm[1]), parseFloat(cm[2])];
+    const pm = /\bPOLYGON=(\[\[.*\]\])/i.exec(rest);
+    if (pm) { try { o.polygon = JSON.parse(pm[1]); } catch (err) { /* ignore a bad polygon */ } }
+  };
+
+  GcodeParser.prototype._objectIndex = function (name) {
+    const key = name.toUpperCase();
+    let idx = this.objectIdx[key];
+    if (idx === undefined) {
+      if (this.objects.length > 255) return 0;
+      idx = this.objects.length;
+      this.objects.push({ name, center: null, polygon: null, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
+      this.objectIdx[key] = idx;
+    }
+    return idx;
+  };
+
   // Number at buf[i..]: returns the value (NaN if none) and leaves the next index in numEnd.
   let numEnd = 0;
   function readNumber(buf, i, e) {
@@ -167,6 +214,7 @@
       c = buf[s];
     }
     if (c >= 97) c -= 32;
+    if (c === 69) return this._excludeObject(buf, s, e); // EXCLUDE_OBJECT_*
     if (c !== 71 && c !== 77 && c !== 84) return; // G, M, T
     const code = readNumber(buf, s + 1, e);
     let i = numEnd;
@@ -305,7 +353,8 @@
     return {
       n,
       pos: this.pos.slice(0, n * 6),
-      attr: this.attr.slice(0, n * 2),
+      attr: this.attr.slice(0, n * 4),
+      objects: this.objects,
       offs: this.offs.slice(0, n),
       layerStart,
       layerZ: Float32Array.from(this.layerZ),

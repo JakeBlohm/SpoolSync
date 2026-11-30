@@ -16,6 +16,7 @@
   <a class="live-btn" id="gv-back" href="/files.html" title="Back">← Files</a>
   <div class="gv-title"><span class="gv-name" id="gv-name">3D preview</span><span class="gv-sub" id="gv-sub"></span></div>
   <div class="live-actions">
+    <button class="live-btn" type="button" id="gv-parts-btn" hidden aria-expanded="false" title="The print's parts - skip one">Parts</button>
     <div class="gv-seg" role="group" aria-label="Colour by">
       <button class="live-btn" type="button" data-mode="filament" aria-pressed="true">Filament</button>
       <button class="live-btn" type="button" data-mode="feature" aria-pressed="false">Feature</button>
@@ -28,6 +29,16 @@
   </div>
 </div>
 <div class="gv-legend" id="gv-legend"></div>
+<aside class="gv-parts" id="gv-parts" hidden aria-label="Parts">
+  <div class="gv-parts-head"><b>Parts</b><button class="live-btn" type="button" id="gv-parts-close" aria-label="Close">✕</button></div>
+  <div class="gv-parts-note meta" id="gv-parts-note"></div>
+  <div class="gv-parts-list" id="gv-parts-list"></div>
+</aside>
+<dialog id="gv-skip-dlg">
+  <h2>Skip <span id="gv-skip-name"></span>?</h2>
+  <p>The printer stops printing this part for the rest of the print. The other parts carry on. This can't be undone.</p>
+  <div class="dialog-actions"><span class="spacer"></span><button type="button" class="btn" id="gv-skip-cancel">Cancel</button><button type="button" class="btn danger" id="gv-skip-go">Skip part</button></div>
+</dialog>
 <div class="gv-status" id="gv-status" role="status"><div class="gv-status-text" id="gv-status-text">Loading…</div><div class="live-job-bar gv-load-bar"><span id="gv-load-fill"></span></div></div>
 <div class="gv-bottom" id="gv-bottom" hidden>
   <div class="gv-row">

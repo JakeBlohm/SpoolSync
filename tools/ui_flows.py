@@ -200,6 +200,46 @@ def main() -> int:
                 back = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
                 if not back["spool"] or back["spool"]["id"] != sid:
                     problems.append("dragging a spool onto a CFS slot didn't put it there")
+
+            # 3D preview, live: tap a part in 3D, Skip -> confirm sends the printer's name (demo file's Peg)
+            size = len(urllib.request.urlopen(BASE + "/api/files/download?path=demo_two_colour_box.gcode").read())
+            job = {"name": "demo_two_colour_box", "path": "demo_two_colour_box.gcode", "progress": 0.6,
+                   "file_position": int(size * 0.6), "file_size": size, "print_duration": 60, "time_left": 60}
+            sent = []
+
+            def _objects(route):
+                route.fulfill(json={"supported": True, "state": "printing", "reason": "", "current": None, "objects": [
+                    {"name": "BOX_ID_0_COPY_0", "excluded": False, "current": True},
+                    {"name": "PEG_ID_1_COPY_0", "excluded": "PEG_ID_1_COPY_0" in sent, "current": False}]})
+
+            def _exclude(route):
+                sent.append(json.loads(route.request.post_data)["name"])
+                route.fulfill(json={"ok": True, "already": False})
+
+            page.route("**/api/printer", lambda r: r.fulfill(json={"connected": True, "state": "printing", "job": job}))
+            page.route("**/api/print/objects", _objects)
+            page.route("**/api/print/exclude", _exclude)
+            page.goto(BASE + "/preview.html?live=1", wait_until="networkidle")
+            page.wait_for_timeout(1200)
+            hit = page.evaluate("""() => { for (let y = 100; y < innerHeight - 160; y += 8) for (let x = 0; x < innerWidth; x += 8)
+                if (window.__gcodeView.pick(x, y) === 2) return [x, y]; return null; }""")
+            if not hit:
+                problems.append("3D preview: couldn't tap the Peg part in the 3D view")
+            else:
+                page.mouse.click(hit[0], hit[1])
+                page.wait_for_timeout(300)
+                sel = page.locator(".gv-part.sel")
+                if sel.count() != 1 or "Peg" not in sel.inner_text():
+                    problems.append("3D preview: tapping a part didn't select it in the Parts panel")
+                else:
+                    sel.get_by_role("button", name="Skip").click()
+                    page.locator("#gv-skip-go").click()
+                    page.wait_for_timeout(600)
+                    if sent != ["PEG_ID_1_COPY_0"]:
+                        problems.append(f"3D preview: Skip part sent {sent!r}")
+                    elif page.locator(".gv-part.skipped", has_text="Peg").count() != 1:
+                        problems.append("3D preview: a skipped part isn't shown as skipped")
+            page.unroute("**/api/printer")
     finally:
         stop_server(proc)
 

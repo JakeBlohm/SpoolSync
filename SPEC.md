@@ -1368,3 +1368,11 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   cached a week when `v` is given. `job` in `/api/printer` adds `file_position`, `file_size`, `current_layer`,
   `total_layer` (print_stats.info).
 - Demo mode writes `demo_two_colour_box.gcode` (two colours, arcs, thumbnail) into the local gcodes folder.
+- 19a Skip a part (30 Nov): Orca "Label objects" + "Exclude objects" write `EXCLUDE_OBJECT_DEFINE/_START/_END`;
+  the parser gives each segment its part (`attr` is now 4 bytes: tool, feature, part, 0; `objects[]` with name,
+  center, polygon, box). "Parts (n)" in the 3D view lists them; tapping a part in 3D selects it (ray vs part box).
+  Live, during a print: `GET /api/print/objects` (Klipper `exclude_object`: supported, state, objects
+  [name, excluded, current]) and per part "Skip" -> confirm dialog -> `POST /api/print/exclude {name}` ->
+  `EXCLUDE_OBJECT NAME=<printer's name>`. Server refuses: no running print (409), unknown part (404), names with
+  spaces or odd characters (400), the last part left (409, cancel instead); an already skipped part sends nothing.
+  Skipped parts show red. Firmware without `exclude_object` -> "supported": false with a reason.
