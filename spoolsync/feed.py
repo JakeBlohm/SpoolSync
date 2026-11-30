@@ -147,6 +147,7 @@ class FeedTracker:
         self.detector = 0
         self._released_at: float | None = None  # when the K2 stopped naming any slot
         self._detector_at: float | None = None  # last time materialDetector1 was 1 (a swap)
+        self._detector_since: float | None = None  # when it last went 0 -> 1
         self._now = 0.0
 
     # ---- called by the API
@@ -204,7 +205,11 @@ class FeedTracker:
             except (TypeError, ValueError):
                 self.detector = 0
             if self.detector:
+                if self._detector_since is None:
+                    self._detector_since = now
                 self._detector_at = now
+            else:
+                self._detector_since = None
         slot = selected_slot(state)
         if slot is None and self.toolhead_slot is not None:
             self._released_at = now
@@ -367,9 +372,11 @@ class FeedTracker:
             fs = 0
         if fs:
             return "changing"
-        if self.detector:
+        # an unload takes ~20 s; at the end of a print the K2 unloads and the flag stays on,
+        # so a flag that's been on longer than a swap is just "no filament in the head"
+        if self.detector and self._detector_since is not None and self._now - self._detector_since < SWAP_S:
             return "unloading"
-        if self.toolhead_slot is None and self._released_at is not None \
+        if not self.detector and self.toolhead_slot is None and self._released_at is not None \
                 and self._detector_at is not None and self._detector_at >= self._released_at - SWAP_S \
                 and self._now - self._released_at < SWAP_S:
             return "loading"
