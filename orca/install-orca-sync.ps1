@@ -61,7 +61,12 @@
     & $PyExe $SyncScript --server $Server --once @(if ($Token) { "--token", $Token })
     Start-Process -FilePath $PyW -ArgumentList $SyncArgs -WorkingDirectory $Dir -WindowStyle Hidden
 
-    $Check = "`"$PyW`" `"$(Join-Path $Dir 'spoolsync-check.py')`" --server $Server$TokenArg;"
+    # The Orca post-processing line is the same on every PC (Orca's cloud syncs process presets to
+    # all of them): Windows' own cmd.exe runs this PC's spoolsync-check.cmd, or exits 0 where it
+    # isn't installed (e.g. a work laptop), so an export is never blocked. Python's path, the server
+    # and the token live in spoolsync-check.cmd on each PC (the sync helper writes it at start), not in the preset.
+    $Check = '"C:\Windows\System32\cmd.exe" /d /c if not exist "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd" (exit 0) else "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd"'
+
     # SPOOLSYNC_QUIET: run by the BranchLab agent (dashboard update button) - leave the clipboard alone
     if (-not $env:SPOOLSYNC_QUIET) { try { Set-Clipboard -Value $Check } catch {} }
     Write-Host ""
@@ -74,6 +79,7 @@
     Write-Host "For the filament check, paste this (already on your clipboard) into Orca:" -ForegroundColor Cyan
     Write-Host "  Process -> Others -> Post-processing scripts"
     Write-Host "  $Check"
+    Write-Host "  (The same line works on every PC: where SpoolSync isn't installed it does nothing.)"
     Write-Host ""
     Write-Host "Log: $Dir\orca-sync.log   To remove: delete '$Lnk' and the folder $Dir"
 }

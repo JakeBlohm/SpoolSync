@@ -274,6 +274,34 @@ def log(msg: str) -> None:
         pass
 
 
+def check_cmd_text(pyw: str, server: str, token: str | None) -> str:
+    """spoolsync-check.cmd: what Orca's post-processing line runs on this PC. The line itself is
+    the same on every PC (Orca's cloud syncs it); this file holds this PC's Python, server, token."""
+    tok = f" --token {token}" if token else ""
+    return ("@echo off\r\n"
+            "rem SpoolSync export check for OrcaSlicer, written by the SpoolSync helper. Never blocks if Python is gone.\r\n"
+            f'if not exist "{pyw}" exit /b 0\r\n'
+            f'"{pyw}" "%~dp0spoolsync-check.py" --server {server}{tok} %*\r\n'
+            "exit /b %errorlevel%\r\n")
+
+
+def write_check_cmd(server: str, token: str | None, folder: Path | None = None, exe: str | None = None) -> bool:
+    """Keep spoolsync-check.cmd next to this script up to date (Windows only). True if written."""
+    if os.name != "nt" and folder is None:
+        return False
+    exe = exe or sys.executable
+    pyw = str(Path(exe).with_name("pythonw.exe")) if Path(exe).with_name("pythonw.exe").exists() else exe
+    target = (folder or Path(__file__).resolve().parent) / "spoolsync-check.cmd"
+    text = check_cmd_text(pyw, server, token)
+    try:
+        if target.exists() and target.read_bytes() == text.encode("mbcs" if os.name == "nt" else "utf-8", "replace"):
+            return False
+        target.write_bytes(text.encode("mbcs" if os.name == "nt" else "utf-8", "replace"))
+        return True
+    except OSError:
+        return False
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Sync SpoolSync filaments into OrcaSlicer.")
     ap.add_argument("--server", required=True)
@@ -284,6 +312,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     root = Path(args.orca_dir) if args.orca_dir else orca_root()
+    if write_check_cmd(args.server, args.token):
+        log("wrote spoolsync-check.cmd (Orca's export check)")
     last_self_check = 0.0
     failing = False
     gcode = GcodeSync(args.server, args.token, settings_path().with_name("gcode-sync-state.json"))

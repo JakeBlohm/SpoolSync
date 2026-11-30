@@ -98,6 +98,8 @@
         <div class="code-row"><code id="orca-install">…</code><button class="btn small" type="button" id="orca-copy">Copy</button></div>
         It keeps "SpoolSync - …" filament profiles in Orca up to date (restart Orca to see changes) and copies the
         post-processing line for Orca to your clipboard - paste it into Process → Others → Post-processing scripts.</li>
+      <li><b>Post-processing line</b> (the same on every PC; where SpoolSync isn't installed it does nothing):
+        <div class="code-row"><code id="orca-check-line">"C:\Windows\System32\cmd.exe" /d /c if not exist "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd" (exit 0) else "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd"</code><button class="btn small" type="button" id="orca-check-copy">Copy</button></div></li>
     </ol>
     <p class="meta" id="orca-token-note" hidden>SpoolSync has an API token: run <code>$env:SPOOLSYNC_TOKEN = "your token"</code> in the same PowerShell window first.</p>
     <p><a class="btn small" href="/api/orca/profiles.zip">Download the profiles as a zip</a> <span class="meta">(by hand: unzip into %APPDATA%\OrcaSlicer\user\default\filament)</span></p>

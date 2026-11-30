@@ -288,3 +288,26 @@ def test_sync_removes_profiles_under_the_old_name(tmp_path):
     st = m.apply(data, [d])
     assert st["written"] == 1 and st["removed"] == 1
     assert sorted(p.name for p in d.glob("*.json")) == ["My own PLA.json", "SS - CFS 1A.json"]
+
+
+def test_export_check_line_works_on_any_pc(client, tmp_path):
+    """Orca's cloud syncs the post-processing line to every PC (Jake's work laptop failed every
+    export on the old fixed Python path): the line only names Windows' cmd.exe and a .cmd that
+    the helper writes on each PC; without it the line exits 0."""
+    ps1 = client.get("/orca-tools/install.ps1").text
+    line = [l for l in ps1.splitlines() if l.strip().startswith("$Check = ")][0]
+    assert "C:\\Windows\\System32\\cmd.exe" in line and "(exit 0) else" in line
+    assert "python" not in line.lower() and "--server" not in line
+    assert sync.write_check_cmd("http://s:8000", "tok", folder=tmp_path, exe=str(tmp_path / "python.exe"))
+    text = (tmp_path / "spoolsync-check.cmd").read_text()
+    assert f'if not exist "{tmp_path / "python.exe"}" exit /b 0' in text
+    assert '"%~dp0spoolsync-check.py" --server http://s:8000 --token tok %*' in text
+    assert not sync.write_check_cmd("http://s:8000", "tok", folder=tmp_path, exe=str(tmp_path / "python.exe"))
+
+
+def test_settings_page_line_matches_installer(client):
+    import re
+    ps1 = client.get("/orca-tools/install.ps1").text
+    line = re.search(r"\$Check = '(.+)'", ps1).group(1)
+    page = client.get("/settings.html").text
+    assert line in page.replace("&quot;", '"')

@@ -16,6 +16,14 @@
           window.prompt("Copy this:", $("orca-install").textContent);
         }
       });
+      $("orca-check-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("orca-check-line").textContent);
+          $("orca-check-copy").textContent = "Copied";
+        } catch (e) {
+          window.prompt("Copy this:", $("orca-check-line").textContent);
+        }
+      });
     } catch (err) {
       SS.showError(err.message);
     }
