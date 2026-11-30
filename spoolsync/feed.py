@@ -139,6 +139,7 @@ class FeedTracker:
         self.cfs_results: dict[int, dict] = {}  # slot_no -> last write result (for /feed status)
         self.toolhead_slot: int | None = None   # the slot the K2 says feeds the nozzle
         self._toolhead_key = None
+        self._last_slot: int | None = None      # the last slot the K2 named, kept through a load / unload
 
     # ---- called by the API
     def set_pending(self, spool_id: int) -> None:
@@ -189,7 +190,9 @@ class FeedTracker:
         # the Dashboard highlights the slot feeding the nozzle and shows Loading / Unloading:
         # tell open pages when either changes (they reload on any event)
         self.toolhead_slot = selected_slot(state)
-        key = (self.toolhead_slot, self.machine.phase)
+        if self.toolhead_slot is not None:
+            self._last_slot = self.toolhead_slot
+        key = (self.toolhead_slot, self._busy_state())
         if key != self._toolhead_key:
             self._toolhead_key = key
             events.append("toolhead_changed")
@@ -331,13 +334,28 @@ class FeedTracker:
         except Exception:
             pass
 
-    def toolhead(self) -> dict:
-        """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | None}"""
+    def _busy_state(self) -> str | None:
+        """loading / unloading from the feed phase; "changing" for a non-zero feedState we haven't
+        seen yet (CFS loads may use other values than the external holder's 1-3 / 11-14)."""
         phase = self.machine.phase
-        state = {"load": "loading", "unload": "unloading"}.get(phase) if phase else None
-        if state is None and self.toolhead_slot is not None:
-            state = "loaded"
-        return {"slot": self.toolhead_slot, "state": state}
+        if phase:
+            return {"load": "loading", "unload": "unloading"}[phase]
+        try:
+            fs = int(self.feed_state or 0)
+        except (TypeError, ValueError):
+            fs = 0
+        return "changing" if fs else None
+
+    def toolhead(self) -> dict:
+        """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | "changing" | None}
+        While it moves the K2 may stop naming a slot, so the last one it named is kept."""
+        state = self._busy_state()
+        if state is not None:
+            return {"slot": self.toolhead_slot if self.toolhead_slot is not None else self._last_slot,
+                    "state": state}
+        if self.toolhead_slot is not None:
+            return {"slot": self.toolhead_slot, "state": "loaded"}
+        return {"slot": None, "state": None}
 
     def _event(self, message: str, spool_id=None, undo_spool_id=None) -> None:
         self.last_event = {"at": _now_iso(), "message": message, "spool_id": spool_id,
