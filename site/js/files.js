@@ -211,7 +211,8 @@
     const isPrinting = printingFile && printingFile === full;
     const tr = SS.el("tr", { draggable: "true", class: isPrinting ? "printing-now" : "" });
     const thumb = SS.el("div", { class: "file-thumb" }, "🧊");
-    if (f.has_thumbnail) {
+    // gcode files carry their own picture: ask even if the printer's list says there's none
+    if (f.has_thumbnail || /\.(gcode|gco|g)$/i.test(f.name)) {
       const url = thumbUrl(full, f);
       const img = new Image();
       img.onload = () => {

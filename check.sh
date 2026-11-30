@@ -71,6 +71,12 @@ if [[ ${#src_dirs[@]} -gt 0 ]]; then
   [[ -z $bad ]] || { echo "FAIL: CFS AES keys outside spoolsync/tagcodec.py:"; echo "$bad"; fail=1; }
 fi
 
+echo "== Android routes built only in ui/Routes.kt =="
+if [[ -d android/app/src/main ]]; then
+  bad=$(grep -rnE '[nN]avigate\("[a-z]+/' android/app/src/main --include='*.kt')
+  [[ -z $bad ]] || { echo "FAIL: hand-written nav route with an argument; use Routes.kt helpers:"; echo "$bad"; fail=1; }
+fi
+
 echo "== Orca proxy streams, never buffers (SPEC 14.2) =="
 if [[ -f spoolsync/orca_proxy.py ]]; then
   bad=$(grep -nE '\.body\(|\.json\(|\.form\(|\.read\(|aread|\b7125\b' spoolsync/orca_proxy.py)

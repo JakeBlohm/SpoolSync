@@ -20,6 +20,10 @@
     return SS.spoolName(spool);
   }
 
+  function rollNo(spool) {
+    return SS.el("span", { class: "roll-no", title: "Roll number (on its tag)" }, "#" + spool.id);
+  }
+
   function actionRow(...buttons) {
     const row = SS.el("div", { class: "control-row" });
     buttons.forEach((button) => row.append(button));
@@ -34,8 +38,14 @@
     return text;
   }
 
-  function slotTile(slot) {
+  // opts.cfs = the CFS slot (from /api/slots): drops / drags / clicks act on that slot
+  function slotTile(slot, opts = {}) {
     const tile = SS.el("div", { class: "card slot-tile" });
+    const cfs = opts.cfs || null;
+    if (cfs) tile.dataset.drop = "cfs:" + cfs.slot_no;
+    else if (slot.id != null) tile.dataset.drop = "slot:" + slot.id;
+    if (slot.spool) draggable(tile, slot.spool, cfs ? cfs.slot_no : null);
+    tile.style.minWidth = "0";
     tile.style.border = slot.spool ? "1px solid var(--border)" : "1px dashed var(--border)";
     tile.style.padding = "10px";
     tile.style.display = "flex";
@@ -51,7 +61,7 @@
 
     if (slot.spool) {
       const line = SS.el("div", { class: "spool-line" });
-      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)));
+      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)), rollNo(slot.spool));
       tile.append(line);
       const info = SS.el("div", {});
       info.style.display = "flex";
@@ -61,10 +71,15 @@
       info.append(SS.el("span", {}, SS.grams(slot.spool.remaining_g)), SS.moistureBadge(slot.spool));
       if (slot.feeding) info.append(SS.el("span", { class: "badge badge-feeding" }, "feeding"));
       tile.append(info);
+    } else {
+      tile.append(SS.el("div", { class: "meta" }, cfs && cfs.present ? "Unknown spool - tap to pick it" : "Empty"));
+    }
+    if (cfs) {
+      tile.style.cursor = "pointer";
+      tile.addEventListener("click", () => openCfsDialog(cfs));
+    } else if (slot.spool) {
       tile.style.cursor = "pointer";
       tile.addEventListener("click", () => openTileDialog(slot.spool));
-    } else {
-      tile.append(SS.el("div", { class: "meta" }, "Empty"));
     }
     return tile;
   }
@@ -89,6 +104,7 @@
     }
     card.append(actionRow(...buttons));
 
+    if (group.slotless) card.dataset.drop = "group:" + group.id;
     const grid = SS.el("div", { class: "slot-grid" });
     (group.slots || []).forEach((slot) => grid.append(slotTile(slot)));
     if (group.slotless && !(group.slots || []).length) grid.append(SS.el("div", { class: "meta" }, "Empty"));
@@ -142,6 +158,7 @@
 
   function unplacedCard() {
     const card = SS.el("section", { class: "card" });
+    card.dataset.drop = "none";
     card.append(SS.el("h2", {}, "Unplaced"));
     if (!unplaced.length) {
       card.append(SS.el("div", { class: "meta" }, "No unplaced spools"));
@@ -163,61 +180,62 @@
       info.append(
         SS.swatch(spool, "sm"),
         SS.el("span", {}, spoolLabel(spool)),
+        rollNo(spool),
         SS.el("span", { class: "meta" }, SS.grams(spool.remaining_g)),
         SS.moistureBadge(spool)
       );
       if (spool.place && spool.place.feeding) info.append(SS.el("span", { class: "badge badge-feeding" }, "feeding"));
       row.append(info, SS.el("button", { class: "btn", type: "button", onclick: () => openTileDialog(spool) }, "Move"));
+      draggable(row, spool, null);
       card.append(row);
     });
     return card;
   }
 
   // ---- CFS: its own storage area, made from the slots the printer reports ------------------
+  // Looks like any other storage tile; clicking it picks / changes / removes its spool.
   function cfsTile(slot) {
-    const tile = SS.el("div", { class: "card slot-tile" });
-    tile.style.border = slot.spool ? "1px solid var(--border)" : "1px dashed var(--border)";
-    tile.style.padding = "10px";
-    tile.style.display = "flex";
-    tile.style.flexDirection = "column";
-    tile.style.gap = "6px";
-    tile.style.minWidth = "0";
-    tile.append(SS.el("span", { class: "meta" }, "Slot " + slot.label));
-    if (slot.spool) {
-      const line = SS.el("div", { class: "spool-line" });
-      line.append(SS.swatch(slot.spool, "md"), SS.el("div", { class: "sl-name slot-label" }, spoolLabel(slot.spool)));
-      tile.append(line, SS.el("span", {}, SS.grams(slot.spool.remaining_g)));
-    } else {
-      tile.append(SS.el("div", { class: "meta" }, slot.present ? "Unknown spool - which one is it?" : "Empty"));
-    }
-    const select = SS.el("select", { "aria-label": "Spool in slot " + slot.label });
-    select.style.flex = "1 1 120px";
-    select.style.minWidth = "0";
+    const full = slot.spool ? allSpools.find((sp) => sp.id === slot.spool.id) || slot.spool : null;
+    return slotTile({ label: "CFS · " + slot.label, spool: full }, { cfs: slot });
+  }
+
+  let cfsEditing = null;
+
+  function openCfsDialog(slot) {
+    cfsEditing = slot;
+    $("cfs-title").textContent = "CFS slot " + slot.label;
+    $("cfs-now").textContent = slot.spool ? "Now: " + spoolLabel(slot.spool) + " #" + slot.spool.id
+      : (slot.present ? "The printer sees a spool here - which one is it?" : "Empty");
+    const select = $("cfs-select");
+    while (select.firstChild) select.removeChild(select.firstChild);
     const best = (slot.suggestions || []).filter((id) => allSpools.some((sp) => sp.id === id));
     select.append(SS.el("option", { value: "" }, slot.spool ? "Change to…" : "Pick the spool…"));
     best.forEach((id) => {
       const sp = allSpools.find((x) => x.id === id);
-      select.append(SS.el("option", { value: String(id) }, "★ " + spoolLabel(sp)));
+      select.append(SS.el("option", { value: String(id) }, "★ " + spoolLabel(sp) + " #" + sp.id));
     });
     allSpools.filter((sp) => !best.includes(sp.id) && !(slot.spool && sp.id === slot.spool.id)).forEach((sp) => {
-      select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp)));
+      select.append(SS.el("option", { value: String(sp.id) }, spoolLabel(sp) + " #" + sp.id));
     });
     if (best.length && !slot.spool) select.value = String(best[0]);
-    const set = SS.el("button", { class: "btn primary small", type: "button", onclick: () => {
-      if (!select.value) return SS.showError("Pick the spool that's in slot " + slot.label + " first.");
-      run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: Number(select.value) } }));
-    } }, "Set");
-    const row = SS.el("div", {});
-    row.style.display = "flex";
-    row.style.flexWrap = "wrap";
-    row.style.gap = "6px";
-    row.append(select, set);
-    if (slot.spool) {
-      row.append(SS.el("button", { class: "btn small", type: "button", title: "Take this spool out of the slot (it becomes unplaced)",
-        onclick: () => run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: null } })) }, "Remove"));
-    }
-    tile.append(row);
-    return tile;
+    $("cfs-remove").hidden = !slot.spool;
+    $("cfs-dialog").showModal();
+  }
+
+  function submitCfs(event) {
+    event.preventDefault();
+    const slot = cfsEditing;
+    const value = $("cfs-select").value;
+    if (!slot) return;
+    if (!value) return SS.showError("Pick the spool that's in slot " + slot.label + " first.");
+    $("cfs-dialog").close();
+    run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: Number(value) } }));
+  }
+
+  function removeCfs() {
+    const slot = cfsEditing;
+    $("cfs-dialog").close();
+    if (slot) run(() => SS.api("/api/slots/" + slot.slot_no, { method: "PUT", body: { spool_id: null } }));
   }
 
   function cfsCard() {
@@ -227,11 +245,125 @@
       card.append(SS.el("div", { class: "meta" }, "No CFS seen yet - it shows up here once the printer reports its slots."));
       return card;
     }
-    card.append(SS.el("div", { class: "meta" }, "Protection: sealed · prints from here · slots come from the printer"));
+    card.append(SS.el("div", { class: "meta" }, "Protection: sealed"));
+    card.append(SS.el("div", { class: "meta rules" }, "Prints from here · slots come from the printer"));
     const grid = SS.el("div", { class: "slot-grid" });
     cfsSlots.forEach((slot) => grid.append(cfsTile(slot)));
     card.append(grid);
     return card;
+  }
+
+  // ---- drag a spool onto another place (mouse: drag; touch: hold, then drag) ---------------
+  // Sources: a storage tile with a spool, a CFS tile with a spool, an Unplaced row.
+  // Targets (data-drop): "slot:<id>" storage slot (swaps if taken), "group:<id>" slotless
+  // group, "cfs:<n>" CFS slot, "none" the Unplaced card.
+  let drag = null;
+  let suppressClick = false;
+
+  function draggable(el, spool, cfsSlot) {
+    el.classList.add("spool-drag");
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.target.closest("button, select, input, a")) return;
+      const d = { spool, cfsSlot, el, x: event.clientX, y: event.clientY, id: event.pointerId,
+        touch: event.pointerType !== "mouse", active: false, ghost: null, over: null, timer: null };
+      if (d.touch) d.timer = setTimeout(() => startDrag(d), 350);
+      drag = d;
+    });
+  }
+
+  function startDrag(d) {
+    if (drag !== d || d.active) return;
+    d.active = true;
+    const ghost = SS.el("div", { class: "drag-ghost" });
+    ghost.append(SS.swatch(d.spool, "sm"), SS.el("span", {}, spoolLabel(d.spool) + " #" + d.spool.id));
+    document.body.append(ghost);
+    d.ghost = ghost;
+    d.el.classList.add("dragging");
+    document.body.classList.add("is-dragging");
+    moveGhost(d, d.x, d.y);
+    if (navigator.vibrate && d.touch) navigator.vibrate(15);
+  }
+
+  function moveGhost(d, x, y) {
+    d.ghost.style.left = x + 12 + "px";
+    d.ghost.style.top = y + 12 + "px";
+    const under = document.elementFromPoint(x, y);
+    const target = under && under.closest("[data-drop]");
+    if (target !== d.over) {
+      if (d.over) d.over.classList.remove("drop-over");
+      d.over = target && target !== d.el ? target : null;
+      if (d.over) d.over.classList.add("drop-over");
+    }
+  }
+
+  function endDrag(cancel) {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    clearTimeout(d.timer);
+    if (!d.active) return;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    d.ghost.remove();
+    d.el.classList.remove("dragging");
+    document.body.classList.remove("is-dragging");
+    if (d.over) d.over.classList.remove("drop-over");
+    if (!cancel && d.over) dropSpool(d.spool, d.cfsSlot, d.over.dataset.drop);
+  }
+
+  document.addEventListener("pointermove", (event) => {
+    const d = drag;
+    if (!d || event.pointerId !== d.id) return;
+    const far = Math.hypot(event.clientX - d.x, event.clientY - d.y) > 8;
+    if (!d.active) {
+      if (!far) return;
+      if (d.touch) { endDrag(true); return; } // moved before the hold: it's a scroll
+      startDrag(d);
+    }
+    event.preventDefault();
+    moveGhost(d, event.clientX, event.clientY);
+  }, { passive: false });
+  // touch: once the hold started a drag, keep the page from scrolling and follow the finger
+  // (also covers browsers that stop sending pointer events when a touch moves)
+  document.addEventListener("touchmove", (event) => {
+    if (!drag || !drag.active) return;
+    event.preventDefault();
+    const t = event.touches[0];
+    if (t) moveGhost(drag, t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener("touchend", () => { if (drag && drag.active) endDrag(false); });
+  document.addEventListener("pointerup", () => endDrag(false));
+  document.addEventListener("pointercancel", () => endDrag(true));
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") endDrag(true); });
+  document.addEventListener("click", (event) => {
+    if (suppressClick) { event.stopPropagation(); event.preventDefault(); }
+  }, true);
+  document.addEventListener("contextmenu", (event) => { if (drag && drag.active) event.preventDefault(); });
+
+  function cfsSpoolAt(slotNo) {
+    const slot = cfsSlots.find((sl) => sl.slot_no === slotNo);
+    return slot && slot.spool ? slot.spool.id : null;
+  }
+
+  function dropSpool(spool, fromCfs, where) {
+    const [kind, raw] = String(where || "").split(":");
+    const id = Number(raw);
+    const putSlot = (n, spoolId) => SS.api("/api/slots/" + n, { method: "PUT", body: { spool_id: spoolId } });
+    const move = (body) => SS.api("/api/spools/" + spool.id + "/move", { method: "POST", body });
+    if (kind === "cfs") {
+      if (fromCfs === id) return;
+      const other = cfsSpoolAt(id);
+      run(async () => {
+        await putSlot(id, spool.id);
+        if (fromCfs && other && other !== spool.id) await putSlot(fromCfs, other); // swap two CFS slots
+      });
+    } else if (kind === "slot") {
+      run(() => move({ slot_id: id }));
+    } else if (kind === "group") {
+      run(() => move({ group_id: id }));
+    } else if (kind === "none") {
+      run(() => (fromCfs ? putSlot(fromCfs, null) : move({ slot_id: null })));
+    }
   }
 
   function render() {
@@ -268,7 +400,7 @@
   function openTileDialog(spool) {
     if (!spool) return;
     current = spool;
-    $("tile-title").textContent = spoolLabel(spool);
+    $("tile-title").textContent = spoolLabel(spool) + " #" + spool.id;
     $("tile-place").textContent = "Now: " + (spool.place ? spool.place.label : "Unplaced");
     $("tile-unload").hidden = !(spool.place && spool.place.feeding);
     const box = $("move-place");
@@ -411,6 +543,9 @@
     $("tile-unload").addEventListener("click", unloadCurrent);
     $("tile-dried").addEventListener("click", markDried);
     $("tile-close").addEventListener("click", () => $("tile-dialog").close());
+    $("cfs-form").addEventListener("submit", submitCfs);
+    $("cfs-remove").addEventListener("click", removeCfs);
+    $("cfs-close").addEventListener("click", () => $("cfs-dialog").close());
     $("edit-form").addEventListener("submit", submitEdit);
     $("edit-delete").addEventListener("click", deleteEditing);
     $("edit-close").addEventListener("click", () => $("edit-dialog").close());

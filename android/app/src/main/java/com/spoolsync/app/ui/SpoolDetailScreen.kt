@@ -5,6 +5,7 @@ package com.spoolsync.app.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.nfc.Tag
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,14 +33,50 @@ import com.spoolsync.app.ApiClient
 import com.spoolsync.app.Prefs
 import com.spoolsync.app.Spool
 import com.spoolsync.app.UrlConnectionHttp
+import com.spoolsync.app.toHex
 import com.spoolsync.app.webSpoolUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Unit) {
+fun SpoolDetailScreen(
+    context: Context,
+    spoolId: Int,
+    tags: StateFlow<Tag?>,
+    onScanned: (Int) -> Unit,
+    onNavigate: (String) -> Unit
+) {
     var spool by remember { mutableStateOf<Spool?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var scanStatus by remember { mutableStateOf<String?>(null) }
+
+    // Keep reading tags here too: holding another spool's tag switches to that spool.
+    // The tag that opened this page (or any earlier one) is ignored.
+    val tag by tags.collectAsState()
+    val tagOnEntry = remember { tags.value }
+    LaunchedEffect(tag) {
+        val current = tag ?: return@LaunchedEffect
+        if (current === tagOnEntry || Prefs.url(context).isEmpty()) return@LaunchedEffect
+        scanStatus = "Reading tag..."
+        val id = try {
+            withContext(Dispatchers.IO) {
+                lookUpTag(ApiClient(Prefs.url(context), Prefs.token(context), UrlConnectionHttp()), current)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            scanStatus = "Couldn't read tag: ${e.message}"
+            return@LaunchedEffect
+        }
+        scanStatus = when (id) {
+            null -> "Unknown tag ${current.id.toHex()}"
+            spoolId -> "That's this spool's tag"
+            else -> null
+        }
+        if (id != null && id != spoolId) onScanned(id)
+    }
 
     if (Prefs.url(context).isEmpty()) {
         Text("Set the server URL in Settings")
@@ -58,6 +96,10 @@ fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Un
     Column(modifier = Modifier.padding(16.dp)) {
         error?.let {
             Text(it, color = Color.Red)
+            Spacer(modifier = Modifier.size(8.dp))
+        }
+        scanStatus?.let {
+            Text(it)
             Spacer(modifier = Modifier.size(8.dp))
         }
 
@@ -87,10 +129,10 @@ fun SpoolDetailScreen(context: Context, spoolId: Int, onNavigate: (String) -> Un
             Spacer(modifier = Modifier.size(16.dp))
 
             Button(
-                onClick = { onNavigate("scan?write=$spoolId") },
+                onClick = { onNavigate(Routes.write(spoolId)) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Write tag")
+                Text("Write tags")
             }
 
             Spacer(modifier = Modifier.size(8.dp))

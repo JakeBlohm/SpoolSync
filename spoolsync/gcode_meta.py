@@ -94,17 +94,17 @@ def parse(head: str, tail: str) -> dict:
 
 
 def thumbnail(head: str) -> bytes | None:
-    """The biggest PNG thumbnail embedded in the header, if any."""
+    """The biggest PNG (or JPG) thumbnail embedded in the header, if any."""
     best, best_px = None, 0
     for fmt, w, h, body in _THUMB.findall(head):
-        if fmt and fmt.upper() not in ("PNG",):
-            continue
+        if fmt and fmt.upper() not in ("PNG", "JPG", "JPEG"):
+            continue  # QOI etc.: browsers can't show it
         data = "".join(line.lstrip("; ").strip() for line in body.splitlines())
         try:
             raw = base64.b64decode(data, validate=False)
         except ValueError:
             continue
-        if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        if raw[:8] != b"\x89PNG\r\n\x1a\n" and raw[:3] != b"\xff\xd8\xff":
             continue
         px = int(w) * int(h)
         if px > best_px:

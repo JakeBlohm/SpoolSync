@@ -179,7 +179,7 @@ fun NewSpoolScreen(context: Context, onNavigate: (String) -> Unit) {
                                     )
                                 )
                         }
-                        onNavigate("spool/${created.id}")
+                        onNavigate(Routes.spool(created.id))
                     } catch (e: Exception) {
                         error = e.message ?: "Failed to create spool"
                     } finally {

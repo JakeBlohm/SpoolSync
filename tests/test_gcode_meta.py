@@ -38,3 +38,26 @@ def test_listing_is_filled_in_and_cached(tmp_path):
     calls = []
     lf.read_ends = lambda *a: calls.append(a) or (b"", b"")
     assert files.list("")["files"][0]["estimated_time"] == 11405 and not calls  # cached
+
+
+def test_thumbnail_prefers_our_copy_and_skips_junk_from_the_printer(tmp_path):
+    """The K2 may list a thumbnail it can't serve as an image: use the one in the gcode."""
+    lf = LocalFiles(tmp_path / "gcodes")
+    (tmp_path / "gcodes" / "box.gcode").write_text(HEAD + "G1 X1\n" + TAIL)
+    files = ArchivingFiles(lf, tmp_path / "lib")
+    lf.thumbnail = lambda path: (b"<html>not found</html>", "image/png")
+    # never listed yet: read from the gcode on demand, then kept
+    assert files.thumbnail("box.gcode") == (PNG, "image/png")
+    lf.read_ends = lambda *a: (_ for _ in ()).throw(AssertionError("read again"))
+    assert files.thumbnail("box.gcode") == (PNG, "image/png")
+
+
+def test_no_thumbnail_in_gcode_is_remembered(tmp_path):
+    lf = LocalFiles(tmp_path / "gcodes")
+    (tmp_path / "gcodes" / "plain.gcode").write_text("; nothing here\nG1 X1\n")
+    files = ArchivingFiles(lf, tmp_path / "lib")
+    assert not files.list("")["files"][0].get("has_thumbnail")
+    calls = []
+    real = lf.read_ends
+    lf.read_ends = lambda *a: calls.append(a) or real(*a)
+    assert files.thumbnail("plain.gcode") is None and not calls

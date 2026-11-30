@@ -4,6 +4,7 @@ import android.content.Context
 import android.nfc.Tag
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -17,12 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -33,9 +32,10 @@ fun AppNav(context: Context, tags: StateFlow<Tag?>) {
 
     val selected = when {
         currentRoute == "inventory" -> 0
-        currentRoute == "presets" -> 1
-        currentRoute?.startsWith("scan") == true -> 2
-        currentRoute == "settings" -> 3
+        currentRoute == Routes.SETUP -> 1
+        currentRoute == "presets" -> 2
+        currentRoute == Routes.SCAN -> 3
+        currentRoute == "settings" -> 4
         else -> 0
     }
 
@@ -61,18 +61,24 @@ fun AppNav(context: Context, tags: StateFlow<Tag?>) {
                 )
                 NavigationBarItem(
                     selected = selected == 1,
+                    onClick = { navigateBottom(Routes.SETUP) },
+                    icon = { Icon(Icons.Filled.CheckCircle, contentDescription = "Set up") },
+                    label = { Text("Set up") }
+                )
+                NavigationBarItem(
+                    selected = selected == 2,
                     onClick = { navigateBottom("presets") },
                     icon = { Icon(Icons.Filled.Star, contentDescription = "Presets") },
                     label = { Text("Presets") }
                 )
                 NavigationBarItem(
-                    selected = selected == 2,
-                    onClick = { navigateBottom("scan") },
+                    selected = selected == 3,
+                    onClick = { navigateBottom(Routes.SCAN) },
                     icon = { Icon(Icons.Filled.Search, contentDescription = "Scan") },
                     label = { Text("Scan") }
                 )
                 NavigationBarItem(
-                    selected = selected == 3,
+                    selected = selected == 4,
                     onClick = { navigateBottom("settings") },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") }
@@ -91,19 +97,30 @@ fun AppNav(context: Context, tags: StateFlow<Tag?>) {
             composable("presets") {
                 PresetsScreen(context)
             }
-            composable("scan?write={id}", arguments = listOf(navArgument("id") { type = NavType.IntType; defaultValue = -1 })) { backStackEntry ->
-                ScanScreen(
-                    context = context,
-                    tags = tags,
-                    writeId = backStackEntry.arguments?.getInt("id")?.takeIf { it >= 0 }
-                ) { route -> navController.navigate(route) }
+            composable(Routes.SETUP) {
+                SetupScreen(context) { route -> navController.navigate(route) }
+            }
+            composable(Routes.SCAN) {
+                ScanScreen(context = context, tags = tags) { route -> navController.navigate(route) }
+            }
+            composable(Routes.WRITE) { backStackEntry ->
+                val spoolId = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: 0
+                WriteScreen(context, tags, spoolId) { navController.popBackStack() }
             }
             composable("settings") {
                 SettingsScreen(context)
             }
-            composable("spool/{id}") { backStackEntry ->
+            composable(Routes.SPOOL) { backStackEntry ->
                 val spoolId = backStackEntry.arguments?.getString("id")?.toIntOrNull() ?: 0
-                SpoolDetailScreen(context, spoolId) { route -> navController.navigate(route) }
+                SpoolDetailScreen(
+                    context, spoolId, tags,
+                    onScanned = { id ->
+                        // Replace this spool page rather than stacking one per scan.
+                        navController.navigate(Routes.spool(id)) {
+                            popUpTo(Routes.SPOOL) { inclusive = true }
+                        }
+                    }
+                ) { route -> navController.navigate(route) }
             }
             composable("new") {
                 NewSpoolScreen(context) { route -> navController.navigate(route) }
