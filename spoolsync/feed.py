@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 
 from spoolsync import inventory, storage
-from spoolsync.creality_link import cfs_materials, creality_type, external_material, material_payload
+from spoolsync.creality_link import cfs_materials, creality_type, external_material, selected_slot, material_payload
 
 MIN_FEED_S = 10.0          # seconds in state 2 for a load to count
 PENDING_S = 15 * 60        # "Ready to load" gives up after this
@@ -137,6 +137,8 @@ class FeedTracker:
         self.cfs_sync = True
         self._cfs_sent: dict[int, tuple] = {}   # slot_no -> (payload key, when)
         self.cfs_results: dict[int, dict] = {}  # slot_no -> last write result (for /feed status)
+        self.toolhead_slot: int | None = None   # the slot the K2 says feeds the nozzle
+        self._toolhead_key = None
 
     # ---- called by the API
     def set_pending(self, spool_id: int) -> None:
@@ -184,6 +186,13 @@ class FeedTracker:
                     and self.pending is None:
                 events.append("external_changed")
                 self._pick_from_printer(conn, external, "The printer's filament was set to")
+        # the Dashboard highlights the slot feeding the nozzle and shows Loading / Unloading:
+        # tell open pages when either changes (they reload on any event)
+        self.toolhead_slot = selected_slot(state)
+        key = (self.toolhead_slot, self.machine.phase)
+        if key != self._toolhead_key:
+            self._toolhead_key = key
+            events.append("toolhead_changed")
         if events and self.bus is not None:
             self.bus.publish("feed_changed", self.status_brief())
         return events
@@ -322,6 +331,14 @@ class FeedTracker:
         except Exception:
             pass
 
+    def toolhead(self) -> dict:
+        """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | None}"""
+        phase = self.machine.phase
+        state = {"load": "loading", "unload": "unloading"}.get(phase) if phase else None
+        if state is None and self.toolhead_slot is not None:
+            state = "loaded"
+        return {"slot": self.toolhead_slot, "state": state}
+
     def _event(self, message: str, spool_id=None, undo_spool_id=None) -> None:
         self.last_event = {"at": _now_iso(), "message": message, "spool_id": spool_id,
                            "undo_spool_id": undo_spool_id}
@@ -334,6 +351,7 @@ class FeedTracker:
             "ask": self.ask,
             "last_event": self.last_event,
             "cfs_sync": {str(k): v for k, v in sorted(self.cfs_results.items())},
+            "toolhead": self.toolhead(),
         }
 
 

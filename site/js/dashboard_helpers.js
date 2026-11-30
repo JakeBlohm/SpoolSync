@@ -21,6 +21,7 @@
       colour_hex: slot && slot.colour_hex ? slot.colour_hex : "",
       suggestions: slot && Array.isArray(slot.suggestions) ? slot.suggestions : [],
       in_toolhead: !!(slot && slot.in_toolhead),
+      toolhead_state: slot && slot.toolhead_state ? slot.toolhead_state : null,
     };
   }
 

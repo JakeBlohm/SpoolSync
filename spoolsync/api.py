@@ -226,17 +226,25 @@ def health() -> dict:
 @router.get("/slots")
 def get_slots(conn=Depends(get_conn), request: Request = None) -> list[dict]:
     slots = _list_slots(conn)
-    # the slot feeding the toolhead, as the K2 reports it (cached by the 2 s link poll)
-    current = None
+    # the slot feeding the nozzle and whether it's loading / unloading, as the K2 reports it
+    # (the feed poll reads it every 2 s; else the cached link state)
+    current, phase = None, None
+    feed = getattr(request.app.state, "feed", None) if request is not None else None
     link = getattr(request.app.state, "creality", None) if request is not None else None
-    if link is not None:
+    if feed is not None and getattr(feed, "_toolhead_key", None) is not None:
+        th = feed.toolhead()
+        current, phase = th["slot"], th["state"]
+    elif link is not None:
         from spoolsync.creality_link import selected_slot
         try:
             current = selected_slot(link.state(max_age=15))
         except Exception:
             current = None
+        phase = "loaded" if current is not None else None
     for s in slots:
-        s["in_toolhead"] = current is not None and int(s.get("slot_no", -1)) == current
+        mine = current is not None and int(s.get("slot_no", -1)) == current
+        s["in_toolhead"] = mine and phase == "loaded"
+        s["toolhead_state"] = phase if mine else None
     return slots
 
 
