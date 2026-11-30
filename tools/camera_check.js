@@ -4,6 +4,7 @@
 // The mp4 must be fragmented one frame per fragment (tests/test_camera_player.py makes one with ffmpeg).
 // Fragments are sent in real time (30 fps). --drop-every N --drop-len M leave out the M frames before every N-th
 // frame (use N = the clip's keyframe interval), like the K2's feed losing frames: holes in the buffered video.
+// --clock F makes the stream's timestamps run F times real time; --burst MS delivers frames in clumps every MS ms.
 // --squash F shortens every frame's duration by F (0.5 = frames cover half the time between them).
 // Prints JSON: {fps, reconnects, jumps, frames}. --player-js / --rtc-js serve other files as js/camera.js and
 // <base>/video-rtc.js (to compare with an older player).
@@ -21,6 +22,8 @@ const dropEvery = Number(opt('--drop-every', 0));
 const dropLen = Number(opt('--drop-len', 0));
 const seconds = Number(opt('--seconds', 12));
 const squash = Number(opt('--squash', 1));
+const clock = Number(opt('--clock', 1));
+const burst = Number(opt('--burst', 0));
 const playerJs = opt('--player-js', null);
 const rtcJs = opt('--rtc-js', null);
 const SITE = path.resolve(__dirname, '..', 'site');
@@ -44,6 +47,12 @@ function split(buf) {
     if (squash !== 1 && at > 0 && frag.readUInt32BE(at + 4) & 0x08) {
       const durAt = at + 12 + (frag.readUInt32BE(at + 4) & 0x01 ? 8 : 0) + (frag.readUInt32BE(at + 4) & 0x02 ? 4 : 0);
       frag.writeUInt32BE(Math.round(frag.readUInt32BE(durAt) * squash), durAt);
+    }
+    // --clock F: the stream's clock runs F times faster than real time (media time outruns delivery).
+    const td = frag.indexOf('tfdt');
+    if (clock !== 1 && td > 0) {
+      if (frag.readUInt8(td + 4) === 1) frag.writeBigUInt64BE(BigInt(Math.round(Number(frag.readBigUInt64BE(td + 8)) * clock)), td + 8);
+      else frag.writeUInt32BE(Math.round(frag.readUInt32BE(td + 8) * clock), td + 8);
     }
     frags.push(frag);
   }
@@ -84,7 +93,9 @@ function split(buf) {
       const t0 = Date.now();
       let i = 0;
       timer = setInterval(() => {
-        const due = Math.floor((Date.now() - t0) / (1000 / 30));
+        // --burst MS: frames arrive in clumps every MS ms (Wi-Fi jitter) instead of one by one.
+        const now = burst ? Math.floor((Date.now() - t0) / burst) * burst : Date.now() - t0;
+        const due = Math.floor(now / (1000 / 30));
         for (; i <= due && i < frags.length; i++) {
           if (dropEvery && i > 0 && (i + dropLen) % dropEvery < dropLen) continue;
           ws.send(frags[i]);

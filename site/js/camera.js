@@ -6,8 +6,8 @@
 // playhead falls more than 5 s behind and otherwise sets playbackRate = gap (down to 0.1x). The K2's WebRTC feed
 // drops frames, and its frames' durations don't reach the next frame's timestamp, so Chrome kept only the
 // keyframes (see "fMP4 timing fix" below) - about 0.1 frames per second. This player rewrites each frame's
-// duration to the real step to the next frame, never slows below 1x, steps over holes, and skips to the live
-// edge when it lags.
+// duration to the real step to the next frame, never slows below 1x, catches up by playing faster, steps over
+// holes, and skips to the live edge only when far behind (seeks cost frames, so at most one per 2 s).
 //
 // Add ?debug to camera.html for a stats line (decoded fps, lag, jumps, reconnects).
 import './api.js';
@@ -22,8 +22,9 @@ const CODECS = [
   'avc1.640033', // H.264 high 5.1
   'hvc1.1.6.L153.B0', // H.265 main 5.1
 ];
-const MAX_LAG = 1.5; // s behind the newest frame before jumping to it
-const CATCH_UP_LAG = 0.5; // s behind: play a little faster (not on Safari, it stutters)
+const MAX_LAG = 3; // s behind the newest frame before jumping to it (seeking costs frames: catch up by speed first)
+const CATCH_UP_LAG = 0.4; // s behind: play faster, up to 1.5x (not on Safari, it stutters)
+const JUMP_GAP = 2000; // ms between two jumps at most once (a burst of seeks shows no frames at all)
 const KEEP_BEHIND = 10; // s of played video kept in the buffer
 const START_TIMEOUT = 45000; // the K2's WebRTC handshake can take 10+ s
 const DATA_TIMEOUT = 8000; // no fragments for this long after it started: reconnect
@@ -152,12 +153,17 @@ export function startPlayer(wsUrl) {
     gen: 0, ws: null, ms: null, sb: null, queue: [],
     retime: null,
     started: false, connectAt: 0, lastData: 0, lastT: -1, lastMove: 0,
-    jumps: 0, reconnects: 0, fragments: 0, error: '',
+    jumps: 0, why: {}, lastJump: 0, reconnects: 0, fragments: 0, error: '',
   };
 
-  function jump(to) {
+  // Seek, at most once per JUMP_GAP. why = lag / hole / start / stuck (counted for ?debug).
+  function jump(to, why) {
+    const now = Date.now();
+    if (now - st.lastJump < JUMP_GAP) return;
+    st.lastJump = now;
     st.jumps += 1;
-    if (DEBUG) console.log('jump', video.currentTime.toFixed(3), '->', to.toFixed(3));
+    st.why[why] = (st.why[why] || 0) + 1;
+    if (DEBUG) console.log('jump', why, video.currentTime.toFixed(3), '->', to.toFixed(3));
     video.currentTime = to;
   }
 
@@ -174,21 +180,23 @@ export function startPlayer(wsUrl) {
     if (!video.seeking) {
       if (end - t > MAX_LAG) {
         // Far behind (tab was hidden, network burst): go straight to live.
-        jump(Math.max(r.start(last), end - 0.2));
+        jump(Math.max(r.start(last), end - 0.3), 'lag');
       } else {
         // Before the first range, or at the end of a range with a hole after it: step to the next one.
         for (let i = 0; i < r.length; i++) {
-          if (t < r.start(i)) { jump(r.start(i)); break; }
+          if (t < r.start(i)) { jump(r.start(i), i === 0 ? 'start' : 'hole'); break; }
           if (t < r.end(i)) {
-            if (i < last && r.end(i) - t < 0.1) jump(r.start(i + 1));
+            if (i < last && r.end(i) - t < 0.1) jump(r.start(i + 1), 'hole');
             break;
           }
         }
       }
     }
     if (!webkit) {
-      const rate = end - video.currentTime > CATCH_UP_LAG ? 1.1 : 1;
-      if (video.playbackRate !== rate) video.playbackRate = rate;
+      // Catch up smoothly: 1x at the live edge, faster the further behind (steps of 0.1 so it rarely changes).
+      const lag = end - video.currentTime;
+      const rate = lag > CATCH_UP_LAG ? Math.min(1.5, Math.round((1 + (lag - CATCH_UP_LAG) * 0.4) * 10) / 10) || 1 : 1;
+      if (Math.abs(video.playbackRate - rate) > 0.01) video.playbackRate = rate;
     }
     if (video.paused) video.play().catch(() => {});
   }
@@ -344,7 +352,7 @@ export function startPlayer(wsUrl) {
     } else if (now - st.lastMove > STUCK_TIMEOUT && st.sb && !st.sb.updating) {
       // Data keeps coming but the picture is stuck: jump to the newest frame instead of reconnecting.
       const r = st.sb.buffered;
-      if (r.length) jump(Math.max(r.start(r.length - 1), r.end(r.length - 1) - 0.2));
+      if (r.length) jump(Math.max(r.start(r.length - 1), r.end(r.length - 1) - 0.3), 'stuck');
       st.lastMove = now;
     }
     chase();
@@ -360,7 +368,8 @@ export function startPlayer(wsUrl) {
         ranges = r ? r.length : 0;
       } catch (e) { /* source buffer gone */ }
       dbg.textContent =
-        `${frames - lastFrames} fps · lag ${lag.toFixed(2)} s · jumps ${st.jumps} · ` +
+        `${frames - lastFrames} fps · lag ${lag.toFixed(2)} s · x${video.playbackRate.toFixed(1)} · jumps ${st.jumps}` +
+        (st.jumps ? ' (' + Object.entries(st.why).map(([k, v]) => k + ' ' + v).join(', ') + ')' : '') + ' · ' +
         `reconnects ${st.reconnects} · fragments ${st.fragments} · ranges ${ranges} · ready ${video.readyState}`;
       lastFrames = frames;
     }

@@ -28,6 +28,7 @@ def _have_playwright() -> bool:
     (["--drop-every", "60", "--drop-len", "3"], 24),  # 28.5 fps is everything that was sent
     (["--squash", "0.5", "--drop-every", "60", "--drop-len", "3"], 24),
     (["--squash", "1.5"], 26),  # frames overlapping the next one
+    (["--burst", "1500"], 24),  # frames arriving in 1.5 s clumps: catch up by speed, don't seek (was 12.7 fps)
 ])
 def test_camera_player_stays_smooth(tmp_path, extra, min_fps):
     clip = tmp_path / "clip.mp4"
