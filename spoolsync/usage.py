@@ -541,6 +541,29 @@ class UsageEngine:
         except Exception:
             pass
 
+    def live_usage(self) -> dict[int, float]:
+        """Grams each spool has used so far in the running print ({spool_id: g}), from the plan
+        and the progress - what finish() will charge if the print stopped now. Shown live on the
+        Dashboard; the spool itself is only charged at the end."""
+        if self.active is None:
+            return {}
+        plan = self.active.get("plan") or {}
+        now = min(max(self.active.get("progress", 0.0), 0.0), 1.0)
+        out: dict[int, float] = {}
+        for entry in plan.values():
+            if entry.get("filaments"):
+                continue  # hand swaps on one holder: charged per filament at the end
+            grams = entry.get("grams") or 0.0
+            segs = entry.get("segments") or []
+            for i, (spool_id, start) in enumerate(segs):
+                end = segs[i + 1][1] if i + 1 < len(segs) else now
+                if spool_id is None:
+                    continue
+                g = grams * max(0.0, min(end, now) - start)
+                if g > 0:
+                    out[spool_id] = out.get(spool_id, 0.0) + g
+        return {k: round(v, 1) for k, v in out.items()}
+
     def status(self) -> dict | None:
         if self.active is None:
             return None

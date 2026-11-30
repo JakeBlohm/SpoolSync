@@ -187,3 +187,19 @@ def test_history_keeps_what_the_k2_measured_next_to_the_charge(conn):
     assert row["purge_g"] == 0.5                       # 2 loads each x 100 mm³ x 1.24
     assert row["charged_g"] == 30.5
     assert row["printer_used_g"] == round(10500 * 3.14159265 * 0.875 ** 2 / 1000 * 1.24, 1)
+
+
+def test_dashboard_shows_usage_live_during_the_print(client):
+    """Jess: can the usage update live? /api/slots takes off what the running print has used
+    so far (the spool itself is charged at the end)."""
+    conn = client.app.state.engine.conn
+    ids = _cfs(conn, ["#FFFFFF", "#000000"])
+    eng = client.app.state.engine
+    eng.start("duo.gcode", "; filament used [g] = 10, 40\n; filament_colour = #FFFFFF;#000000\n"
+              "; filament_type = PLA;PLA\n", {1: ids[0], 2: ids[1]}, 0.0)
+    eng.update_progress(0.25)
+    assert eng.live_usage() == {ids[0]: 2.5, ids[1]: 10.0}
+    slots = {s["slot_no"]: s for s in client.get("/api/slots").json()}
+    assert slots[2]["spool"]["used_this_print_g"] == 10.0
+    assert slots[2]["spool"]["remaining_g"] == 490.0
+    assert inventory.get_spool(conn, ids[1])["remaining_g"] == 500.0   # not charged yet
