@@ -381,3 +381,25 @@ def test_cfs_swap_shows_unloading_then_loading(conn):
     clock.t = 200
     tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
     assert tr.toolhead() == {"slot": None, "state": None}
+
+
+def test_end_of_print_unload_does_not_stick(conn):
+    """Dashboard stuck on 'Unloading' black after a print ended (Jess, 30 Nov): the K2 unloads
+    at the end and materialDetector1 stays 1, so a flag on for longer than a swap is ignored."""
+    clock = Clock()
+    tr = FeedTracker(link=None, clock=clock)
+    st = cfs_state(["#FFFFFF", "#BAC4C4", "#E53935", "#090909"])
+    mats = st["boxsInfo"]["materialBoxs"][1]["materials"]
+    mats[3]["selected"] = 1
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    clock.t = 1
+    tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=4))
+    assert tr.toolhead() == {"slot": 4, "state": "unloading"}
+    mats[3]["selected"] = 0
+    clock.t = 15
+    tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=4))
+    assert tr.toolhead() == {"slot": 4, "state": "unloading"}
+    clock.t = 120
+    events = tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=0))
+    assert tr.toolhead() == {"slot": None, "state": None}
+    assert "toolhead_changed" in events                     # open pages hear it
