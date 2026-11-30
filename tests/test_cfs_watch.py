@@ -43,7 +43,7 @@ def test_spoolsync_view_reads_slot_assignments(conn):
 
 
 def test_other_k2_fields_are_logged():
-    """feedState stays 0 for CFS loads (Jess, 30 Nov): log any other K2 value that changes."""
+    """feedState stays 0 for CFS loads (Jake, 30 Nov): log any other K2 value that changes."""
     import importlib.util, pathlib
     path = pathlib.Path(__file__).resolve().parent.parent / "tools" / "cfs_watch.py"
     spec = importlib.util.spec_from_file_location("cfs_watch_k2", path)

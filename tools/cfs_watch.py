@@ -59,7 +59,7 @@ NOISY = re.compile(r"temp|time|pos|speed|fan|progress|layer|flow|usage|light|vid
 
 def k2_scalars(state: dict | None) -> dict:
     """Every other plain value the K2 reports (top level and per CFS box, not per slot), to
-    find a signal for CFS loading / unloading: feedState stays 0 for those (Jess, 30 Nov)."""
+    find a signal for CFS loading / unloading: feedState stays 0 for those (Jake, 30 Nov)."""
     out: dict[str, object] = {}
     for key, value in (state or {}).items():
         if key != "boxsInfo" and not isinstance(value, (dict, list)) and not NOISY.search(key):

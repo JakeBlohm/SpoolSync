@@ -141,7 +141,7 @@ class FeedTracker:
         self.toolhead_slot: int | None = None   # the slot the K2 says feeds the nozzle
         self._toolhead_key = None
         self._last_slot: int | None = None      # the last slot the K2 named, kept through a load / unload
-        # CFS swaps (Jess's log, 30 Nov): materialDetector1 goes 1 (old slot unloading), the old
+        # CFS swaps (Jake's log, 30 Nov): materialDetector1 goes 1 (old slot unloading), the old
         # slot's selected drops ~10 s later, materialDetector1 goes 0 (next one loading), and
         # the new slot's selected comes on ~10 s after that. feedState stays 0 throughout.
         self.detector = 0

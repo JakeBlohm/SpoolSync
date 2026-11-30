@@ -50,7 +50,7 @@ def test_empty_string():
 
 
 def test_k2_purge_is_added_to_the_slicers_grams():
-    """The K2 purges into its chute at each CFS swap; Orca's grams leave that out (Jess, 30 Nov)."""
+    """The K2 purges into its chute at each CFS swap; Orca's grams leave that out (Jake, 30 Nov)."""
     from spoolsync.gcode import estimate_purge
 
     tail = """; filament used [g] = 50.00, 0.00, 10.00

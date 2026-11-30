@@ -307,7 +307,7 @@ def test_cfs_colours_are_not_pushed_while_printing(conn):
 
 
 def test_toolhead_slot_and_load_state_are_published(conn):
-    """Dashboard: the slot feeding the nozzle updates live, with Loading / Unloading (Jess, 30 Nov)."""
+    """Dashboard: the slot feeding the nozzle updates live, with Loading / Unloading (Jake, 30 Nov)."""
     from spoolsync.events import EventBus
 
     bus = EventBus()
@@ -329,7 +329,7 @@ def test_toolhead_slot_and_load_state_are_published(conn):
 
 
 def test_toolhead_keeps_slot_and_shows_unknown_feed_states(conn):
-    """Loading / Unloading never showed for a CFS slot (Jess, 30 Nov): the K2 may stop naming
+    """Loading / Unloading never showed for a CFS slot (Jake, 30 Nov): the K2 may stop naming
     the slot while it moves, and CFS moves may use feedState values we haven't captured."""
     clock = Clock()
     tr = FeedTracker(link=None, clock=clock)
@@ -350,7 +350,7 @@ def test_toolhead_keeps_slot_and_shows_unknown_feed_states(conn):
 
 
 def test_cfs_swap_shows_unloading_then_loading(conn):
-    """A CFS colour change as the K2 reported it (Jess's cfswatch log, 30 Nov): feedState stays 0;
+    """A CFS colour change as the K2 reported it (Jake's cfswatch log, 30 Nov): feedState stays 0;
     materialDetector1 -> 1, old slot deselected, materialDetector1 -> 0, new slot selected."""
     clock = Clock()
     tr = FeedTracker(link=None, clock=clock)
@@ -384,7 +384,7 @@ def test_cfs_swap_shows_unloading_then_loading(conn):
 
 
 def test_end_of_print_unload_does_not_stick(conn):
-    """Dashboard stuck on 'Unloading' black after a print ended (Jess, 30 Nov): the K2 unloads
+    """Dashboard stuck on 'Unloading' black after a print ended (Jake, 30 Nov): the K2 unloads
     at the end and materialDetector1 stays 1, so a flag on for longer than a swap is ignored."""
     clock = Clock()
     tr = FeedTracker(link=None, clock=clock)
