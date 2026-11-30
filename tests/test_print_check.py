@@ -1,4 +1,4 @@
-"""Print dialog: the file's own filaments vs what's loaded in the CFS (Jess, 30 Nov)."""
+"""Print dialog: the file's own filaments vs what's loaded in the CFS (Jake, 30 Nov)."""
 from __future__ import annotations
 
 from spoolsync import usage

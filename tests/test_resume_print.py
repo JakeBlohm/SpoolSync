@@ -107,7 +107,7 @@ def _cfs(conn, colours, names=None):
 
 
 def test_slice_colours_go_to_where_they_are_in_the_cfs(conn):
-    """Sliced with white as filament 3, but white is in 1B: it prints from 1B (Jess, 29 Nov)."""
+    """Sliced with white as filament 3, but white is in 1B: it prints from 1B (Jake, 29 Nov)."""
     from spoolsync.usage import map_filaments
 
     _cfs(conn, ["#000000", "#FFFFFF", "#E53935", "#1E88E5"])
@@ -172,7 +172,7 @@ def test_print_spools_endpoint_without_a_print(client):
 
 
 def test_history_keeps_what_the_k2_measured_next_to_the_charge(conn):
-    """Jess: doesn't the K2 report usage? Klipper's filament_used (all colours) is kept per print
+    """Jake: doesn't the K2 report usage? Klipper's filament_used (all colours) is kept per print
     next to what SpoolSync charged and the purge estimate, to check one against the other."""
     from spoolsync.api import _list_prints
 
@@ -190,7 +190,7 @@ def test_history_keeps_what_the_k2_measured_next_to_the_charge(conn):
 
 
 def test_dashboard_shows_usage_live_during_the_print(client):
-    """Jess: can the usage update live? /api/slots takes off what the running print has used
+    """Jake: can the usage update live? /api/slots takes off what the running print has used
     so far (the spool itself is charged at the end)."""
     conn = client.app.state.engine.conn
     ids = _cfs(conn, ["#FFFFFF", "#000000"])

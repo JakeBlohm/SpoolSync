@@ -45,7 +45,7 @@ def estimate_purge(text: str, grams: list[float] | None) -> list[float]:
     out, or [] when there's nothing to add.
 
     Orca's "filament used [g]" only counts purge that is printed (a prime tower with purge in
-    the tower). The K2 purges into its chute by itself at each CFS swap (Jess's profile:
+    the tower). The K2 purges into its chute by itself at each CFS swap (Jake's profile:
     purge_in_prime_tower = 0), so that waste isn't in the file's totals. The file's end
     summary has the number of changes and its config block the flush volume matrix (mm³,
     already times flush_multiplier) and the densities. Which colour follows which isn't in
