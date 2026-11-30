@@ -237,6 +237,9 @@
         img.onload = () => {
           thumb.textContent = "";
           thumb.style.backgroundImage = `url("${url}")`;
+          thumb.classList.add("zoomable");
+          thumb.title = "Click to enlarge";
+          thumb.addEventListener("click", (e) => { e.stopPropagation(); openThumb(url, f.name); });
         };
         img.src = url;
       });
@@ -257,11 +260,20 @@
     if (f.on_printer === false) bits.push("on SpoolSync only");
     if (bits.length || cols.length) {
       const line = SS.el("div", { class: "meta f-details" });
+      const dots = SS.el("span", { class: "f-dots", title: "Click to see which filament each colour was sliced for" });
+      if (cols.length) {
+        dots.setAttribute("role", "button");
+        dots.tabIndex = 0;
+        const open = (e) => { e.stopPropagation(); openColours(full, f); };
+        dots.addEventListener("click", open);
+        dots.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(e); } });
+      }
+      line.append(dots);
       cols.slice(0, 16).forEach((c, i) => {
-        const dot = SS.el("span", { class: "f-dot", title: ((f.used_types || [])[i] || "") + " " + c });
+        const dot = SS.el("span", { class: "f-dot", title: quickName((f.used_names || [])[i], (f.used_types || [])[i], c) });
         dot.style.cssText = "display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;" +
           "border:1px solid var(--border);vertical-align:middle;background:" + (/^#[0-9A-F]{6}$/i.test(c) ? c : "#888");
-        line.append(dot);
+        dots.append(dot);
       });
       if (cols.length) line.append(" ");
       line.append(bits.join(" · "));
@@ -289,6 +301,66 @@
       SS.el("td", { class: "f-date meta" }, when(f.modified)), SS.el("td", { class: "actions" }, actions));
     dragSource(tr, full);
     return tr;
+  }
+
+  // "SS - Black PLA Matte · ELEGOO" + PLA -> "Matte Black\nPLA" (hover on a colour dot)
+  function quickName(name, type, colour) {
+    type = (type || "").trim();
+    let n = String(name || "").replace(/^SS\s*-\s*/i, "").replace(/\s*[·@].*$/, "").trim();
+    if (!n) return [colour, type].filter(Boolean).join("\n");
+    const words = n.split(/\s+/);
+    const at = type ? words.findIndex((w) => w.toUpperCase() === type.toUpperCase() || w.toUpperCase().startsWith(type.toUpperCase())) : -1;
+    if (at >= 0) {
+      const colourWords = words.slice(0, at), finish = words.slice(at + 1);
+      n = finish.concat(colourWords).join(" ") || colour;
+    }
+    return [n, type].filter(Boolean).join("\n");
+  }
+
+  // ---- a file's picture, full size, and the filaments its colours were sliced for -------------
+  function openThumb(url, name) {
+    $("thumb-big").src = url;
+    $("thumb-name").textContent = name;
+    $("dlg-thumb").showModal();
+  }
+
+  async function openColours(full, f) {
+    const list = $("colours-list");
+    $("colours-title").textContent = f.name;
+    list.replaceChildren(SS.el("div", { class: "meta" }, "Reading the file…"));
+    $("dlg-colours").showModal();
+    let info = null;
+    try {
+      info = await SS.api("/api/files/print-check?path=" + encodeURIComponent(full));
+    } catch (e) {
+      info = null;
+    }
+    list.replaceChildren();
+    const rows = (info && info.filaments) || [];
+    if (!rows.length) {
+      // fall back to what the listing knows: colours and types only
+      (f.used_colours || []).forEach((c, i) => rows.push({ index: i, colour: c, type: (f.used_types || [])[i] || "", name: "" }));
+    }
+    const slots = {};
+    ((info && info.slots) || []).forEach((s) => { slots[s.slot_no] = s; });
+    rows.forEach((r) => {
+      const item = SS.el("div", { class: "colour-row" });
+      const sw = SS.el("span", { class: "ps-dot" });
+      sw.style.background = /^#[0-9A-F]{6}$/i.test(r.colour || "") ? r.colour : "#888";
+      const text = SS.el("div", {});
+      text.append(SS.el("div", { class: "type-main" }, r.name || ((r.type || "Filament") + " " + (r.colour || ""))));
+      const meta = [(r.index + 1) + ". filament", r.type, r.colour];
+      if (r.grams != null) meta.push(r.grams + " g");
+      text.append(SS.el("div", { class: "meta" }, meta.filter(Boolean).join(" · ")));
+      const s = slots[r.slot_no];
+      if (s) {
+        const now = s.spool ? s.spool.label : [s.type, s.vendor].filter(Boolean).join(" ") || "nothing known";
+        text.append(SS.el("div", { class: "meta" }, "Would print from " + s.label + ": " + now + (r.match ? " ✓" : " ⚠ colour differs")));
+      }
+      item.append(sw, text);
+      list.append(item);
+    });
+    if (!rows.length) list.append(SS.el("div", { class: "meta" }, "This file doesn't list its filaments."));
   }
 
   // ---- drag & drop: move items onto folders / breadcrumbs ---------------------------------
@@ -591,6 +663,9 @@
     });
     $("file-q").addEventListener("input", render);
     $("move-cancel").addEventListener("click", () => $("dlg-move").close());
+    $("thumb-close").addEventListener("click", () => $("dlg-thumb").close());
+    $("colours-close").addEventListener("click", () => $("dlg-colours").close());
+    $("dlg-thumb").addEventListener("click", (e) => { if (e.target === $("dlg-thumb")) $("dlg-thumb").close(); });
     $("form-move").addEventListener("submit", submitMove);
     $("print-cancel").addEventListener("click", () => $("dlg-print").close());
     $("print-go").addEventListener("click", startPrint);

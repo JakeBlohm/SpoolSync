@@ -25,6 +25,7 @@ _TYPES = re.compile(r"^;\s*filament_type\s*=\s*(.+)$", re.M | re.I)
 _COLOURS = re.compile(r"^;\s*filament_colou?r\s*=\s*(.+)$", re.M | re.I)
 _LAYER_H = re.compile(r"^;\s*layer_height\s*=\s*([\d.]+)", re.M | re.I)
 _LAYERS = re.compile(r"^;\s*total layer(?:s| number)\s*[:=]\s*(\d+)", re.M | re.I)
+_NAMES = re.compile(r"^;\s*filament_settings_id\s*=\s*(.+)$", re.M | re.I)
 _PRINTER = re.compile(r"^;\s*printer_settings_id\s*=\s*(.+)$", re.M | re.I)
 _THUMB = re.compile(r"^;\s*thumbnail(?:_(\w+))?\s+begin\s+(\d+)x(\d+)\s+\d+\s*$(.*?)^;\s*thumbnail(?:_\w+)?\s+end",
                     re.M | re.S | re.I)
@@ -74,6 +75,9 @@ def parse(head: str, tail: str) -> dict:
     m = _COLOURS.search(text)
     if m:
         out["filament_colours"] = [c.strip().upper() for c in m.group(1).split(";")]
+    m = _NAMES.search(text)
+    if m:
+        out["filament_names"] = [n.strip().strip('"').strip() for n in m.group(1).split(";")]
     # only the filaments the print really uses (Orca lists every project filament)
     used = out.get("filament_grams")
     if used and len(used) == len(out.get("filament_colours") or []):
@@ -81,6 +85,8 @@ def parse(head: str, tail: str) -> dict:
         out["used_colours"] = [out["filament_colours"][i] for i in idx]
         if len(out.get("filament_types") or []) == len(used):
             out["used_types"] = [out["filament_types"][i] for i in idx]
+        if len(out.get("filament_names") or []) == len(used):
+            out["used_names"] = [out["filament_names"][i] for i in idx]
     m = _LAYER_H.search(text)
     if m:
         out["layer_height"] = float(m.group(1))

@@ -611,3 +611,12 @@ body.gv-page { margin: 0; background: #111317; overflow: hidden; height: 100vh; 
 .gv-part-state.skipped { background: rgba(227,80,80,.25); color: #ff9b9b; }
 .gv-part .btn { padding: 4px 10px; font-size: 13px; }
 @media (max-width: 600px) { .gv-parts { top: auto; bottom: 150px; right: 16px; left: 16px; width: auto; max-height: 40vh; } }
+
+/* Files: enlarge a thumbnail, list the filaments behind the colour dots */
+.file-thumb.zoomable { cursor: zoom-in; }
+.f-dots[role="button"] { cursor: pointer; padding: 2px 2px 2px 0; border-radius: 6px; }
+.f-dots[role="button"]:hover, .f-dots[role="button"]:focus-visible { background: var(--border); outline: none; }
+.thumb-dialog img { display: block; width: min(80vw, 512px); max-height: 70vh; object-fit: contain; image-rendering: auto; margin: 0 auto 8px; }
+.colours-list { display: flex; flex-direction: column; gap: 10px; min-width: min(80vw, 380px); }
+.colour-row { display: flex; gap: 10px; align-items: flex-start; }
+.colour-row .ps-dot { flex: 0 0 auto; margin-top: 4px; }
