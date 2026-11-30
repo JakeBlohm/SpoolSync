@@ -1131,11 +1131,13 @@ tested). `/api/printer` returns `camera_base` and `camera_stream`; the dashboard
 both are set. camera.js (ES module) is SpoolSync's own MSE player for go2rtc's WebSocket API (no go2rtc JS; nothing
 is requested when not configured, the browser check has no camera): it opens `<base>/api/ws?src=<stream>`, sends
 `{"type":"mse","value":<supported video codecs>}`, adds a SourceBuffer for the `mse` reply and appends every binary
-fragment. It keeps the picture live: never plays slower than 1x (1.1x when > 0.5 s behind, not on Safari), jumps to
+fragment. Timing fix: it holds each one-frame fragment until the next arrives and rewrites its duration (tfhd
+default or trun sample duration) to the step between their tfdt times; the K2 feed's frames were shorter than that
+step, so Chrome treated each as a discontinuity and kept only keyframes. It keeps the picture live: never plays slower than 1x (1.1x when > 0.5 s behind, not on Safari), jumps to
 the newest frame when > 1.5 s behind, steps over holes in the buffered ranges at once, jumps to live when the
 playhead is stuck for 3 s while data arrives, and trims video older than 10 s. Reconnect only when no fragment came
 for 8 s after it started, 45 s without starting, or the socket closed (after 2 s). `?debug` shows fps/lag/jumps/
-reconnects. (go2rtc 1.9.x's VideoRTC slowed to 0.1x near the live edge and sat at holes, so the old watchdog
+reconnects/buffered ranges/readyState. (go2rtc 1.9.x's VideoRTC slowed to 0.1x near the live edge and sat at holes, so the old watchdog
 reconnected every 10 s: about 0.1 fps.) Tested by `tests/test_camera_player.py` via `tools/camera_check.js`.
 Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
 with ws/wss. Not configured -> text "Camera not configured - set it in Settings."

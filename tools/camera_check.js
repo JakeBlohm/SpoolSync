@@ -4,6 +4,7 @@
 // The mp4 must be fragmented one frame per fragment (tests/test_camera_player.py makes one with ffmpeg).
 // Fragments are sent in real time (30 fps). --drop-every N --drop-len M leave out the M frames before every N-th
 // frame (use N = the clip's keyframe interval), like the K2's feed losing frames: holes in the buffered video.
+// --squash F shortens every frame's duration by F (0.5 = frames cover half the time between them).
 // Prints JSON: {fps, reconnects, jumps, frames}. --player-js / --rtc-js serve other files as js/camera.js and
 // <base>/video-rtc.js (to compare with an older player).
 const fs = require('fs');
@@ -19,6 +20,7 @@ const mp4 = fs.readFileSync(args[0]);
 const dropEvery = Number(opt('--drop-every', 0));
 const dropLen = Number(opt('--drop-len', 0));
 const seconds = Number(opt('--seconds', 12));
+const squash = Number(opt('--squash', 1));
 const playerJs = opt('--player-js', null);
 const rtcJs = opt('--rtc-js', null);
 const SITE = path.resolve(__dirname, '..', 'site');
@@ -34,7 +36,16 @@ function split(buf) {
   const init = Buffer.concat(boxes.filter((b) => b.type === 'ftyp' || b.type === 'moov').map((b) => b.data));
   const frags = [];
   for (let i = 0; i < boxes.length; i++) {
-    if (boxes[i].type === 'moof') frags.push(Buffer.concat([boxes[i].data, boxes[i + 1].data]));
+    if (boxes[i].type !== 'moof') continue;
+    const frag = Buffer.concat([boxes[i].data, boxes[i + 1].data]);
+    // --squash F: shorten each frame's duration (tfhd default-sample-duration) so the frames no longer touch:
+    // every frame becomes its own small buffered range, as with the K2's go2rtc feed.
+    const at = frag.indexOf('tfhd');
+    if (squash !== 1 && at > 0 && frag.readUInt32BE(at + 4) & 0x08) {
+      const durAt = at + 12 + (frag.readUInt32BE(at + 4) & 0x01 ? 8 : 0) + (frag.readUInt32BE(at + 4) & 0x02 ? 4 : 0);
+      frag.writeUInt32BE(Math.round(frag.readUInt32BE(durAt) * squash), durAt);
+    }
+    frags.push(frag);
   }
   return { init, frags };
 }
@@ -90,10 +101,21 @@ function split(buf) {
       (document.querySelector('spool-camera') && document.querySelector('spool-camera').video);
     return v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : 0;
   });
+  if (args.includes('--verbose')) await page.evaluate(() => { window.CAM_VERBOSE = true; });
   const f0 = await frames();
   await page.waitForTimeout(seconds * 1000);
   const f1 = await frames();
-  const st = await page.evaluate(() => (window.SS_CAMERA ? { jumps: window.SS_CAMERA.state.jumps } : {}));
+  const st = await page.evaluate(() => {
+    const c = window.SS_CAMERA;
+    if (!c) return {};
+    let ranges = 0;
+    try { ranges = c.state.sb ? c.state.sb.buffered.length : 0; } catch (e) { /* gone */ }
+    const v = c.video;
+    const list = [];
+    try { const r = c.state.sb.buffered; for (let i = 0; i < r.length; i++) list.push(r.start(i).toFixed(3) + '-' + r.end(i).toFixed(3)); } catch (e) { /* gone */ }
+    if (window.CAM_VERBOSE) console.log('ranges', list.join(' '), 't', v.currentTime, 'rs', v.readyState, 'paused', v.paused, 'err', v.error && v.error.message);
+    return { jumps: c.state.jumps, ranges };
+  });
   console.log(JSON.stringify({ fps: +((f1 - f0) / seconds).toFixed(1), reconnects: connections - 1, frames: f1, ...st }));
   await browser.close();
   process.exit(0);

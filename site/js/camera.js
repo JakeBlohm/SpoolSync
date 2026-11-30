@@ -4,9 +4,10 @@
 //
 // It used to be go2rtc's VideoRTC (<base>/video-rtc.js). That player's MSE code (go2rtc 1.9.x) only jumps when the
 // playhead falls more than 5 s behind and otherwise sets playbackRate = gap (down to 0.1x). The K2's WebRTC feed
-// drops frames, which leaves holes in the buffered ranges; the video then sat at a hole, our watchdog reconnected
-// it after 10 s and the next connection showed one frame - about 0.1 frames per second. This player never slows
-// below 1x, steps over holes at once, and skips to the live edge when it lags.
+// drops frames, and its frames' durations don't reach the next frame's timestamp, so Chrome kept only the
+// keyframes (see "fMP4 timing fix" below) - about 0.1 frames per second. This player rewrites each frame's
+// duration to the real step to the next frame, never slows below 1x, steps over holes, and skips to the live
+// edge when it lags.
 //
 // Add ?debug to camera.html for a stats line (decoded fps, lag, jumps, reconnects).
 import './api.js';
@@ -42,6 +43,81 @@ function note(text) {
   n.hidden = !text;
 }
 
+// --- fMP4 timing fix ---------------------------------------------------------------------------------------
+// The K2's frames (through go2rtc) don't cover the time between them: a frame's duration is shorter than the
+// step to the next frame's timestamp. Chrome's MSE then sees a "discontinuity" before every frame and throws
+// away everything up to the next keyframe, so only keyframes were shown (0-0.1 fps). Before appending, we hold
+// each one-frame fragment until the next arrives and set its duration to the real step between the two.
+
+function boxes(dv, from, to) {
+  const out = [];
+  for (let at = from; at + 8 <= to;) {
+    const size = dv.getUint32(at);
+    if (size < 8 || at + size > to) return null;
+    const type = String.fromCharCode(dv.getUint8(at + 4), dv.getUint8(at + 5), dv.getUint8(at + 6), dv.getUint8(at + 7));
+    out.push({ type, at, end: at + size });
+    at += size;
+  }
+  return out;
+}
+
+// For a fragment holding exactly one video frame: {dv, time (tfdt), durAt (offset of its duration field)}.
+// null for anything else (init segment, several frames, no duration field we can rewrite).
+export function frameInfo(buf) {
+  const dv = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength);
+  const top = boxes(dv, 0, dv.byteLength);
+  if (!top) return null;
+  const moofs = top.filter((b) => b.type === 'moof');
+  if (moofs.length !== 1) return null;
+  const moof = boxes(dv, moofs[0].at + 8, moofs[0].end);
+  const trafs = moof ? moof.filter((b) => b.type === 'traf') : [];
+  if (trafs.length !== 1) return null;
+  const traf = boxes(dv, trafs[0].at + 8, trafs[0].end);
+  if (!traf) return null;
+  let time = null;
+  let durAt = null;
+  for (const b of traf) {
+    const flags = dv.getUint32(b.at + 8) & 0xffffff;
+    if (b.type === 'tfdt') {
+      time = dv.getUint8(b.at + 8) === 1 ? Number(dv.getBigUint64(b.at + 12)) : dv.getUint32(b.at + 12);
+    } else if (b.type === 'tfhd' && durAt === null && flags & 0x08) {
+      durAt = b.at + 16 + (flags & 0x01 ? 8 : 0) + (flags & 0x02 ? 4 : 0);
+    } else if (b.type === 'trun') {
+      if (dv.getUint32(b.at + 12) !== 1) return null;
+      if (flags & 0x100) durAt = b.at + 16 + (flags & 0x01 ? 4 : 0) + (flags & 0x04 ? 4 : 0);
+    }
+  }
+  if (time === null || durAt === null) return null;
+  return { dv, time, durAt };
+}
+
+// Returns a function(buffer) -> buffers to append now. Frames come out one step late with fixed durations.
+export function makeRetimer() {
+  let held = null; // {buf, info}
+  let lastDur = 0;
+  return function retime(buf) {
+    const info = frameInfo(buf);
+    if (!info) {
+      // Init segment or something we don't touch: flush the held frame first, keep the order.
+      const out = held ? [held.buf, buf] : [buf];
+      held = null;
+      return out;
+    }
+    const out = [];
+    if (held) {
+      const step = info.time - held.info.time;
+      const dur = held.info.dv.getUint32(held.info.durAt);
+      // A sane step (forward, under ~10 s at 90 kHz) wins; otherwise keep what the frame said.
+      const fixed = step > 0 && step < 900000 ? step : (lastDur || dur);
+      if (fixed !== dur) held.info.dv.setUint32(held.info.durAt, fixed);
+      lastDur = fixed;
+      out.push(held.buf);
+    }
+    held = { buf, info };
+    return out;
+  };
+}
+
 function concat(parts) {
   if (parts.length === 1) return parts[0];
   let size = 0;
@@ -74,6 +150,7 @@ export function startPlayer(wsUrl) {
 
   const st = {
     gen: 0, ws: null, ms: null, sb: null, queue: [],
+    retime: null,
     started: false, connectAt: 0, lastData: 0, lastT: -1, lastMove: 0,
     jumps: 0, reconnects: 0, fragments: 0, error: '',
   };
@@ -171,6 +248,7 @@ export function startPlayer(wsUrl) {
     st.started = false;
     st.connectAt = Date.now();
     st.lastData = 0;
+    st.retime = makeRetimer();
     st.lastT = -1;
     st.lastMove = Date.now();
 
@@ -215,7 +293,7 @@ export function startPlayer(wsUrl) {
         }
         st.lastData = Date.now();
         st.fragments += 1;
-        st.queue.push(ev.data);
+        for (const part of st.retime(ev.data)) st.queue.push(part);
         pump();
       };
       ws.onclose = () => {
@@ -275,13 +353,15 @@ export function startPlayer(wsUrl) {
       const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
       const frames = q ? q.totalVideoFrames : 0;
       let lag = 0;
+      let ranges = 0;
       try {
         const r = st.sb && st.sb.buffered;
         if (r && r.length) lag = r.end(r.length - 1) - video.currentTime;
+        ranges = r ? r.length : 0;
       } catch (e) { /* source buffer gone */ }
       dbg.textContent =
         `${frames - lastFrames} fps · lag ${lag.toFixed(2)} s · jumps ${st.jumps} · ` +
-        `reconnects ${st.reconnects} · fragments ${st.fragments}`;
+        `reconnects ${st.reconnects} · fragments ${st.fragments} · ranges ${ranges} · ready ${video.readyState}`;
       lastFrames = frames;
     }
   }, 1000);
