@@ -46,4 +46,27 @@ def test_invalid_grams_value():
 
 def test_empty_string():
     result = parse_gcode_usage("")
-    assert result == {"grams": None, "types": [], "colours": [], "names": []}
+    assert result == {"grams": None, "types": [], "colours": [], "names": [], "purge_g": []}
+
+
+def test_k2_purge_is_added_to_the_slicers_grams():
+    """The K2 purges into its chute at each CFS swap; Orca's grams leave that out (Jess, 30 Nov)."""
+    from spoolsync.gcode import estimate_purge
+
+    tail = """; filament used [g] = 50.00, 0.00, 10.00
+; filament_type = PLA;PLA;PLA
+; filament_colour = #FFFFFF;#00FF00;#000000
+; flush_volumes_matrix = 0,100,200,100,0,100,300,100,0
+; filament_density = 1.24;1.24;1.00
+; enable_prime_tower = 1
+; purge_in_prime_tower = 0
+; total filament change = 10
+"""
+    u = parse_gcode_usage(tail)
+    # 10 changes over the 2 used filaments: 5 loads each. Into #0 from #2: 300 mm³; into #2 from #0: 200 mm³
+    assert u["purge_g"] == [round(5 * 300 / 1000 * 1.24, 2), 0.0, round(5 * 200 / 1000 * 1.0, 2)]
+    assert u["grams"] == [51.86, 0.0, 11.0]
+    # purged into a prime tower: already in Orca's grams
+    assert estimate_purge(tail.replace("purge_in_prime_tower = 0", "purge_in_prime_tower = 1"), [50, 0, 10]) == []
+    # single colour / no changes: nothing to add
+    assert estimate_purge(tail.replace("total filament change = 10", "total filament change = 0"), [50, 0, 10]) == []
