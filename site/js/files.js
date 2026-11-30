@@ -500,13 +500,72 @@
       thumb.textContent = "";
       thumb.style.backgroundImage = `url("${thumbUrl(full, f)}")`;
     }
+    printChoice = {};
+    const box = $("print-spools");
+    box.hidden = true;
+    while (box.firstChild) box.removeChild(box.firstChild);
     $("dlg-print").showModal();
+    loadPrintSpools(full);
+  }
+
+  // The file's own filaments next to what's loaded in the CFS (as the K2 reports it): each
+  // colour gets the slot that matches; change any before printing.
+  let printChoice = {};
+
+  function swatchDot(hex) {
+    const d = SS.el("span", { class: "ps-dot" });
+    if (/^#[0-9a-fA-F]{6}$/.test(hex || "")) d.style.background = hex;
+    return d;
+  }
+
+  async function loadPrintSpools(full) {
+    let info;
+    try {
+      info = await SS.api("/api/files/print-check?path=" + encodeURIComponent(full));
+    } catch (e) {
+      return;
+    }
+    if (printPath !== full || !info || !(info.filaments || []).length || !(info.slots || []).length) return;
+    const box = $("print-spools");
+    const table = SS.el("div", { class: "ps-table" });
+    table.append(SS.el("div", { class: "ps-head meta" }, "In the file"), SS.el("div", { class: "ps-head meta" }, "CFS slot (loaded)"),
+      SS.el("div", { class: "ps-head meta" }, ""));
+    const bySlot = new Map(info.slots.map((s) => [s.slot_no, s]));
+    const slotText = (s) => s.label + " · " + [s.vendor, s.type].filter(Boolean).join(" ") + (s.spool ? " (#" + s.spool.id + ")" : "");
+    const close = (a, b) => {
+      const p = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+      if (!/^#[0-9a-fA-F]{6}$/.test(a || "") || !/^#[0-9a-fA-F]{6}$/.test(b || "")) return false;
+      const [x, y] = [p(a), p(b)];
+      return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) <= 40;
+    };
+    info.filaments.forEach((f) => {
+      const want = SS.el("div", { class: "ps-file" });
+      const label = [f.name && f.name.startsWith("SS - ") ? f.name.slice(5) : f.type, f.grams != null ? f.grams + " g" : ""].filter(Boolean).join(" · ");
+      want.append(swatchDot(f.colour), SS.el("span", {}, (f.index + 1) + ". " + label));
+      const select = SS.el("select", { "aria-label": "CFS slot for filament " + (f.index + 1) });
+      info.slots.forEach((s) => select.append(SS.el("option", { value: String(s.slot_no) }, slotText(s))));
+      select.value = String(f.slot_no);
+      const loaded = SS.el("div", { class: "ps-loaded" });
+      const show = () => {
+        const s = bySlot.get(Number(select.value));
+        printChoice[f.index] = Number(select.value);
+        while (loaded.firstChild) loaded.removeChild(loaded.firstChild);
+        const ok = s && close(f.colour, s.colour_hex);
+        loaded.append(swatchDot(s ? s.colour_hex : ""), SS.el("span", { class: ok ? "ps-ok" : "ps-warn" }, ok ? "✓" : "⚠ colour differs"));
+      };
+      select.addEventListener("change", show);
+      show();
+      table.append(want, select, loaded);
+    });
+    box.append(SS.el("div", { class: "meta" }, info.source === "printer"
+      ? "Matched to what the K2 reports in the CFS:" : "Matched to SpoolSync's CFS slots (the K2 didn't answer):"), table);
+    box.hidden = false;
   }
 
   async function startPrint() {
     $("dlg-print").close();
     try {
-      await SS.api("/api/files/print", { method: "POST", body: { path: printPath } });
+      await SS.api("/api/files/print", { method: "POST", body: { path: printPath, slots: printChoice } });
       await load();
       SS.showInfo("Print started: " + baseName(printPath) + " - follow it on the Dashboard.");
     } catch (err) {

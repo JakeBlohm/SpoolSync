@@ -55,6 +55,22 @@ def main() -> int:
             if "thumb" not in bg:
                 problems.append(f"a gcode's picture isn't shown as its file icon (background: {bg!r})")
 
+            # files: Print shows the file's colours next to the CFS slots that have them loaded
+            multi = ("; filament used [g] = 10.00, 5.00\n; filament_type = PLA;PLA\n"
+                     "; filament_colour = #FFFFFF;#000000\nG28\n").encode()
+            body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"flowmulti.gcode\"\r\n"
+                    "Content-Type: application/octet-stream\r\n\r\n").encode() + multi + f"\r\n--{boundary}--\r\n".encode()
+            urllib.request.urlopen(urllib.request.Request(BASE + "/api/files/upload", data=body, method="POST",
+                                   headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}))
+            page.goto(BASE + "/files.html", wait_until="networkidle")
+            page.wait_for_timeout(800)
+            page.locator("tr", has_text="flowmulti.gcode").first.get_by_role("button", name="Print").click()
+            page.wait_for_timeout(1200)
+            rows = page.locator("#print-spools .ps-file").count()
+            if rows != 2 or page.locator("#print-spools select").count() != 2:
+                problems.append(f"the Print dialog doesn't list the file's 2 colours against the CFS ({rows})")
+            page.locator("#print-cancel").click()
+
             # presets: edit + save must not duplicate
             page.goto(BASE + "/presets.html", wait_until="networkidle")
             before = len(api("/api/presets"))

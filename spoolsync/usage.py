@@ -29,9 +29,6 @@ def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int |
     the same material family and colour. Each slot is used once where possible. A filament with
     no match goes to slot n if that's free, else the nearest spool. Never a slot of a CFS unit
     that isn't there. Returns {filament index: slot_no}."""
-    from .feed import colour_distance
-    from .orca import family
-
     if count == 1 and loaded_slot is not None:
         return {0: loaded_slot}
     rows = conn.execute(
@@ -44,8 +41,18 @@ def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int |
             filled[int(slot_no)] = sp
     if not filled:
         return {i: i + 1 for i in range(count)}
+    return assign_slots(count, types, colours, names, filled, _profile_names(conn, filled))
+
+
+def assign_slots(count: int, types, colours, names, filled: dict, profile_of: dict) -> dict:
+    """The matching behind map_filaments. `filled` = {slot_no: {"material", "colour_hex"}} -
+    SpoolSync's spools, or what the printer reports in each slot."""
+    from .feed import colour_distance
+    from .orca import family
+
+    if not filled:
+        return {i: i + 1 for i in range(count)}
     types, colours, names = list(types or []), list(colours or []), list(names or [])
-    profile_of = _profile_names(conn, filled)
 
     def want(i):
         return (types[i] if i < len(types) else "", colours[i] if i < len(colours) else "",
@@ -56,7 +63,7 @@ def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int |
     for i in range(count):
         w_type, w_colour, w_name = want(i)
         for n, sp in filled.items():
-            same_name = bool(w_name) and profile_of.get(n, "").lower() == w_name
+            same_name = bool(w_name) and (profile_of.get(n) or "").lower() == w_name
             same_family = not w_type or not sp.get("material") or family(w_type) == family(sp["material"])
             dist = colour_distance(w_colour, sp.get("colour_hex") or "") if w_colour else 999.0
             if same_name:
@@ -86,6 +93,30 @@ def map_filaments(conn, count: int, types=None, colours=None, loaded_slot: int |
         out[i] = best["_slot"] if best else i + 1
         used.add(out[i])
     return out
+
+
+# The slots the owner confirmed before starting a print from SpoolSync's Files tab
+# ({filename: (when, {filament index: slot_no})}); the print's plan uses them instead of guessing.
+_PLANNED: dict[str, tuple[float, dict[int, int]]] = {}
+PLANNED_MAX_AGE_S = 30 * 60
+
+
+def plan_mapping(filename: str, slots: dict[int, int]) -> None:
+    import time
+
+    _PLANNED[str(filename).strip("/")] = (time.time(), {int(k): int(v) for k, v in slots.items() if v})
+
+
+def planned_mapping(filename: str, count: int) -> dict[int, int] | None:
+    import time
+
+    found = _PLANNED.get(str(filename or "").strip("/"))
+    if not found or time.time() - found[0] > PLANNED_MAX_AGE_S:
+        return None
+    slots = found[1]
+    if not slots or max(slots) >= count:
+        return None
+    return slots
 
 
 def _profile_names(conn, filled: dict) -> dict[int, str]:
@@ -156,8 +187,9 @@ class UsageEngine:
         else:
             usage_known = 1
             if cfs_connected:
-                slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"),
-                                          loaded_slot, usage.get("names"))
+                slots_for = {**map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"),
+                                             loaded_slot, usage.get("names")),
+                             **(planned_mapping(filename, len(grams)) or {})}
                 for index, value in enumerate(grams):
                     if value is None or value <= 0:
                         continue
@@ -275,8 +307,9 @@ class UsageEngine:
 
         start_progress = self.active.get("start_progress", 0.0)
         plan: dict[int, dict] = {}
-        slots_for = map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"), loaded_slot,
-                                  usage.get("names"))
+        slots_for = {**map_filaments(self.conn, len(grams), usage.get("types"), usage.get("colours"), loaded_slot,
+                                     usage.get("names")),
+                     **(planned_mapping(self.active.get("filename"), len(grams)) or {})}
         for index, value in enumerate(grams):
             if value is None or value <= 0:
                 continue

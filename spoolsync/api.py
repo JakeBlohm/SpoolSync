@@ -1793,12 +1793,98 @@ def files_delete(request: Request, path: str = Query(...), dir: int = Query(0)) 
     return {"deleted": path}
 
 
+class FilePrintBody(BaseModel):
+    path: str
+    slots: dict[int, int] = {}   # filament index -> CFS slot, as confirmed in the print dialog
+
+
 @router.post("/files/print")
-def files_print(body: FilePathBody, request: Request) -> dict:
+def files_print(body: FilePrintBody, request: Request) -> dict:
     if _printing(request):
         raise HTTPException(409, "the printer is already printing")
+    if body.slots:
+        usage.plan_mapping(body.path, body.slots)
     _files_call(_files(request).print, body.path)
     return {"printing": body.path}
+
+
+def _printer_cfs(request: Request) -> dict[int, dict]:
+    """What the K2 itself reports in each CFS slot (type, colour, brand), or {} if unknown."""
+    from spoolsync.creality_link import cfs_materials
+
+    link = getattr(request.app.state, "creality", None)
+    if link is None:
+        return {}
+    try:
+        reported = cfs_materials(link.state(max_age=15))
+    except Exception:
+        return {}
+    return {n: m for n, m in reported.items() if m.get("colour_hex") and m.get("type") and m.get("state") != 0}
+
+
+@router.get("/files/print-check")
+def files_print_check(request: Request, path: str = Query(...), conn=Depends(get_conn)) -> dict:
+    """The file's own filaments next to what's loaded in the CFS, for the Print dialog: each
+    filament gets the CFS slot whose loaded filament matches (profile name, else type + colour).
+    'Loaded' is what the K2 reports when it can be asked, else SpoolSync's slots."""
+    from spoolsync import gcode_meta
+    from spoolsync.feed import colour_distance
+    from spoolsync.gcode import parse_gcode_usage
+    from spoolsync.orca import family
+
+    files = _files(request)
+    try:
+        head, tail = _files_call(files.read_ends, path, gcode_meta.HEAD_BYTES, gcode_meta.TAIL_BYTES)
+    except HTTPException:
+        raise
+    text_head, text_tail = head.decode("utf-8", "replace"), tail.decode("utf-8", "replace")
+    meta = gcode_meta.parse(text_head, text_tail)
+    names = parse_gcode_usage(text_head + "\n" + text_tail).get("names") or []
+    colours = meta.get("filament_colours") or []
+    types = meta.get("filament_types") or []
+    grams = meta.get("filament_grams") or []
+    count = max(len(colours), len(types), len(grams))
+    used = [i for i in range(count) if not grams or (i < len(grams) and grams[i] > 0)]
+
+    spools = {}
+    for row in conn.execute("SELECT slot_no, spool_id FROM slots WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16"
+                            " AND spool_id IS NOT NULL").fetchall():
+        sp = inventory.get_spool(conn, row["spool_id"])
+        if sp is not None:
+            spools[int(row["slot_no"])] = sp
+    printer = _printer_cfs(request)
+    source = "printer" if printer else "spoolsync"
+    if printer:
+        loaded = {n: {"material": m["type"], "colour_hex": m["colour_hex"], "vendor": m.get("vendor") or "",
+                      "name": m.get("name") or ""} for n, m in printer.items()}
+    else:
+        loaded = {n: {"material": sp.get("material") or "", "colour_hex": sp.get("colour_hex") or "",
+                      "vendor": sp.get("brand") or "", "name": ""} for n, sp in spools.items()}
+    profile_of = usage._profile_names(conn, spools) if spools else {}
+    mapping = usage.assign_slots(count, types, colours, names, loaded, profile_of) if count else {}
+
+    def slot_info(n):
+        m = loaded.get(n)
+        sp = spools.get(n)
+        return {"slot_no": n, "label": box.slot_label(n),
+                "colour_hex": (m or {}).get("colour_hex", ""), "type": (m or {}).get("material", ""),
+                "vendor": (m or {}).get("vendor", ""),
+                "spool": {"id": sp["id"], "label": sp.get("label") or ""} if sp else None}
+
+    rows = []
+    for i in used:
+        n = mapping.get(i, i + 1)
+        want_c = colours[i] if i < len(colours) else ""
+        want_t = types[i] if i < len(types) else ""
+        m = loaded.get(n)
+        match = bool(m) and (not want_t or family(want_t) == family(m["material"])) and \
+            (not want_c or colour_distance(want_c, m["colour_hex"]) <= usage.SAME_COLOUR)
+        rows.append({"index": i, "colour": want_c, "type": want_t,
+                     "name": names[i] if i < len(names) else "",
+                     "grams": round(grams[i], 1) if i < len(grams) else None,
+                     "slot_no": n, "match": match})
+    return {"path": path, "source": source, "filaments": rows,
+            "slots": [slot_info(n) for n in sorted(set(loaded) | set(spools))]}
 
 
 # ---- filament catalogue (SpoolmanDB) for auto-fill -----------------------------------------
