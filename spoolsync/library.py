@@ -25,6 +25,16 @@ from pathlib import Path, PurePosixPath
 from .files import FilesError, _join, _sorted, clean_path
 
 
+def _image_type(data: bytes) -> str:
+    """'image/png' / 'image/jpeg' for real image bytes, else '' (a printer answering a missing
+    thumbnail with a page or an empty body)."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    return ""
+
+
 class ArchivingFiles:
     def __init__(self, backend, library_dir: Path):
         self.backend = backend
@@ -118,14 +128,44 @@ class ArchivingFiles:
         if self.archived(path):
             t = self._thumb(path)
             return (t.read_bytes(), "image/png") if t.is_file() else None
+        # our own copy first: read out of the gcode itself (see _enrich) - always a real image
+        t = self._meta_thumb(path)
+        if t.is_file():
+            return t.read_bytes(), _image_type(t.read_bytes())
         try:
             found = self.backend.thumbnail(path)
         except FilesError:
             found = None
-        if found:
-            return found
-        t = self._meta_thumb(path)  # read out of the gcode itself (see _enrich)
-        return (t.read_bytes(), "image/png") if t.is_file() else None
+        if found and _image_type(found[0]):
+            return found[0], _image_type(found[0])
+        # not read yet (or read before thumbnails were kept): read the gcode's header now
+        return self._thumb_from_gcode(path)
+
+    def _thumb_from_gcode(self, path: str):
+        if not hasattr(self.backend, "read_ends") or not str(path).lower().endswith((".gcode", ".gco", ".g")):
+            return None
+        from . import gcode_meta
+
+        try:  # the listing already read this file and found no thumbnail in it
+            entry = json.loads(self._meta_path().read_text(encoding="utf-8")).get(clean_path(path, allow_root=False))
+            if entry and entry.get("thumb") is False:
+                return None
+        except (OSError, ValueError):
+            pass
+        try:
+            head, _ = self.backend.read_ends(clean_path(path, allow_root=False), gcode_meta.HEAD_BYTES, 1)
+        except Exception:
+            return None
+        img = gcode_meta.thumbnail(head.decode("utf-8", "replace"))
+        if not img:
+            return None
+        t = self._meta_thumb(path)
+        try:
+            t.parent.mkdir(parents=True, exist_ok=True)
+            t.write_bytes(img)
+        except OSError:
+            pass
+        return img, _image_type(img)
 
     # ---- details read out of the gcode (the K2's file list has no time / filament / thumbnail)
     def _meta_path(self) -> Path:
