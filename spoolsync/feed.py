@@ -21,6 +21,7 @@ MIN_FEED_S = 10.0          # seconds in state 2 for a load to count
 PENDING_S = 15 * 60        # "Ready to load" gives up after this
 COLOUR_TOLERANCE = 60.0    # RGB distance for "same colour"
 CFS_RETRY_S = 5 * 60       # don't re-send the same CFS slot write more often than this
+SWAP_S = 90.0              # a CFS swap with no slot named counts as loading for at most this
 
 
 class FeedStateMachine:
@@ -140,6 +141,13 @@ class FeedTracker:
         self.toolhead_slot: int | None = None   # the slot the K2 says feeds the nozzle
         self._toolhead_key = None
         self._last_slot: int | None = None      # the last slot the K2 named, kept through a load / unload
+        # CFS swaps (Jess's log, 30 Nov): materialDetector1 goes 1 (old slot unloading), the old
+        # slot's selected drops ~10 s later, materialDetector1 goes 0 (next one loading), and
+        # the new slot's selected comes on ~10 s after that. feedState stays 0 throughout.
+        self.detector = 0
+        self._released_at: float | None = None  # when the K2 stopped naming any slot
+        self._detector_at: float | None = None  # last time materialDetector1 was 1 (a swap)
+        self._now = 0.0
 
     # ---- called by the API
     def set_pending(self, spool_id: int) -> None:
@@ -189,7 +197,20 @@ class FeedTracker:
                 self._pick_from_printer(conn, external, "The printer's filament was set to")
         # the Dashboard highlights the slot feeding the nozzle and shows Loading / Unloading:
         # tell open pages when either changes (they reload on any event)
-        self.toolhead_slot = selected_slot(state)
+        self._now = now
+        if "materialDetector1" in state:
+            try:
+                self.detector = int(state.get("materialDetector1") or 0)
+            except (TypeError, ValueError):
+                self.detector = 0
+            if self.detector:
+                self._detector_at = now
+        slot = selected_slot(state)
+        if slot is None and self.toolhead_slot is not None:
+            self._released_at = now
+        elif slot is not None:
+            self._released_at = None
+        self.toolhead_slot = slot
         if self.toolhead_slot is not None:
             self._last_slot = self.toolhead_slot
         key = (self.toolhead_slot, self._busy_state())
@@ -344,12 +365,23 @@ class FeedTracker:
             fs = int(self.feed_state or 0)
         except (TypeError, ValueError):
             fs = 0
-        return "changing" if fs else None
+        if fs:
+            return "changing"
+        if self.detector:
+            return "unloading"
+        if self.toolhead_slot is None and self._released_at is not None \
+                and self._detector_at is not None and self._detector_at >= self._released_at - SWAP_S \
+                and self._now - self._released_at < SWAP_S:
+            return "loading"
+        return None
 
     def toolhead(self) -> dict:
         """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | "changing" | None}
         While it moves the K2 may stop naming a slot, so the last one it named is kept."""
         state = self._busy_state()
+        if state == "loading" and self.machine.phase is None:
+            # a CFS swap: the K2 names the next slot only once it's loaded
+            return {"slot": self.toolhead_slot, "state": state}
         if state is not None:
             return {"slot": self.toolhead_slot if self.toolhead_slot is not None else self._last_slot,
                     "state": state}
