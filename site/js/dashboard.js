@@ -425,6 +425,8 @@
     };
     if (f.phase === "load") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is loading filament…"));
     if (f.phase === "unload") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is unloading filament…"));
+    if (!f.phase && f.toolhead && f.toolhead.state === "unloading") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is unloading filament…"));
+    if (!f.phase && f.toolhead && f.toolhead.state === "loading") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is loading the next filament…"));
     if (!f.phase && f.toolhead && f.toolhead.state === "changing") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is changing filament…"));
     if (f.pending && f.pending.spool) {
       box.append(SS.el("div", { class: "feed-msg feed-ready" }, "Ready to load: " + (f.pending.spool.label || "spool") + " - press Load on the printer and feed it."));

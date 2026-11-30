@@ -347,3 +347,37 @@ def test_toolhead_keeps_slot_and_shows_unknown_feed_states(conn):
     tr.process(conn, dict(st, feedState=7))                 # a value we haven't seen
     assert tr.toolhead() == {"slot": 3, "state": "changing"}
     assert tr.status_brief()["toolhead"]["state"] == "changing"
+
+
+def test_cfs_swap_shows_unloading_then_loading(conn):
+    """A CFS colour change as the K2 reported it (Jess's cfswatch log, 30 Nov): feedState stays 0;
+    materialDetector1 -> 1, old slot deselected, materialDetector1 -> 0, new slot selected."""
+    clock = Clock()
+    tr = FeedTracker(link=None, clock=clock)
+    st = cfs_state(["#FFFFFF", "#BAC4C4", "#E53935", "#090909"])
+    mats = st["boxsInfo"]["materialBoxs"][1]["materials"]
+    mats[1]["selected"] = 1
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": 2, "state": "loaded"}
+    clock.t = 1
+    tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=1))
+    assert tr.toolhead() == {"slot": 2, "state": "unloading"}
+    mats[1]["selected"] = 0
+    clock.t = 11
+    tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=1))
+    assert tr.toolhead() == {"slot": 2, "state": "unloading"}
+    clock.t = 24
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": None, "state": "loading"}
+    assert tr.status_brief()["toolhead"]["state"] == "loading"
+    mats[3]["selected"] = 1
+    clock.t = 33
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": 4, "state": "loaded"}
+    # no slot named for long after a swap: stop saying loading
+    mats[3]["selected"] = 0
+    clock.t = 40
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    clock.t = 200
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": None, "state": None}
