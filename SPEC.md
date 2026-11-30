@@ -1128,11 +1128,16 @@ The go2rtc `stream.html` iframe shows the browser's video controls and a grey sp
 Config: `camera.go2rtc_base` (e.g. "/rtc") and `camera.stream` (e.g. "k2"). Back-compat: if `go2rtc_url` is set and
 matches `<base>/stream.html?src=<name>...`, derive base and stream from it (helper `camera_parts(cfg)` in config.py,
 tested). `/api/printer` returns `camera_base` and `camera_stream`; the dashboard iframe loads `camera.html` when
-both are set. camera.js (ES module) dynamically imports `<base>/video-stream.js` ONLY when configured (the browser
-check has no camera, so nothing may be requested then), defines `class SpoolCamera extends VideoStream` with
-`mode = "mse"`, `background = true`, and after each connect sets `this.video.controls = false`. Watchdog every 2 s:
-if `video.currentTime` has not advanced for 6 s -> `this.ondisconnect(); this.onconnect();`; if the buffered end is
-more than 3 s ahead -> jump to `end - 0.5`. Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
+both are set. camera.js (ES module) is SpoolSync's own MSE player for go2rtc's WebSocket API (no go2rtc JS; nothing
+is requested when not configured, the browser check has no camera): it opens `<base>/api/ws?src=<stream>`, sends
+`{"type":"mse","value":<supported video codecs>}`, adds a SourceBuffer for the `mse` reply and appends every binary
+fragment. It keeps the picture live: never plays slower than 1x (1.1x when > 0.5 s behind, not on Safari), jumps to
+the newest frame when > 1.5 s behind, steps over holes in the buffered ranges at once, jumps to live when the
+playhead is stuck for 3 s while data arrives, and trims video older than 10 s. Reconnect only when no fragment came
+for 8 s after it started, 45 s without starting, or the socket closed (after 2 s). `?debug` shows fps/lag/jumps/
+reconnects. (go2rtc 1.9.x's VideoRTC slowed to 0.1x near the live edge and sat at holes, so the old watchdog
+reconnected every 10 s: about 0.1 fps.) Tested by `tests/test_camera_player.py` via `tools/camera_check.js`.
+Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
 with ws/wss. Not configured -> text "Camera not configured - set it in Settings."
 
 ### 16.9 Installable web app + Android
