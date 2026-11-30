@@ -7,7 +7,8 @@
     "/presets.html",
     "/history.html",
     "/settings.html",
-    "/camera.html"
+    "/camera.html",
+    "/live.html"
   ],
   "widths": [
     1280,
@@ -22,7 +23,8 @@
       "Camera not configured - set it in Settings.",
       "Home all",
       "Motors off",
-      "CHAMBER"
+      "CHAMBER",
+      "Full screen"
     ],
     "/files.html": [
       "Upload",
@@ -64,6 +66,12 @@
     ],
     "/camera.html": [
       "Camera not configured - set it in Settings."
+    ],
+    "/live.html": [
+      "Hide spools",
+      "CFS 1",
+      "Black PETG",
+      "Dashboard"
     ]
   }
 }

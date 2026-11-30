@@ -373,7 +373,7 @@ export function startPlayer(wsUrl) {
 
 (async () => {
   if (!cam) return;
-  cam.style.position = 'relative';
+  if (getComputedStyle(cam).position === 'static') cam.style.position = 'relative'; // live.html pins it
 
   let printer;
   try {

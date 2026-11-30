@@ -146,6 +146,7 @@
       const head = SS.el("div", { class: "card-head" });
       head.append(
         SS.el("h2", {}, "Camera"),
+        SS.el("a", { class: "btn small", href: "/live.html", title: "Full-screen camera with the CFS spools" }, "⛶ Full screen"),
         SS.el("button", { id: "light-toggle", class: "btn small", type: "button", onclick: toggleLight }, "💡 Light")
       );
       card.append(head, SS.el("div", { class: "cam-body" }));

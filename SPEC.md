@@ -1142,6 +1142,16 @@ reconnected every 10 s: about 0.1 fps.) Tested by `tests/test_camera_player.py` 
 Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
 with ws/wss. Not configured -> text "Camera not configured - set it in Settings."
 
+### 16.8a Full-screen camera (`site/live.html` + `js/live.js`)
+Dashboard camera card: "⛶ Full screen" link to `/live.html`. The page pins `#cam` to the whole screen and runs
+`js/camera.js` in it. On top: ← Dashboard, the job (state badge, name, %, time left, bar; from `/api/printer`),
+"Hide spools" (remembered per browser) and "⛶ Full screen" (Fullscreen API; hidden where unsupported). Along the
+bottom, over the video: the CFS slots from `/api/slots` grouped per unit ("CFS 1"...), then the external holder if it
+has a spool or a toolhead state. Each tile: slot label, a spool disc (colour or multi-colour background, ring = percent
+left), colour + material, brand, grams left (amber + "low" when low), and the K2's toolhead state: Loaded (accent
+glow), Loading… / Unloading… (amber pulse) from `toolhead_state` / `in_toolhead`. Refreshes on any `/ws` event
+(debounced 300 ms) and every 5 s while visible.
+
 ### 16.9 Installable web app + Android
 - `site/manifest.webmanifest` (name "SpoolSync", start_url "/", display "standalone", background/theme colours from
   style.css, icons 192 and 512 PNG made by `tools/make_icons.py` - stdlib only (zlib + struct), writes

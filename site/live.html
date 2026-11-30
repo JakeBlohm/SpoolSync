@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpoolSync - Live</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+</head>
+<body data-page="live" class="live-page">
+<div id="cam" class="live-cam"></div>
+<div class="live-top">
+  <a class="live-btn" href="/" title="Back to the dashboard">← Dashboard</a>
+  <div class="live-job" id="live-job"></div>
+  <div class="live-actions">
+    <button class="live-btn" type="button" id="live-toggle" aria-pressed="true">Hide spools</button>
+    <button class="live-btn" type="button" id="live-full" title="Full screen">⛶ Full screen</button>
+  </div>
+</div>
+<div class="live-spools" id="live-spools" aria-live="polite"></div>
+<script src="/js/api.js"></script>
+<script src="/js/live.js"></script>
+<script type="module" src="/js/camera.js"></script>
+</body>
+</html>
