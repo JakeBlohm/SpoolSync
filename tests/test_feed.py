@@ -326,3 +326,24 @@ def test_toolhead_slot_and_load_state_are_published(conn):
     tr.process(conn, dict(st, feedState=11))                # unloading starts
     assert tr.toolhead() == {"slot": 2, "state": "unloading"} and len(seen) == n + 1
     assert seen[-1][1]["toolhead"]["state"] == "unloading"
+
+
+def test_toolhead_keeps_slot_and_shows_unknown_feed_states(conn):
+    """Loading / Unloading never showed for a CFS slot (Jess, 30 Nov): the K2 may stop naming
+    the slot while it moves, and CFS moves may use feedState values we haven't captured."""
+    clock = Clock()
+    tr = FeedTracker(link=None, clock=clock)
+    st = cfs_state(["#FFFFFF", "#000000", "#E53935", "#1E88E5"])
+    st["boxsInfo"]["materialBoxs"][1]["materials"][2]["selected"] = 1
+    tr.process(conn, dict(st, feedState=0))
+    assert tr.toolhead() == {"slot": 3, "state": "loaded"}
+    st["boxsInfo"]["materialBoxs"][1]["materials"][2]["selected"] = 0
+    clock.t = 3
+    tr.process(conn, dict(st, feedState=11))                # unloading, no slot named
+    assert tr.toolhead() == {"slot": 3, "state": "unloading"}
+    clock.t = 30
+    tr.process(conn, dict(st, feedState=0))
+    assert tr.toolhead() == {"slot": None, "state": None}
+    tr.process(conn, dict(st, feedState=7))                 # a value we haven't seen
+    assert tr.toolhead() == {"slot": 3, "state": "changing"}
+    assert tr.status_brief()["toolhead"]["state"] == "changing"
