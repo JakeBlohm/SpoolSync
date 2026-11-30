@@ -506,3 +506,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 /* Dashboard: the slot the K2 is feeding the nozzle from */
 .card.slot.in-toolhead { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--accent-soft); }
 .badge-loaded { background: var(--accent); color: #0b1416; font-weight: 600; }
+.card.slot.toolhead-busy { border-color: var(--warn); animation: toolhead-pulse 1.4s ease-in-out infinite; }
+.badge-loaded.busy { background: var(--warn); }
+@keyframes toolhead-pulse { 0%, 100% { box-shadow: 0 0 0 1px var(--warn); } 50% { box-shadow: 0 0 0 1px var(--warn), 0 0 18px rgba(227, 163, 43, .45); } }
+@media (prefers-reduced-motion: reduce) { .card.slot.toolhead-busy { animation: none; box-shadow: 0 0 0 1px var(--warn); } }

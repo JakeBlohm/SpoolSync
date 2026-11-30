@@ -304,3 +304,25 @@ def test_cfs_colours_are_not_pushed_while_printing(conn):
     tr = FeedTracker(link=link, clock=clock, engine=Engine())
     tr.process(conn, cfs_state(["#FFFFFF"] * 4))
     assert link.cfs == []
+
+
+def test_toolhead_slot_and_load_state_are_published(conn):
+    """Dashboard: the slot feeding the nozzle updates live, with Loading / Unloading (Jess, 30 Nov)."""
+    from spoolsync.events import EventBus
+
+    bus = EventBus()
+    seen = []
+    bus.subscribe(lambda name, data: seen.append((name, data)))
+    clock = Clock()
+    tr = FeedTracker(bus=bus, link=None, clock=clock)
+    st = cfs_state(["#FFFFFF", "#000000", "#E53935", "#1E88E5"])
+    st["boxsInfo"]["materialBoxs"][1]["materials"][1]["selected"] = 1
+    tr.process(conn, dict(st, feedState=0))
+    assert tr.toolhead() == {"slot": 2, "state": "loaded"} and seen
+    n = len(seen)
+    tr.process(conn, dict(st, feedState=0))
+    assert len(seen) == n                                   # nothing changed: no event
+    clock.t = 5
+    tr.process(conn, dict(st, feedState=11))                # unloading starts
+    assert tr.toolhead() == {"slot": 2, "state": "unloading"} and len(seen) == n + 1
+    assert seen[-1][1]["toolhead"]["state"] == "unloading"
