@@ -222,6 +222,12 @@ class ArchivingFiles:
             tmp.write_text(json.dumps(cache), encoding="utf-8")
             tmp.replace(self._meta_path())
 
+    def read_ends(self, path: str, head: int, tail: int) -> tuple[bytes, bytes]:
+        if self.archived(path):
+            data = self._lib(path).read_bytes()
+            return data[:head], data[-tail:] if tail else b""
+        return self.backend.read_ends(path, head, tail)
+
     def download(self, path: str):
         if self.archived(path):
             return self._lib(path).read_bytes()

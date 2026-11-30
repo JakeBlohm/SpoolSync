@@ -610,7 +610,6 @@
         renderPrinter(printer);
         renderCamera(printer, controlStatus);
         renderSlots(slots, spools, storage);
-        maybeConfirmSpools(printer, spools);
       } catch (e) {
         SS.showError(e.message);
       }
@@ -624,79 +623,6 @@
       loadAgain = false;
       return load();
     }
-  }
-
-  // ---- multi-colour print: "Confirm spools" pop-up (once per print; "Later" = this browser tab)
-  let confirmShownFor = null;
-
-  async function maybeConfirmSpools(printer, spools) {
-    if (!printer || (printer.state !== "printing" && printer.state !== "paused")) return;
-    let info;
-    try {
-      info = await SS.api("/api/print/spools");
-    } catch (e) {
-      return;
-    }
-    if (!info || !info.print_id || info.confirmed || !(info.filaments || []).length) return;
-    let later = null;
-    try { later = sessionStorage.getItem("ss_confirm_later"); } catch (e) { /* ignore */ }
-    if (confirmShownFor === info.print_id || later === String(info.print_id)) return;
-    confirmShownFor = info.print_id;
-    openConfirmSpools(info, Array.isArray(spools) ? spools : []);
-  }
-
-  function openConfirmSpools(info, spools) {
-    let d = $("dlg-confirm-spools");
-    if (!d) {
-      d = SS.el("dialog", { id: "dlg-confirm-spools", class: "place-dialog" });
-      document.body.append(d);
-    }
-    d.textContent = "";
-    d.append(SS.el("h2", {}, "Confirm spools"));
-    d.append(SS.el("p", { class: "meta" }, baseName(info.filename) + " uses " + info.filaments.length +
-      " colours. Check each one is charged to the right spool."));
-    const selects = [];
-    info.filaments.forEach((f) => {
-      const row = SS.el("div", { class: "pf-row" });
-      row.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0";
-      const chip = SS.el("span", { title: f.colour });
-      chip.style.cssText = "display:inline-block;width:22px;height:22px;border-radius:6px;border:1px solid var(--border);background:" +
-        (/^#[0-9a-f]{6}$/i.test(f.colour) ? f.colour : "#888");
-      row.append(chip, SS.el("span", { class: "slot-title" }, f.label),
-        SS.el("span", { class: "meta" }, [f.type, f.grams + " g"].filter(Boolean).join(" · ")));
-      const sel = SS.el("select", {});
-      sel.style.cssText = "flex:1 1 180px;min-width:0";
-      sel.append(SS.el("option", { value: "" }, "Not tracked"));
-      spools.forEach((s) => sel.append(SS.el("option", { value: String(s.id) }, SS.spoolName(s))));
-      sel.value = f.spool_id ? String(f.spool_id) : "";
-      selects.push([f.slot_no, sel]);
-      row.append(sel);
-      d.append(row);
-    });
-    const actions = SS.el("div", { class: "dialog-actions" });
-    actions.append(
-      SS.el("button", { type: "button", class: "btn", onclick: () => {
-        try { sessionStorage.setItem("ss_confirm_later", String(info.print_id)); } catch (e) { /* ignore */ }
-        d.close();
-      } }, "Later"),
-      SS.el("button", { type: "button", class: "btn primary", onclick: async () => {
-        const slots = {};
-        selects.forEach(([n, sel]) => { slots[n] = sel.value ? Number(sel.value) : null; });
-        try {
-          await SS.api("/api/print/spools", { method: "POST", body: { slots } });
-          d.close();
-          load();
-        } catch (e) {
-          SS.showError(e.message);
-        }
-      } }, "Confirm")
-    );
-    d.append(actions);
-    if (!d.open) d.showModal();
-  }
-
-  function baseName(p) {
-    return String(p || "").slice(String(p || "").lastIndexOf("/") + 1);
   }
 
   function startPolling() {
