@@ -223,6 +223,9 @@ def create_app(config_path=None) -> FastAPI:
                         await asyncio.sleep(2)
                         try:
                             state = await asyncio.to_thread(app.state.creality.fetch)
+                            snap = getattr(getattr(app.state, "watcher", None), "last_snapshot", None)
+                            # how far into the gcode the printer is: a purge ends when it moves on
+                            app.state.feed.file_position = int(getattr(snap, "file_position", 0) or 0) or None
                             await asyncio.to_thread(app.state.feed.process, feed_conn, state)
                         except Exception as e:
                             print("feed poll error:", e)
