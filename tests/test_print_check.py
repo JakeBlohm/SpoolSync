@@ -86,3 +86,31 @@ def test_dashboard_slots_flag_the_one_feeding_the_nozzle(client):
         {"id": 0, "type": 1, "materials": [{"id": 0, "type": "PLA", "color": "#0ffffff", "selected": 1}]}]}})
     assert selected_slot(client.app.state.creality.state()) == 0
     assert {s["slot_no"]: s for s in client.get("/api/slots").json()}[0]["in_toolhead"] is True
+
+
+def test_print_sends_the_colour_mapping_to_the_k2(client, tmp_path, monkeypatch):
+    """Print from SpoolSync came out all one colour (Jake, 1 Dec): a Moonraker print/start has no
+    slot mapping. With the Creality link, start it like Creality Print: colorMatch keyed by gcode
+    tool (T1A = filament 1, T1C = filament 3) with the chosen slot's box/material, then
+    multiColorPrint, both with the K2's full gcode path."""
+    from spoolsync.creality_link import CrealityLink
+
+    _setup(client, tmp_path)
+    monkeypatch.setattr(usage, "plan_mapping", lambda path, slots: None)
+    monkeypatch.setattr(client.app.state.files, "print", lambda path: (_ for _ in ()).throw(AssertionError("moonraker start")))
+    sent = []
+    link = CrealityLink("k2")
+    monkeypatch.setattr(link, "state", lambda max_age=20.0: _cfs_state(["#FFFFFF", "#FF0000", "#000000", "#0000FF"]))
+    monkeypatch.setattr(link, "_exchange", lambda msgs, wait_for, seconds: sent.extend(msgs) or {})
+    client.app.state.creality = link
+    r = client.post("/api/files/print", json={"path": "two.gcode", "slots": {"0": 3, "2": 1}})
+    assert r.status_code == 200, r.text
+    assert sent[0] == {"method": "set", "params": {"colorMatch": {
+        "path": "/mnt/UDISK/printer_data/gcodes/two.gcode",
+        "list": [{"id": "T1A", "type": "PLA", "color": "#0000000", "boxId": 1, "materialId": 2},
+                 {"id": "T1C", "type": "PLA", "color": "#0ffffff", "boxId": 1, "materialId": 0}]}}}
+    assert sent[1] == {"method": "set", "params": {"multiColorPrint": {
+        "gcode": "/mnt/UDISK/printer_data/gcodes/two.gcode", "enableSelfTest": 0}}}
+    # a slot the printer doesn't report: refuse rather than print in the wrong colours
+    r = client.post("/api/files/print", json={"path": "two.gcode", "slots": {"0": 9}})
+    assert r.status_code == 409

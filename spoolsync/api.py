@@ -1900,6 +1900,19 @@ def files_print(body: FilePrintBody, request: Request) -> dict:
         raise HTTPException(409, "the printer is already printing")
     if body.slots:
         usage.plan_mapping(body.path, body.slots)
+    link = getattr(request.app.state, "creality", None)
+    if body.slots and link is not None:
+        # the chosen CFS slots go to the printer too (colorMatch + multiColorPrint); a plain
+        # Moonraker start has no mapping and the K2 printed every colour from one slot (Jake, 1 Dec)
+        files = _files(request)
+        path = _files_call(files.ensure_on_printer, body.path) if hasattr(files, "ensure_on_printer") else body.path
+        try:
+            sent = link.start_multicolour(path, body.slots)
+        except ValueError as exc:
+            raise HTTPException(409, f"{exc}; open the CFS on the printer, then try again")
+        except Exception as exc:
+            raise HTTPException(502, f"couldn't start the print on the printer ({type(exc).__name__})")
+        return {"printing": body.path, "color_match": sent}
     _files_call(_files(request).print, body.path)
     return {"printing": body.path}
 

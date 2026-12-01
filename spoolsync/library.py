@@ -300,10 +300,15 @@ class ArchivingFiles:
             raise FilesError("not found", 404)
 
     def print(self, path: str) -> None:
+        self.ensure_on_printer(path)
+        self.backend.print(clean_path(path, allow_root=False))
+
+    def ensure_on_printer(self, path: str) -> str:
+        """Put an archived file back on the printer before something else starts it."""
         path = clean_path(path, allow_root=False)
         if self.archived(path):
             self.restore(path)
-        self.backend.print(path)
+        return path
 
     def restore(self, path: str) -> None:
         """Put an archived file back on the printer (then it's no longer archived)."""
