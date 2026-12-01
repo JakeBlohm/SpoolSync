@@ -427,6 +427,7 @@
     if (f.phase === "unload") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is unloading filament…"));
     if (!f.phase && f.toolhead && f.toolhead.state === "unloading") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is unloading filament…"));
     if (!f.phase && f.toolhead && f.toolhead.state === "loading") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is loading the next filament…"));
+    if (!f.phase && f.toolhead && f.toolhead.state === "purging") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is purging the new filament…"));
     if (!f.phase && f.toolhead && f.toolhead.state === "changing") box.append(SS.el("div", { class: "feed-msg" }, "⏳ Printer is changing filament…"));
     if (f.pending && f.pending.spool) {
       box.append(SS.el("div", { class: "feed-msg feed-ready" }, "Ready to load: " + (f.pending.spool.label || "spool") + " - press Load on the printer and feed it."));
@@ -466,9 +467,9 @@
   }
 
   // the slot feeding the nozzle (the K2's own report): Loaded, or Loading / Unloading while it moves
-  const TOOLHEAD = { loaded: "Loaded", loading: "Loading…", unloading: "Unloading…", changing: "Changing…" };
+  const TOOLHEAD = { loaded: "Loaded", loading: "Loading…", unloading: "Unloading…", purging: "Purging…", changing: "Changing…" };
   function toolheadClass(slot) {
-    if (["loading", "unloading", "changing"].includes(slot.toolhead_state)) return " toolhead-busy";
+    if (["loading", "unloading", "purging", "changing"].includes(slot.toolhead_state)) return " toolhead-busy";
     return slot.in_toolhead || slot.toolhead_state === "loaded" ? " in-toolhead" : "";
   }
   function toolheadBadge(slot, kind) {

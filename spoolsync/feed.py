@@ -21,6 +21,8 @@ MIN_FEED_S = 10.0          # seconds in state 2 for a load to count
 PENDING_S = 15 * 60        # "Ready to load" gives up after this
 COLOUR_TOLERANCE = 60.0    # RGB distance for "same colour"
 CFS_RETRY_S = 5 * 60       # don't re-send the same CFS slot write more often than this
+PURGE_MAX_S = 300.0        # a purge (new slot named, gcode not moving yet) shows for at most this
+PURGE_GUESS_S = 45.0       # ... or this long when Moonraker's file position isn't known
 SWAP_S = 90.0              # a CFS swap with no slot named counts as loading for at most this
 
 
@@ -148,6 +150,11 @@ class FeedTracker:
         self._released_at: float | None = None  # when the K2 stopped naming any slot
         self._detector_at: float | None = None  # last time materialDetector1 was 1 (a swap)
         self._detector_since: float | None = None  # when it last went 0 -> 1
+        # after a swap the K2 names the new slot, then purges it into the chute; the gcode file
+        # doesn't move on until that's done (virtual_sdcard.file_position, fed in from Moonraker)
+        self.file_position: int | None = None
+        self._purge_since: float | None = None
+        self._purge_ref: int | None = None
         self._now = 0.0
 
     # ---- called by the API
@@ -211,6 +218,21 @@ class FeedTracker:
             else:
                 self._detector_since = None
         slot = selected_slot(state)
+        if slot is not None and slot != self.toolhead_slot and self._detector_at is not None \
+                and now - self._detector_at < SWAP_S:
+            # a new slot named right after a swap: it's purging now
+            self._purge_since, self._purge_ref = now, None
+        elif self._purge_since is not None:
+            pos = self.file_position
+            if slot is None or not pos or now - self._purge_since > PURGE_MAX_S:
+                if not pos and now - self._purge_since <= PURGE_GUESS_S and slot is not None:
+                    pass  # no Moonraker position: keep a short fixed purge
+                else:
+                    self._purge_since = None
+            elif self._purge_ref is None:
+                self._purge_ref = pos            # first position seen while purging (frozen)
+            elif pos != self._purge_ref:
+                self._purge_since = None         # the print moved on: purge done
         if slot is None and self.toolhead_slot is not None:
             self._released_at = now
         elif slot is not None:
@@ -380,10 +402,12 @@ class FeedTracker:
                 and self._detector_at is not None and self._detector_at >= self._released_at - SWAP_S \
                 and self._now - self._released_at < SWAP_S:
             return "loading"
+        if self._purge_since is not None and self.toolhead_slot is not None:
+            return "purging"
         return None
 
     def toolhead(self) -> dict:
-        """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | "changing" | None}
+        """{"slot": n or None, "state": "loaded" | "loading" | "unloading" | "purging" | "changing" | None}
         While it moves the K2 may stop naming a slot, so the last one it named is kept."""
         state = self._busy_state()
         if state == "loading" and self.machine.phase is None:

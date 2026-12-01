@@ -373,6 +373,9 @@ def test_cfs_swap_shows_unloading_then_loading(conn):
     mats[3]["selected"] = 1
     clock.t = 33
     tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": 4, "state": "purging"}  # no Moonraker position: short fixed purge
+    clock.t = 33 + 46
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
     assert tr.toolhead() == {"slot": 4, "state": "loaded"}
     # no slot named for long after a swap: stop saying loading
     mats[3]["selected"] = 0
@@ -403,3 +406,34 @@ def test_end_of_print_unload_does_not_stick(conn):
     events = tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=0))
     assert tr.toolhead() == {"slot": None, "state": None}
     assert "toolhead_changed" in events                     # open pages hear it
+
+
+def test_purge_shows_until_the_print_moves_on(conn):
+    """'Loaded' showed while the K2 was still purging (Jake, 1 Dec): after the new slot is named,
+    keep Purging until Moonraker's file position moves again (the gcode waits for the change)."""
+    clock = Clock()
+    tr = FeedTracker(link=None, clock=clock)
+    st = cfs_state(["#FFFFFF", "#BAC4C4", "#E53935", "#090909"])
+    mats = st["boxsInfo"]["materialBoxs"][1]["materials"]
+    mats[1]["selected"] = 1
+    tr.file_position = 1000
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    clock.t = 1
+    tr.file_position = 1500
+    tr.process(conn, dict(st, feedState=0, materialDetector1=1, state=1))
+    mats[1]["selected"] = 0
+    clock.t = 12
+    tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead()["state"] == "loading"
+    mats[3]["selected"] = 1
+    clock.t = 22
+    events = tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": 4, "state": "purging"} and "toolhead_changed" in events
+    for t in (40, 80, 120):                                    # still purging, file not moving
+        clock.t = t
+        tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+        assert tr.toolhead() == {"slot": 4, "state": "purging"}
+    clock.t = 124
+    tr.file_position = 1530                                    # printing again
+    events = tr.process(conn, dict(st, feedState=0, materialDetector1=0, state=1))
+    assert tr.toolhead() == {"slot": 4, "state": "loaded"} and "toolhead_changed" in events

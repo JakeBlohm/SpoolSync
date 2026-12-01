@@ -3,7 +3,7 @@
 // Refreshes when the server says something changed (/ws, as the dashboard does), else every 5 s.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const TOOLHEAD = { loaded: "Loaded", loading: "Loading…", unloading: "Unloading…", changing: "Changing…" };
+  const TOOLHEAD = { loaded: "Loaded", loading: "Loading…", unloading: "Unloading…", purging: "Purging…", changing: "Changing…" };
 
   function toolheadState(slot) {
     if (slot.toolhead_state) return slot.toolhead_state;
@@ -30,7 +30,7 @@
   function tile(slot, title) {
     const spool = slot.spool || null;
     const th = toolheadState(slot);
-    const busy = th === "loading" || th === "unloading" || th === "changing";
+    const busy = th === "loading" || th === "unloading" || th === "purging" || th === "changing";
     const t = SS.el("div", { class: "live-tile" + (th === "loaded" ? " loaded" : "") + (busy ? " busy" : "") +
       (spool ? "" : " empty") + (spool && spool.low ? " low" : "") });
     const head = SS.el("div", { class: "live-tile-head" });
