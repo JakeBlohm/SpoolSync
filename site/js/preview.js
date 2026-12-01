@@ -285,11 +285,28 @@
     if (!data) return;
     const li = Number($("gv-layer").value) - 1;
     const end = Math.max(1, endOfMoves(li, Number($("gv-moves").value) / 1000));
-    view.setRange(end, live ? data.n : end);
+    view.setRange(end, holo ? data.n : end);
     const pos = data.pos, b = (end - 1) * 6;
     view.setMarker(end < data.n || Number($("gv-moves").value) < 1000 ? [pos[b + 3], pos[b + 4], pos[b + 5]] : null);
     $("gv-layer-label").textContent = layerText(li);
   }
+
+  // Hologram: the see-through rest of the print above the current point. Remembered per browser,
+  // separately for the live view (on by default) and file previews (off by default).
+  const holoKey = live ? "spoolsync_holo_live" : "spoolsync_holo_file";
+  let holo = live;
+  try {
+    const saved = localStorage.getItem(holoKey);
+    if (saved !== null) holo = saved === "1";
+  } catch (e) { /* private mode */ }
+  function showHolo() { $("gv-holo").setAttribute("aria-pressed", holo ? "true" : "false"); }
+  showHolo();
+  $("gv-holo").addEventListener("click", () => {
+    holo = !holo;
+    showHolo();
+    try { localStorage.setItem(holoKey, holo ? "1" : "0"); } catch (e) { /* private mode */ }
+    if (live && following && lastJob) followJob(lastJob); else scrub();
+  });
 
   function detach() {
     if (live && following) {
@@ -312,7 +329,7 @@
     if (!offset && job.progress) offset = Number(job.progress) * data.bytes;
     const seg = P.segmentAt(data.offs, data.n, offset);
     const end = seg + 1;
-    view.setRange(end, data.n);
+    view.setRange(end, holo ? data.n : end);
     const li = seg < 0 ? 0 : P.layerOf(data.layerStart, seg);
     $("gv-layer").value = String(li + 1);
     const s = data.layerStart[li], e = data.layerStart[li + 1];

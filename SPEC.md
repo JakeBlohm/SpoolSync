@@ -1376,3 +1376,6 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   `EXCLUDE_OBJECT NAME=<printer's name>`. Server refuses: no running print (409), unknown part (404), names with
   spaces or odd characters (400), the last part left (409, cancel instead); an already skipped part sends nothing.
   Skipped parts show red. Firmware without `exclude_object` -> "supported": false with a reason.
+- 19b Hologram toggle (1 Dec): "Hologram" button in the 3D view shows/hides the see-through rest of the print above
+  the current point (live: what's still to print; file: above the sliders). Remembered per browser, separately for
+  live (default on) and file previews (default off).
