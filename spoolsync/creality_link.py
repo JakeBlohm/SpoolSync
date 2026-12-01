@@ -135,6 +135,25 @@ def material_payload(spool: dict, preset: dict | None, box_id: int = 0, slot_id:
     return payload
 
 
+GCODE_ROOT = "/mnt/UDISK/printer_data/gcodes/"   # where the K2 keeps Moonraker's gcodes (printFileName)
+
+
+def color_match_list(mapping: dict[int, int], state: dict | None) -> list[dict]:
+    """{gcode filament index (0-based) -> CFS slot_no} -> the K2's colorMatch list. The K2 matches
+    by gcode tool: filament 1 is "T1A", 2 is "T1B", ... (as Creality Print / OrcaSlicer send it,
+    and as the K2 reports colorMatch back); boxId / materialId say which CFS slot feeds it."""
+    slots = cfs_materials(state)
+    out = []
+    for index in sorted(mapping):
+        slot = slots.get(int(mapping[index]))
+        if slot is None:
+            raise ValueError(f"the printer doesn't report CFS slot {mapping[index]}")
+        out.append({"id": "T1" + chr(ord("A") + int(index)), "type": slot["type"],
+                    "color": to_creality_colour(slot["colour_hex"]),
+                    "boxId": int(slot["box_id"]), "materialId": int(slot["slot_id"])})
+    return out
+
+
 def _default_connect(uri: str, timeout: float):
     from websockets.sync.client import connect
 
@@ -238,6 +257,18 @@ class CrealityLink:
             "sent": payload,
             "printer_reports": after,
         }
+
+    def start_multicolour(self, path: str, mapping: dict[int, int]) -> list[dict]:
+        """Start a gcode file (path under gcodes/) with each filament fed from the chosen CFS slot,
+        the way Creality Print / OrcaSlicer do it: colorMatch, then multiColorPrint. A plain
+        Moonraker print/start has no mapping, so the K2 printed every colour from one slot."""
+        items = color_match_list(mapping, self.state(max_age=10))
+        full = GCODE_ROOT + path.lstrip("/")
+        self._exchange([
+            {"method": "set", "params": {"colorMatch": {"path": full, "list": items}}},
+            {"method": "set", "params": {"multiColorPrint": {"gcode": full, "enableSelfTest": 0}}},
+        ], None, 1.5)
+        return items
 
     def set_cfs_material(self, slot_no: int, spool: dict, preset: dict | None) -> dict:
         """Write the spool's filament to CFS slot slot_no (1..16) and read it back."""
