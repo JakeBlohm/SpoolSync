@@ -240,8 +240,33 @@ def info_text(base: str) -> str:
     return f"sync_info = create\nuser_id = \nsetting_id = \nbase_id = \nupdated_time = {int(time.time())}\n"
 
 
-def build(conn: sqlite3.Connection) -> dict:
-    """Every SpoolSync profile Orca should have, with a version hash the sync script compares."""
+def _int0(v) -> int:
+    try:
+        return int(float((v or ["0"])[0]))
+    except (TypeError, ValueError, IndexError):
+        return 0
+
+
+def share_temp_range(profiles: list[dict]) -> None:
+    """Widen every profile's "Recommended nozzle temperature" range to cover every profile's print
+    temperature. Orca refuses to slice two filaments together unless each one's nozzle temperature
+    is inside the other's range (PLA 220 vs PETG 250 = "Selected nozzle temperatures are
+    incompatible"), and the range does nothing else - the print temperatures stay as they are.
+    Settings -> OrcaSlicer -> "Let any SpoolSync filaments print together" turns this off."""
+    temps = [t for t in (_int0(p.get("nozzle_temperature")) for p in profiles) if t > 0]
+    if len(temps) < 2:
+        return
+    lo, hi = min(temps), max(temps)
+    for p in profiles:
+        own_lo = _int0(p.get("nozzle_temperature_range_low")) or lo
+        own_hi = _int0(p.get("nozzle_temperature_range_high")) or hi
+        p["nozzle_temperature_range_low"] = _s(min(own_lo, lo))
+        p["nozzle_temperature_range_high"] = _s(max(own_hi, hi))
+
+
+def build(conn: sqlite3.Connection, mix_temps: bool = True) -> dict:
+    """Every SpoolSync profile Orca should have, with a version hash the sync script compares.
+    mix_temps: share one recommended nozzle range so any of them slice together (share_temp_range)."""
     presets = {p["id"]: p for p in inventory.list_presets(conn)}
     groups: dict[tuple, dict] = {}
     for s in inventory.list_spools(conn):
@@ -273,6 +298,8 @@ def build(conn: sqlite3.Connection) -> dict:
 
     # No fixed "Loaded spool" / "CFS 1A" profiles any more (owner, 29 Nov): Load AMS puts each
     # slot's own spool profile into the project directly.
+    if mix_temps:
+        share_temp_range(profiles)
 
     files = []
     for p in profiles:
@@ -284,11 +311,11 @@ def build(conn: sqlite3.Connection) -> dict:
             "spool_profile": spool_profile}
 
 
-def lane_data(conn: sqlite3.Connection) -> dict:
+def lane_data(conn: sqlite3.Connection, mix_temps: bool = True) -> dict:
     """What Orca's Load AMS button reads (Moonraker `lane_data` namespace): one lane per slot.
     With a CFS connected: lane 0..3 = 1A..1D (more units follow); without one: lane 0 = the spool
     on the external holder. Each lane names the exact SpoolSync profile via its filament_id."""
-    built = build(conn)
+    built = build(conn, mix_temps)
     by_name = {f["name"]: f["json"] for f in built["profiles"]}
     spool_profile = built["spool_profile"]
 

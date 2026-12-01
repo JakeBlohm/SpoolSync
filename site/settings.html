@@ -102,6 +102,11 @@
         <div class="code-row"><code id="orca-check-line">"C:\Windows\System32\cmd.exe" /d /c if not exist "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd" (exit 0) else "%LOCALAPPDATA%\SpoolSync\spoolsync-check.cmd"</code><button class="btn small" type="button" id="orca-check-copy">Copy</button></div></li>
     </ol>
     <p class="meta" id="orca-token-note" hidden>SpoolSync has an API token: run <code>$env:SPOOLSYNC_TOKEN = "your token"</code> in the same PowerShell window first.</p>
+    <label class="check-row"><input type="checkbox" id="orca-mix-temps" checked> Let any SpoolSync filaments print together
+      (e.g. PETG as support interface on PLA)</label>
+    <p class="meta">Gives every SpoolSync filament in Orca the same "Recommended nozzle temperature" range, from the lowest to
+      the highest print temperature you have in stock, so Orca doesn't refuse the mix. Print temperatures don't change.
+      <span id="orca-mix-msg"></span></p>
     <p><a class="btn small" href="/api/orca/profiles.zip">Download the profiles as a zip</a> <span class="meta">(by hand: unzip into %APPDATA%\OrcaSlicer\user\default\filament)</span></p>
   </div>
   <div class="card" id="updates-card">

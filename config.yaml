@@ -1,30 +1,32 @@
-demo: true                 # seed demo spools + prints when the database has no spools
+demo: true
 database:
   path: data/spoolsync.db
 printer:
-  adapter: fake            # fake | moonraker | creality_ws
-  host: ""
-  port: 0                  # 0 = auto-probe MOONRAKER_PORTS on first connect
+  adapter: fake
+  host: ''
+  port: 0
   poll_seconds: 5
-  creality_link: auto      # the K2's own Creality link (port 9999): auto = on with moonraker
+  creality_link: auto
   creality_port: 9999
 camera:
-  go2rtc_url: ""           # e.g. http://192.168.1.20:1984/stream.html?src=k2 ; "" = not configured
+  go2rtc_url: ''
 spools:
   low_threshold_g: 100
   archive_at_g: 5
 api:
-  token: ""                # "" = no auth. Else /api/* needs header "Authorization: Bearer <token>"
+  token: ''
 updates:
-  enabled: auto            # Update button in Settings: auto = on unless the fake adapter is used
+  enabled: auto
 files:
-  keep_on_printer: 0   # newest N files stay on the printer, older ones move to SpoolSync (0 = off)
+  keep_on_printer: 0
+orca:
+  mix_temps: true
 orca_proxy:
   enabled: false
-  port80: true   # also answer on port 80 - Orca's Load AMS ignores the :8000 port
+  port80: true
 control:
   enabled: true
-  heater_timeout_min: 30   # heaters set from SpoolSync switch off if no print starts within this
+  heater_timeout_min: 30
   macros:
-    - name: Motors off
-      gcode: M84
+  - name: Motors off
+    gcode: M84

@@ -7,6 +7,7 @@ Starts the app like web_check.py (demo data), then:
 - editing and saving a preset updates it and never creates a second one
 - adding a preset creates exactly one
 - bulk-selecting spools shows the bar with the right count
+- Settings -> OrcaSlicer "print together" box saves and reloads
 """
 import json
 import sys
@@ -257,6 +258,24 @@ def main() -> int:
                     elif page.locator(".gv-part.skipped", has_text="Peg").count() != 1:
                         problems.append("3D preview: a skipped part isn't shown as skipped")
             page.unroute("**/api/printer")
+
+            # settings: the Orca "print together" box saves straight away and survives a reload
+            page.goto(BASE + "/settings.html", wait_until="networkidle")
+            box = page.locator("#orca-mix-temps")
+            if not box.is_checked():
+                problems.append("Settings: 'Let any SpoolSync filaments print together' isn't on by default")
+            box.uncheck()
+            page.wait_for_timeout(500)
+            if api("/api/settings").get("orca", {}).get("mix_temps") is not False:
+                problems.append("Settings: unticking the Orca print-together box didn't save")
+            page.reload(wait_until="networkidle")
+            page.wait_for_timeout(300)
+            if page.locator("#orca-mix-temps").is_checked():
+                problems.append("Settings: the Orca print-together box comes back ticked after a reload")
+            page.locator("#orca-mix-temps").check()
+            page.wait_for_timeout(500)
+            if api("/api/settings").get("orca", {}).get("mix_temps") is not True:
+                problems.append("Settings: ticking the Orca print-together box again didn't save")
     finally:
         stop_server(proc)
 

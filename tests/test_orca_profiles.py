@@ -311,3 +311,39 @@ def test_settings_page_line_matches_installer(client):
     line = re.search(r"\$Check = '(.+)'", ps1).group(1)
     page = client.get("/settings.html").text
     assert line in page.replace("&quot;", '"')
+
+
+def _ranges(client):
+    data = client.get("/api/orca/profiles").json()
+    return {x["name"]: x["json"] for x in data["profiles"]}
+
+
+def _compatible(a, b):
+    """Orca's Print::check_multi_filaments_compatibility: each nozzle temp inside the other's range."""
+    ta, tb = int(a["nozzle_temperature"][0]), int(b["nozzle_temperature"][0])
+    return (int(b["nozzle_temperature_range_low"][0]) <= ta <= int(b["nozzle_temperature_range_high"][0])
+            and int(a["nozzle_temperature_range_low"][0]) <= tb <= int(a["nozzle_temperature_range_high"][0]))
+
+
+def test_pla_and_petg_slice_together(client):
+    pla = client.post("/api/presets", json={"name": "Flow PLA", "brand": "Flow", "material": "PLA",
+                                            "nozzle_temp": 200, "bed_temp": 60}).json()
+    petg = client.post("/api/presets", json={"name": "Flow PETG", "brand": "Flow", "material": "PETG",
+                                             "nozzle_temp": 250, "bed_temp": 75}).json()
+    for p in (pla, petg):
+        client.post("/api/spools", json={"preset_id": p["id"], "colour_hex": "#111111", "colour_name": "Black"})
+    profs = _ranges(client)
+    a, b = profs["SS - Black PLA · Flow"], profs["SS - Black PETG · Flow"]
+    assert a["nozzle_temperature"] == ["200"] and b["nozzle_temperature"] == ["250"]  # print temps untouched
+    assert _compatible(a, b)
+    assert all(_compatible(x, y) for x in profs.values() for y in profs.values())
+    for x in profs.values():  # still a valid range (Orca: low < high)
+        assert int(x["nozzle_temperature_range_low"][0]) < int(x["nozzle_temperature_range_high"][0])
+
+    # Settings -> OrcaSlicer: turned off, each profile keeps its own +-20 range again
+    assert client.put("/api/settings", json={"orca": {"mix_temps": False}}).json()["saved"]
+    assert client.get("/api/settings").json()["orca"]["mix_temps"] is False
+    profs = _ranges(client)
+    a, b = profs["SS - Black PLA · Flow"], profs["SS - Black PETG · Flow"]
+    assert a["nozzle_temperature_range_low"] == ["180"] and a["nozzle_temperature_range_high"] == ["220"]
+    assert not _compatible(a, b)

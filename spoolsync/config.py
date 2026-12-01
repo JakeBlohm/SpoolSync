@@ -37,6 +37,9 @@ DEFAULTS = {
     "files": {
         "keep_on_printer": 0,   # newest N gcode files stay on the printer, older ones move to SpoolSync (0 = off)
     },
+    "orca": {
+        "mix_temps": True,   # one shared recommended nozzle range, so any SpoolSync filaments slice together
+    },
     "orca_proxy": {
         "enabled": False,
         "port80": True,   # also listen on port 80 - Orca's Load AMS ignores the :8000 port

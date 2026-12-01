@@ -27,6 +27,27 @@
     } catch (err) {
       SS.showError(err.message);
     }
+    initMixTemps();
+  }
+  async function initMixTemps() {
+    const box = $("orca-mix-temps");
+    const msg = $("orca-mix-msg");
+    if (!box) return;
+    try {
+      const cfg = await SS.api("/api/settings");
+      box.checked = !(cfg && cfg.orca && cfg.orca.mix_temps === false);
+    } catch (err) {
+      SS.showError(err.message);
+    }
+    box.addEventListener("change", async () => {
+      try {
+        await SS.api("/api/settings", { method: "PUT", body: { orca: { mix_temps: box.checked } } });
+        msg.textContent = "Saved - Orca gets it with the next filament sync (then restart Orca).";
+      } catch (err) {
+        box.checked = !box.checked;
+        SS.showError(err.message);
+      }
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

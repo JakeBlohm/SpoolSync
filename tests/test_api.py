@@ -354,7 +354,7 @@ def test_patch_preset_codes_unknown(client):
 def test_settings_get_put(client):
     r = client.get("/api/settings")
     assert r.status_code == 200
-    assert set(r.json().keys()) == {"printer", "camera", "spools", "api", "files"}
+    assert set(r.json().keys()) == {"printer", "camera", "spools", "api", "files", "orca"}
 
     r = client.put("/api/settings", json={"printer": {"poll_seconds": 1234}})
     assert r.status_code == 200

@@ -849,8 +849,9 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None, link: bool = True)
     }
 
 
-_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api", "files")
+_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api", "files", "orca")
 _SETTINGS_ALLOWED = {
+    "orca": {"mix_temps"},
     "files": {"keep_on_printer"},
     "printer": {"adapter", "host", "port", "poll_seconds"},
     "camera": {"go2rtc_url"},
@@ -2128,22 +2129,26 @@ def catalog_lines(request: Request, q: str = Query("")) -> list[dict]:
 
 # ---- OrcaSlicer filament profiles + PC tools -------------------------------------------------
 
+def _orca_mix_temps(request: Request) -> bool:
+    return bool(request.app.state.cfg.get("orca", {}).get("mix_temps", True))
+
+
 @router.get("/orca/profiles")
-def orca_profiles(conn=Depends(get_conn)) -> dict:
+def orca_profiles(request: Request, conn=Depends(get_conn)) -> dict:
     from . import orca
 
-    return orca.build(conn)
+    return orca.build(conn, _orca_mix_temps(request))
 
 
 @router.get("/orca/profiles.zip")
-def orca_profiles_zip(conn=Depends(get_conn)):
+def orca_profiles_zip(request: Request, conn=Depends(get_conn)):
     import io as _io
     import json as _json
     import zipfile
     from fastapi.responses import Response
     from . import orca
 
-    data = orca.build(conn)
+    data = orca.build(conn, _orca_mix_temps(request))
     buf = _io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for p in data["profiles"]:

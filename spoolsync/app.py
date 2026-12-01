@@ -370,7 +370,7 @@ def create_app(config_path=None) -> FastAPI:
 
             conn = db_connect(app.state.db_path)
             try:
-                return orca.lane_data(conn)
+                return orca.lane_data(conn, bool(app.state.cfg.get("orca", {}).get("mix_temps", True)))
             finally:
                 conn.close()
 
