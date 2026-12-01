@@ -1,5 +1,18 @@
 // Shared helpers for every page. Exposes window.SS.
 window.SS = {
+  // the /ws hello carries the server's build: a page left open across an update reloads itself
+  // so its JS matches the server (else e.g. a new toolhead state showed as "undefined")
+  noteServerBuild(data) {
+    let msg = null;
+    try { msg = typeof data === "string" ? JSON.parse(data) : data; } catch (e) { return false; }
+    if (!msg || msg.type !== "hello" || !msg.build) return false;
+    if (window.__ssBuild && window.__ssBuild !== msg.build) {
+      location.reload();
+    }
+    window.__ssBuild = msg.build;
+    return true;
+  },
+
   async api(path, options = {}) {
     const headers = { "Content-Type": "application/json" };
     const token = localStorage.getItem("spoolsync_token");
