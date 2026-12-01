@@ -308,6 +308,31 @@
     if (live && following && lastJob) followJob(lastJob); else scrub();
   });
 
+  // Model only: hide the purge line, prime tower, skirt/brim and supports (remembered per browser).
+  let modelOnly = false;
+  try { modelOnly = localStorage.getItem("spoolsync_model_only") === "1"; } catch (e) { /* private mode */ }
+  function showModelOnly() {
+    $("gv-model").setAttribute("aria-pressed", modelOnly ? "true" : "false");
+    view.setModelOnly(modelOnly);
+  }
+  showModelOnly();
+  $("gv-model").addEventListener("click", () => {
+    modelOnly = !modelOnly;
+    try { localStorage.setItem("spoolsync_model_only", modelOnly ? "1" : "0"); } catch (e) { /* private mode */ }
+    showModelOnly();
+  });
+
+  // The top bar wraps on a phone: keep the legend and the Parts panel just below it.
+  const topBar = document.querySelector(".gv-top");
+  function placeBelowTop() {
+    const y = Math.round(topBar.getBoundingClientRect().height) + 4;
+    $("gv-legend").style.top = y + "px";
+    if (window.innerWidth > 600) $("gv-parts").style.top = y + "px";
+  }
+  placeBelowTop();
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(placeBelowTop).observe(topBar);
+  window.addEventListener("resize", placeBelowTop);
+
   function detach() {
     if (live && following) {
       following = false;

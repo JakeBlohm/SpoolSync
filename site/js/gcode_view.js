@@ -18,9 +18,17 @@
   uniform vec4 tint;                   // a > 0: draw everything in this colour
   uniform uint excl[8];                // bit per part: skipped (Klipper exclude_object)
   uniform uint selected;               // highlighted part (0 = none)
+  uniform uint hideFeat[8];            // "Model only": bit per feature to leave out
+  uniform int hideNoPart;              // ... and segments outside every labelled part
+  uniform int hideOn;
   out vec3 vCol; out float vSide; out vec3 vN; out vec3 vV;
   flat out int vFlag;                  // 0 normal, 1 skipped part, 2 selected part
   void main() {
+    if (hideOn == 1 && (((hideFeat[attr.y >> 5u] >> (attr.y & 31u)) & 1u) == 1u || (hideNoPart == 1 && attr.z == 0u))) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // outside the view: not drawn
+      vCol = vec3(0.0); vSide = 0.0; vN = vec3(0.0); vV = vec3(0.0); vFlag = 0;
+      return;
+    }
     vec3 d = b - a;
     float len = length(d);
     vec3 dir = len > 1e-6 ? d / len : vec3(1.0, 0.0, 0.0);
@@ -142,7 +150,7 @@
     const prog = compile(gl, VS, FS);
     const lineProg = compile(gl, LINE_VS, LINE_FS);
     const U = {};
-    ["viewProj", "eye", "radius", "mode", "palette", "tint", "alpha", "excl", "selected"].forEach((k) => (U[k] = gl.getUniformLocation(prog, k)));
+    ["viewProj", "eye", "radius", "mode", "palette", "tint", "alpha", "excl", "selected", "hideFeat", "hideNoPart", "hideOn"].forEach((k) => (U[k] = gl.getUniformLocation(prog, k)));
     const LU = { viewProj: gl.getUniformLocation(lineProg, "viewProj"), col: gl.getUniformLocation(lineProg, "col") };
 
     const quad = gl.createBuffer();
@@ -177,6 +185,9 @@
       palette: new Float32Array(64 * 3),
       marker: null,
       excl: new Uint32Array(8),
+      hideFeat: new Uint32Array(8),
+      hideNoPart: 0,
+      modelOnly: false,
       selected: 0,
       onPick: null,
       yaw: -Math.PI / 4, pitch: 0.62, dist: 300, target: [0, 0, 0],
@@ -243,6 +254,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, attrBuf);
       gl.bufferData(gl.ARRAY_BUFFER, data ? data.attr : new Uint8Array(4), gl.STATIC_DRAW);
       st.model = modelBounds(data);
+      computeHide();
       setPalette();
       buildBed();
       view("iso");
@@ -256,6 +268,23 @@
     }
 
     function setMode(mode) { st.mode = mode === "feature" ? 1 : 0; redraw(); }
+
+    // "Model only": leave out what isn't the model - start gcode / purge line, prime tower, wipes, skirt, brim,
+    // supports - by the file's ;TYPE: names, and (when the file labels its parts) anything outside a part.
+    const NOT_MODEL = /skirt|brim|prime|tower|wipe|purge|support|custom/i;
+    function computeHide() {
+      const d = st.data;
+      st.hideFeat.fill(0);
+      st.hideNoPart = 0;
+      if (!d) return;
+      const feats = d.features || [];
+      feats.forEach((name, i) => {
+        if (i >= 256) return;
+        if (NOT_MODEL.test(name) || (i === 0 && feats.length > 1)) st.hideFeat[i >> 5] |= 1 << (i & 31);
+      });
+      st.hideNoPart = d.objects && d.objects.length > 1 ? 1 : 0;
+    }
+    function setModelOnly(on) { st.modelOnly = !!on; redraw(); }
 
     // Parts (indexes into data.objects): which are skipped, which one is highlighted.
     function setParts(excluded, selected) {
@@ -384,6 +413,9 @@
       gl.uniform1f(U.alpha, 1);
       gl.uniform1uiv(U.excl, st.excl);
       gl.uniform1ui(U.selected, st.selected);
+      gl.uniform1uiv(U.hideFeat, st.hideFeat);
+      gl.uniform1i(U.hideNoPart, st.hideNoPart);
+      gl.uniform1i(U.hideOn, st.modelOnly ? 1 : 0);
       if (st.end > 0) {
         bindSegs(segVao, posBuf, attrBuf, 0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.end);
@@ -392,10 +424,12 @@
         gl.uniform1f(U.radius, 0.9);
         gl.uniform4f(U.tint, 1, 1, 1, 1);
         gl.uniform1ui(U.selected, 0);
+        gl.uniform1i(U.hideOn, 0);
         bindSegs(markVao, markPos, markAttr, 0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
         gl.uniform1f(U.radius, st.radius);
         gl.uniform1ui(U.selected, st.selected);
+        gl.uniform1i(U.hideOn, st.modelOnly ? 1 : 0);
       }
       if (st.ghostTo > st.end) {
         gl.enable(gl.BLEND);
@@ -488,7 +522,7 @@
     redraw();
     function onPick(fn) { st.onPick = fn; }
 
-    return { setData, setRange, setMode, setMarker, setParts, pick, onPick, view, redraw, destroy, featureColour,
+    return { setData, setRange, setMode, setMarker, setParts, setModelOnly, pick, onPick, view, redraw, destroy, featureColour,
       state: st };
   }
 

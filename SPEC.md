@@ -1379,3 +1379,7 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
 - 19b Hologram toggle (1 Dec): "Hologram" button in the 3D view shows/hides the see-through rest of the print above
   the current point (live: what's still to print; file: above the sliders). Remembered per browser, separately for
   live (default on) and file previews (default off).
+- 19c Model only (1 Dec): "Model only" button hides what isn't the model: segments whose `;TYPE:` matches
+  skirt/brim/prime/tower/wipe/purge/support/custom, moves before the first `;TYPE:` (start gcode, purge line), and,
+  when the file labels its parts, anything outside a part. Done in the vertex shader (no re-upload); the nozzle
+  marker and bed stay. Remembered per browser. The top bar wraps on phones; legend and Parts sit below it.

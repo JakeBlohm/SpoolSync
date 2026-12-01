@@ -621,3 +621,4 @@ body.gv-page { margin: 0; background: #111317; overflow: hidden; height: 100vh; 
 .colour-row { display: flex; gap: 10px; align-items: flex-start; }
 .colour-row .ps-dot { flex: 0 0 auto; margin-top: 4px; }
 .gv-toggle[aria-pressed="true"] { background: var(--accent); color: #071316; border-color: var(--accent); }
+.gv-top .live-actions { flex-wrap: wrap; justify-content: flex-end; }
