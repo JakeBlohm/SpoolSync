@@ -473,7 +473,8 @@
     return slot.in_toolhead || slot.toolhead_state === "loaded" ? " in-toolhead" : "";
   }
   function toolheadBadge(slot, kind) {
-    const text = TOOLHEAD[slot.toolhead_state] || (slot.in_toolhead ? "Loaded" : "");
+    const text = TOOLHEAD[slot.toolhead_state] || (slot.toolhead_state ? SS.cap(slot.toolhead_state) + "…" : "") ||
+      (slot.in_toolhead ? "Loaded" : "");
     if (!text) return SS.el("span", { class: "slot-kind" }, kind);
     return SS.el("span", { class: "badge badge-loaded" + (slot.toolhead_state === "loaded" || slot.in_toolhead ? "" : " busy"),
       title: "What the K2 reports for the nozzle" }, text);
@@ -667,6 +668,7 @@
       ws = new WebSocket(protocol + location.host + (token ? "/ws?token=" + encodeURIComponent(token) : "/ws"));
       ws.onopen = () => stopPolling();
       ws.onmessage = (event) => {
+        if (SS.noteServerBuild(event.data)) return;
         if (event.data !== "hello") debounce(load, 300);
       };
       ws.onclose = () => {

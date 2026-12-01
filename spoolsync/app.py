@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,6 +17,9 @@ from .db import connect as db_connect, migrate as db_migrate
 from .events import EventBus
 
 from spoolsync import api
+
+# changes on every start (an update restarts the server): pages reload when it differs
+SERVER_BUILD = str(int(time.time()))
 
 
 class WsHub:
@@ -341,7 +345,9 @@ def create_app(config_path=None) -> FastAPI:
         queue: asyncio.Queue = asyncio.Queue()
         app.state.hub.queues.add(queue)
         async def sender():
-            await websocket.send_json({"type": "hello"})
+            # build: open pages reload themselves when the server was updated / restarted, so
+            # their JS never lags the server (a Live page showed "undefined" for a new state)
+            await websocket.send_json({"type": "hello", "build": SERVER_BUILD})
             while True:
                 await websocket.send_json(await queue.get())
 

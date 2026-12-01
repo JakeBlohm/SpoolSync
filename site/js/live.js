@@ -35,7 +35,7 @@
       (spool ? "" : " empty") + (spool && spool.low ? " low" : "") });
     const head = SS.el("div", { class: "live-tile-head" });
     head.append(SS.el("span", { class: "live-slot" }, title));
-    if (th) head.append(SS.el("span", { class: "live-state" + (busy ? " busy" : "") }, TOOLHEAD[th]));
+    if (th) head.append(SS.el("span", { class: "live-state" + (busy ? " busy" : "") }, TOOLHEAD[th] || SS.cap(th) + "…"));
     t.append(head, spoolDisc(spool));
     if (spool) {
       const colour = SS.spoolColourName(spool) || "";
@@ -132,7 +132,7 @@
       const token = localStorage.getItem("spoolsync_token");
       const ws = new WebSocket(protocol + location.host + (token ? "/ws?token=" + encodeURIComponent(token) : "/ws"));
       ws.onmessage = (ev) => {
-        if (ev.data === "hello") return;
+        if (ev.data === "hello" || SS.noteServerBuild(ev.data)) return;
         clearTimeout(debounce);
         debounce = setTimeout(load, 300);
       };

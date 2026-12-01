@@ -28,7 +28,9 @@ def test_websocket_sends_hello_first(demo_client):
     with demo_client.websocket_connect("/ws") as ws:
         message = ws.receive_json()
 
-    assert message == {"type": "hello"}
+    # the build lets a page left open across an update reload itself (Live showed "undefined")
+    from spoolsync.app import SERVER_BUILD
+    assert message == {"type": "hello", "build": SERVER_BUILD}
 
 
 def test_token_config_still_allows_health(tmp_path):
@@ -97,7 +99,7 @@ def test_websocket_without_token_configured(tmp_path):
     app = _make_ws_app(tmp_path, "")
     with TestClient(app) as client:
         with client.websocket_connect("/ws") as ws:
-            assert ws.receive_json() == {"type": "hello"}
+            assert ws.receive_json() ["type"] == "hello"
 
 
 def test_websocket_requires_token_when_configured(tmp_path):
@@ -113,4 +115,4 @@ def test_websocket_accepts_correct_token(tmp_path):
     app = _make_ws_app(tmp_path, "secret")
     with TestClient(app) as client:
         with client.websocket_connect("/ws?token=secret") as ws:
-            assert ws.receive_json() == {"type": "hello"}
+            assert ws.receive_json() ["type"] == "hello"
