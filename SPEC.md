@@ -1434,3 +1434,10 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   boot = empty list + new cursor (no replay). `POST /api/notifications/test`. Config section `notify` (each kind
   on/off, cancelled off by default), edited on Settings > Phone notifications (saves at once).
 - The phone app polls it from a foreground service and shows Android notifications (tap opens the `url` page).
+
+## 24. Camera on the LAN address (3 Dec 2026, Claude in chat)
+
+- `spoolsync/rtc_proxy.py`: SpoolSync answers `/rtc/*` itself (WebSocket + GET) by forwarding to go2rtc at
+  `camera.go2rtc_local` (default `http://127.0.0.1:1984`, same CT; go2rtc lets localhost in without its
+  password). Only when `camera.go2rtc_url` is a `/rtc/...` path. Before this `/rtc` existed only behind Caddy on
+  spool.branchlab, so the camera was blank on `http://192.168.178.54:8000` (the phone app's address).

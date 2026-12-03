@@ -424,6 +424,11 @@ def create_app(config_path=None) -> FastAPI:
         text = text.replace("__SERVER__", str(request.base_url).rstrip("/"))
         return PlainTextResponse(text)
 
+    # camera through SpoolSync when opened by its LAN address (phone app); Caddy serves /rtc on the public site
+    from . import rtc_proxy
+
+    rtc_proxy.install(app, lambda: app.state.cfg)
+
     app.mount(
         "/",
         StaticFiles(directory=Path(__file__).resolve().parent.parent / "site", html=True),
