@@ -67,7 +67,15 @@ private const val CLOSE_DIALOG_JS =
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebAppScreen(context: Context, tags: StateFlow<Tag?>, versionName: String, reloadKey: Int, onSettingsSaved: () -> Unit) {
+fun WebAppScreen(
+    context: Context,
+    tags: StateFlow<Tag?>,
+    versionName: String,
+    reloadKey: Int,
+    openUrl: String?,
+    onOpened: () -> Unit,
+    onSettingsSaved: () -> Unit
+) {
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -187,6 +195,15 @@ fun WebAppScreen(context: Context, tags: StateFlow<Tag?>, versionName: String, r
             },
             update = { }
         )
+
+        // a tapped notification
+        LaunchedEffect(openUrl, webView) {
+            val url = openUrl ?: return@LaunchedEffect
+            val view = webView ?: return@LaunchedEffect
+            overlay = null
+            view.loadUrl(url)
+            onOpened()
+        }
 
         LaunchedEffect(reloadKey) {
             if (reloadKey > 0) webView?.loadUrl(Prefs.webUrl(context).trim().trimEnd('/'))

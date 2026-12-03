@@ -9,7 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import com.spoolsync.app.NotifyService
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +94,37 @@ fun SettingsScreen(context: Context, onSaved: () -> Unit = {}) {
             },
             modifier = Modifier.fillMaxWidth()
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        val notifyState = remember { mutableStateOf(Prefs.notifications(context)) }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Phone notifications (print done or failed, spool low, CFS stuck)", modifier = Modifier.weight(1f))
+            Switch(
+                checked = notifyState.value,
+                onCheckedChange = {
+                    notifyState.value = it
+                    Prefs.setNotifications(context, it)
+                    NotifyService.sync(context)
+                }
+            )
+        }
+        Text("Which alerts are sent is set on the web app under Settings > Phone notifications. They arrive while the phone can reach the server (home Wi-Fi or Tailscale).")
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + context.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Let alerts through battery saver")
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 

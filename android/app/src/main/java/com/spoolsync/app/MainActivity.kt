@@ -1,6 +1,9 @@
 package com.spoolsync.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Bundle
@@ -25,11 +28,16 @@ class MainActivity : ComponentActivity() {
     val tags = MutableStateFlow<Tag?>(null)
     private val connected = mutableStateOf(false)
     private val reloadKey = mutableIntStateOf(0)
+    private val openUrl = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         connected.value = Prefs.url(this).isNotBlank()
         handleConnectIntent(intent)
+        handleOpenIntent(intent)
+        NotifyService.createChannels(this)
+        askNotificationPermission()
+        NotifyService.sync(this)
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         } catch (e: Exception) {
@@ -39,11 +47,16 @@ class MainActivity : ComponentActivity() {
             SpoolSyncTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     if (connected.value) {
-                        WebAppScreen(this, tags, versionName, reloadKey.intValue) { reloadKey.intValue += 1 }
+                        WebAppScreen(this, tags, versionName, reloadKey.intValue, openUrl.value,
+                            onOpened = { openUrl.value = null }) {
+                            reloadKey.intValue += 1
+                            NotifyService.sync(this@MainActivity)
+                        }
                     } else {
                         Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
                             SettingsScreen(this@MainActivity) {
                                 connected.value = Prefs.url(this@MainActivity).isNotBlank()
+                                NotifyService.sync(this@MainActivity)
                             }
                         }
                     }
@@ -70,6 +83,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleConnectIntent(intent)
+        handleOpenIntent(intent)
+    }
+
+    /** A tapped notification: open its page. */
+    private fun handleOpenIntent(intent: Intent?) {
+        val url = intent?.getStringExtra(EXTRA_OPEN_URL) ?: return
+        intent.removeExtra(EXTRA_OPEN_URL)
+        openUrl.value = url
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && Prefs.notifications(this) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
     }
 
     private fun handleConnectIntent(intent: Intent?) {
@@ -79,5 +108,10 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Connected to ${result.first}", Toast.LENGTH_SHORT).show()
         connected.value = true
         reloadKey.intValue += 1
+        NotifyService.sync(this)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_URL = "open_url"
     }
 }

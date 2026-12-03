@@ -26,6 +26,13 @@ object Prefs {
     fun webUrl(context: Context): String =
         get(context).getString(KEY_WEB_URL, "")?.takeIf { it.isNotBlank() } ?: url(context)
 
+    /** Phone notifications (NotifyService). On unless switched off in the app's settings. */
+    fun notifications(context: Context): Boolean = get(context).getBoolean("notifications", true)
+
+    fun setNotifications(context: Context, on: Boolean) {
+        get(context).edit().putBoolean("notifications", on).apply()
+    }
+
     fun saveWebUrl(context: Context, value: String) {
         get(context).edit()
             .putString(KEY_WEB_URL, value)
