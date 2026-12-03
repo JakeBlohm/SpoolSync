@@ -70,14 +70,16 @@ fun tagWrittenScript(spoolId: Int): String =
 
 /** True if [url] is on the same server as [base], so it opens inside the app rather than in the browser. */
 fun sameServer(base: String, url: String): Boolean {
-    fun origin(u: String): String? = try {
-        val uri = java.net.URI(u.trim())
-        val scheme = uri.scheme?.lowercase() ?: return null
-        val host = uri.host?.lowercase() ?: return null
-        val port = if (uri.port == -1) (if (scheme == "https") 443 else 80) else uri.port
-        "$scheme://$host:$port"
-    } catch (e: Exception) {
-        null
+    fun origin(u: String): String? {
+        return try {
+            val uri = java.net.URI(u.trim())
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host?.lowercase() ?: return null
+            val port = if (uri.port == -1) (if (scheme == "https") 443 else 80) else uri.port
+            "$scheme://$host:$port"
+        } catch (e: Exception) {
+            null
+        }
     }
     val a = origin(base) ?: return false
     return a == origin(url)
