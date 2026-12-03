@@ -219,6 +219,44 @@ def main() -> int:
                 if not back["spool"] or back["spool"]["id"] != sid:
                     problems.append("dragging a spool onto a CFS slot didn't put it there")
 
+                # one place per spool: drag a stored spool onto a taken CFS slot -> they swap;
+                # the tile dialog's Location list offers the CFS, and Move into it swaps back
+                import time as _time
+                req = lambda path, body: json.load(urllib.request.urlopen(urllib.request.Request(
+                    BASE + path, data=json.dumps(body).encode(), method="POST",
+                    headers={"Content-Type": "application/json"})))
+                gname = "Flow box %d" % _time.time()
+                group = req("/api/storage/groups", {"name": gname, "slots": 2, "protection": "container"})
+                other = next(x for x in api("/api/spools") if x["place"]["kind"] in ("none", "printer")
+                             and not x["archived"])
+                req("/api/spools/%d/move" % other["id"], {"slot_id": group["slots"][0]["id"]})
+                page.reload(wait_until="networkidle")
+                page.wait_for_timeout(800)
+                box_tile = page.locator("section.card", has_text=gname).first.locator(".slot-tile").first
+                drag_to(box_tile, cfs_tiles().nth(n))
+                in_cfs = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
+                stored = [s for g in api("/api/storage")["groups"] if g["name"] == gname for s in g["slots"]][0]
+                if not in_cfs["spool"] or in_cfs["spool"]["id"] != other["id"]:
+                    problems.append("dragging a stored spool onto a taken CFS slot didn't put it there")
+                if not stored["spool"] or stored["spool"]["id"] != sid:
+                    problems.append("dragging onto a taken CFS slot didn't swap the old spool into storage "
+                                    f"(storage now {stored['spool'] and stored['spool']['id']})")
+                page.locator("section.card", has_text=gname).first.locator(".slot-tile").first.click()
+                loc = page.locator("#move-place select").first
+                if not any(o.startswith("CFS") for o in loc.locator("option").all_inner_texts()):
+                    problems.append("the Location list in the move dialog has no CFS")
+                else:
+                    loc.select_option("cfs")
+                    page.locator("#move-place select").nth(1).select_option("c:%d" % before["slot_no"])
+                    page.locator("#tile-form button[type=submit]").first.click()
+                    page.wait_for_timeout(1000)
+                    back = next(x for x in api("/api/slots") if x["slot_no"] == before["slot_no"])
+                    if not back["spool"] or back["spool"]["id"] != sid:
+                        problems.append("Move to a CFS slot didn't put the spool there")
+                    places = {x["id"]: x["place"]["kind"] for x in api("/api/spools")}
+                    if places.get(other["id"]) != "storage":
+                        problems.append("Move to a taken CFS slot didn't swap the other spool into storage")
+
             # 3D preview, live: tap a part in 3D, Skip -> confirm sends the printer's name (demo file's Peg)
             size = len(urllib.request.urlopen(BASE + "/api/files/download?path=demo_two_colour_box.gcode").read())
             job = {"name": "demo_two_colour_box", "path": "demo_two_colour_box.gcode", "progress": 0.6,

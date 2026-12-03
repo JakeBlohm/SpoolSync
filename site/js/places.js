@@ -115,13 +115,15 @@
     });
   };
 
-  // Two-step place chooser: first Location (Unplaced / groups / standalone slots), then - only
-  // for a group with slots - a second dropdown for the slot. current = spool.place (or null).
+  // Two-step place chooser: first Location (Unplaced / CFS / groups / standalone slots), then -
+  // for the CFS or a group with slots - a second dropdown for the slot. current = spool.place (or null).
   // Returns {element, value()} where value() is the body for POST /api/spools/{id}/move:
-  // {slot_id} | {slot_id: null, group_id} (slotless group) | {slot_id: null} (unplaced).
+  // {slot_id} | {slot_id: null, group_id} (slotless group) | {slot_id: null, cfs_slot} (a CFS
+  // slot, swaps with its spool) | {slot_id: null} (unplaced).
   SS.placeSelect = function (storage, current, spoolId) {
     const groups = (storage && storage.groups) || [];
     const standalone = (storage && storage.standalone) || [];
+    const cfs = (storage && storage.cfs) || []; // the printer's CFS slots: {slot_no, label, spool}
     const wrap = SS.el("div", { class: "place-select" });
     const locLabel = SS.el("label", {}, "Location");
     const loc = SS.el("select", {});
@@ -137,6 +139,10 @@
     }
 
     loc.append(SS.el("option", { value: "none" }, "Unplaced"));
+    if (cfs.length) {
+      const free = cfs.filter((s) => !s.spool).length;
+      loc.append(SS.el("option", { value: "cfs" }, "CFS - " + free + " of " + cfs.length + " free"));
+    }
     groups.forEach((g) => {
       const n = (g.slots || []).length;
       const extra = g.slotless ? n + " spool(s)" : (g.slots || []).filter((s) => !s.spool).length + " of " + n + " free";
@@ -160,28 +166,48 @@
       if (pick) slot.value = String(pick);
     }
 
-    function sync(selectedSlotId) {
+    function fillCfs(selectedNo) {
+      while (slot.firstChild) slot.removeChild(slot.firstChild);
+      cfs.forEach((s) => {
+        slot.append(SS.el("option", { value: "c:" + s.slot_no }, (s.label || "CFS " + s.slot_no) + " - " + occupantText(s)));
+      });
+      const firstEmpty = cfs.find((s) => !s.spool || s.spool.id === spoolId);
+      const pick = selectedNo || (firstEmpty && firstEmpty.slot_no);
+      if (pick) slot.value = "c:" + pick;
+    }
+
+    function sync(selected) {
       const v = loc.value;
+      if (v === "cfs") {
+        slotLabel.hidden = false;
+        fillCfs(selected);
+        return;
+      }
       const g = v.startsWith("g:") ? groupById(Number(v.slice(2))) : null;
       slotLabel.hidden = !(g && !g.slotless);
-      if (g && !g.slotless) fillSlots(g, selectedSlotId);
+      if (g && !g.slotless) fillSlots(g, selected);
     }
 
     // preselect where the spool is now
     const curSlot = current && current.kind === "storage" ? current.slot_id : null;
-    if (curSlot) {
+    const curCfs = current && current.kind === "cfs" && cfs.length ? current.slot_no : null;
+    if (curCfs) {
+      loc.value = "cfs";
+      sync(curCfs);
+    } else if (curSlot) {
       const inStandalone = standalone.find((s) => s.id === curSlot);
       const inGroup = groups.find((g) => (g.slots || []).some((s) => s.id === curSlot));
       if (inStandalone) loc.value = "s:" + curSlot;
       else if (inGroup) loc.value = "g:" + inGroup.id;
     }
-    sync(curSlot);
+    if (!curCfs) sync(curSlot);
     loc.addEventListener("change", () => sync(null));
 
     return {
       element: wrap,
       value() {
         const v = loc.value;
+        if (v === "cfs") return { slot_id: null, cfs_slot: Number(String(slot.value).slice(2)) || null };
         if (v.startsWith("s:")) return { slot_id: Number(v.slice(2)) };
         if (v.startsWith("g:")) {
           const g = groupById(Number(v.slice(2)));
@@ -193,6 +219,8 @@
       // true if the choice differs from where the spool is now
       changed() {
         const v = this.value();
+        if (v.cfs_slot) return v.cfs_slot !== curCfs;
+        if (curCfs) return true; // in the CFS now, going elsewhere
         if (v.group_id) return !(current && current.kind === "storage" && groupById(v.group_id) &&
           (groupById(v.group_id).slots || []).some((s) => s.id === current.slot_id));
         return (v.slot_id || null) !== (curSlot || null);

@@ -1383,3 +1383,16 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   skirt/brim/prime/tower/wipe/purge/support/custom, moves before the first `;TYPE:` (start gcode, purge line), and,
   when the file labels its parts, anything outside a part. Done in the vertex shader (no re-upload); the nozzle
   marker and bed stay. Remembered per browser. The top bar wraps on phones; legend and Parts sit below it.
+
+## 20. One place per spool (3 Dec 2026, Claude in chat) - beats older sections where they differ
+- A CFS slot (1-16) is a place like a storage slot; a spool is in one place only. Putting a spool in a CFS slot
+  (watcher reads its tag, `PUT /api/slots/{n}`, drag on Storage, `POST /api/spools/{id}/move {cfs_slot}`) takes it
+  out of its storage slot, other CFS slots and the side holder. The spool it replaces swaps into the place the new
+  one came from (storage slot or CFS slot); with nowhere to go it is unplaced and remembered in
+  `slots.left_spool_id`, so the next spool put in that slot (by hand or seen by the printer) still swaps - unless
+  it was put away meanwhile. Moving a CFS spool onto a taken storage slot puts that slot's spool in the CFS slot.
+- `/api/storage` has `cfs` (slots the printer reported: slot_no, label, spool); the place pickers list "CFS" as a
+  location with a slot dropdown. Bulk move to a CFS slot takes one spool.
+- Watcher: an untagged slot that stays present and now shows the picked spool's colour (SpoolSync's CFS sync wrote
+  it) keeps the picked spool instead of re-matching (a non-unique match used to clear it).
+- Startup (`db.connect`) repairs a spool listed in two places: the CFS wins, two CFS slots keep the newest.

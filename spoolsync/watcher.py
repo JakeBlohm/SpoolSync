@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .box import slot_label
+from . import storage
 from .slot_matcher import match_slot
 
 
@@ -21,6 +22,12 @@ class Watcher:
         self.last_snapshot = None
         self._last_published_progress = None
         self._gcode_retries = 0
+
+    def _shows_spool(self, reading, spool_id) -> bool:
+        from .feed import colour_distance
+
+        row = self.conn.execute("SELECT colour_hex FROM spools WHERE id = ?", (spool_id,)).fetchone()
+        return row is not None and colour_distance(row["colour_hex"], reading.colour_hex) < 8
 
     def tick(self):
         snap = self.adapter.get_snapshot()
@@ -42,6 +49,18 @@ class Watcher:
                 continue
 
             spool_id = match_slot(self.conn, reading)
+            if (
+                spool_id is None and row is not None and row["spool_id"] is not None
+                and row["present"] and reading.present and not reading.raw_tag
+                and len(row["tag_seen"] or "") != 40 and self._shows_spool(reading, row["spool_id"])
+            ):
+                # Same untagged spool, the printer now shows its colour: SpoolSync's CFS sync wrote
+                # the picked spool to the slot. Keep it (this used to lose a spool set by hand or by
+                # dragging on the Storage page when the match by type + colour wasn't unique).
+                spool_id = row["spool_id"]
+            if 1 <= reading.slot_no <= 16:
+                # one place per spool: it leaves storage / other slots, the one it replaced swaps out
+                storage.settle_cfs(self.conn, reading.slot_no, spool_id)
             self.conn.execute(
                 "INSERT INTO slots ("
                 "printer_id, slot_no, spool_id, tag_seen, present, material_code, colour_hex, updated_at"

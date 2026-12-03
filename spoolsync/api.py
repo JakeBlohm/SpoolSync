@@ -127,6 +127,7 @@ class StorageSlotPatch(BaseModel):
 class MoveBody(BaseModel):
     slot_id: Optional[int] = None
     group_id: Optional[int] = None
+    cfs_slot: Optional[int] = None  # 1-16: into that CFS slot
 
 
 class LoadBody(BaseModel):
@@ -385,6 +386,7 @@ class BulkBody(BaseModel):
     action: str  # "move" | "archive" | "delete"
     slot_id: Optional[int] = None
     group_id: Optional[int] = None
+    cfs_slot: Optional[int] = None
 
 
 @router.post("/spools/bulk")
@@ -396,7 +398,7 @@ def bulk_spools(body: BulkBody, conn=Depends(get_conn)) -> dict:
         raise HTTPException(400, "no spools chosen")
     if body.action == "move":
         try:
-            moved = storage.bulk_move(conn, ids, body.slot_id, group_id=body.group_id)
+            moved = storage.bulk_move(conn, ids, body.slot_id, group_id=body.group_id, cfs_slot=body.cfs_slot)
         except ValueError as e:
             raise _storage_http_error(e)
         return {"done": moved, "errors": {}}
@@ -423,9 +425,11 @@ def clone_spool(spool_id: int, body: MoveBody | None = None, conn=Depends(get_co
     """A new full spool like this one; optionally put straight into a storage place."""
     _spool_or_404(conn, spool_id)
     new = inventory.clone_spool(conn, spool_id)
-    if body is not None and (body.slot_id is not None or body.group_id is not None):
+    if body is not None and (body.slot_id is not None or body.group_id is not None
+                             or getattr(body, "cfs_slot", None) is not None):
         try:
-            storage.move_spool(conn, new["id"], body.slot_id, group_id=body.group_id)
+            storage.move_spool(conn, new["id"], body.slot_id, group_id=body.group_id,
+                               cfs_slot=getattr(body, "cfs_slot", None))
         except ValueError as e:
             raise _storage_http_error(e)
     return _spool_or_404(conn, new["id"])
@@ -669,9 +673,12 @@ def _get_slot(conn, slot_no: int) -> dict:
 
 
 def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
-    """Say which spool is in a slot. For a CFS slot this keeps what the printer reported
-    (tag/material/colour), so the watcher doesn't see a "new" reading on its next poll and
-    throw the choice away. The spool leaves its storage place (it's in the CFS now)."""
+    """Say which spool is in a slot. A CFS slot is a place like a storage slot: the spool leaves
+    wherever else it was and the one it replaces swaps into that place (storage.set_cfs_spool).
+    Slot 0 (the side holder) is only which spool is feeding."""
+    if 1 <= slot_no <= 16:
+        storage.set_cfs_spool(conn, slot_no, spool_id)
+        return _get_slot(conn, slot_no)
     if spool_id is not None and inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
 
@@ -680,44 +687,25 @@ def _assign_slot(conn, slot_no: int, spool_id: int | None) -> dict:
         "SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?",
         (slot_no,),
     ).fetchone()
-    reported = row is not None and slot_no != 0 and bool(row["tag_seen"])
-    if spool_id is not None:
-        present = 1
-    elif reported:
-        present = 1 if row["present"] else 0  # the printer still says something is there
-    else:
-        present = 0
-
     with conn:
         if row is None:
             conn.execute(
                 "INSERT INTO slots (printer_id, slot_no, spool_id, present, material_code, colour_hex,"
                 " tag_seen, updated_at) VALUES (1, ?, ?, ?, '', '', '', ?)",
-                (slot_no, spool_id, present, now),
-            )
-        elif reported:
-            conn.execute(
-                "UPDATE slots SET spool_id = ?, present = ?, updated_at = ?"
-                " WHERE printer_id = 1 AND slot_no = ?",
-                (spool_id, present, now, slot_no),
+                (slot_no, spool_id, 1 if spool_id is not None else 0, now),
             )
         else:
             conn.execute(
                 "UPDATE slots SET spool_id = ?, present = ?, material_code = '', colour_hex = '',"
                 " tag_seen = '', updated_at = ? WHERE printer_id = 1 AND slot_no = ?",
-                (spool_id, present, now, slot_no),
+                (spool_id, 1 if spool_id is not None else 0, now, slot_no),
             )
-
-        if spool_id is not None:
+        if spool_id is not None:  # on the side holder now, so not in the CFS
             conn.execute(
-                "UPDATE slots SET spool_id = NULL, present = CASE WHEN tag_seen != '' AND slot_no != 0"
-                " THEN present ELSE 0 END, updated_at = ?"
-                " WHERE printer_id = 1 AND spool_id = ? AND slot_no != ?",
+                "UPDATE slots SET spool_id = NULL, present = CASE WHEN tag_seen != '' THEN present ELSE 0 END,"
+                " updated_at = ? WHERE printer_id = 1 AND spool_id = ? AND slot_no != ?",
                 (now, spool_id, slot_no),
             )
-            if slot_no != 0:
-                conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
-                storage._cleanup_slotless(conn)
 
     return _get_slot(conn, slot_no)
 
@@ -1290,7 +1278,7 @@ def _enrich_storage_spools(conn, data: dict) -> dict:
             if slot.get("spool") is not None:
                 slot["spool"] = _spool_with_place(conn, slot["spool"])
 
-    for slot in data.get("standalone", []):
+    for slot in data.get("standalone", []) + data.get("cfs", []):
         if slot.get("spool") is not None:
             slot["spool"] = _spool_with_place(conn, slot["spool"])
 
@@ -1379,7 +1367,8 @@ def delete_storage_slot(slot_id: int, conn=Depends(get_conn)) -> None:
 def move_spool(spool_id: int, body: MoveBody, conn=Depends(get_conn)) -> dict:
     _spool_or_404(conn, spool_id)
     try:
-        result = storage.move_spool(conn, spool_id, body.slot_id, group_id=body.group_id)
+        result = storage.move_spool(conn, spool_id, body.slot_id, group_id=body.group_id,
+                                    cfs_slot=body.cfs_slot)
     except ValueError as e:
         raise _storage_http_error(e)
     return {

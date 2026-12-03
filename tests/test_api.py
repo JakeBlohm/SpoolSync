@@ -760,7 +760,7 @@ def test_mark_spool_dried_unknown(client):
 
 def test_get_storage_direct(conn):
     data = get_storage(conn)
-    assert data == {"groups": [], "standalone": [], "feeding_spool_id": None}
+    assert data == {"groups": [], "standalone": [], "cfs": [], "feeding_spool_id": None}
 
 
 def test_create_storage_group_direct(conn):

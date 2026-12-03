@@ -340,11 +340,6 @@
   }, true);
   document.addEventListener("contextmenu", (event) => { if (drag && drag.active) event.preventDefault(); });
 
-  function cfsSpoolAt(slotNo) {
-    const slot = cfsSlots.find((sl) => sl.slot_no === slotNo);
-    return slot && slot.spool ? slot.spool.id : null;
-  }
-
   function dropSpool(spool, fromCfs, where) {
     const [kind, raw] = String(where || "").split(":");
     const id = Number(raw);
@@ -352,11 +347,8 @@
     const move = (body) => SS.api("/api/spools/" + spool.id + "/move", { method: "POST", body });
     if (kind === "cfs") {
       if (fromCfs === id) return;
-      const other = cfsSpoolAt(id);
-      run(async () => {
-        await putSlot(id, spool.id);
-        if (fromCfs && other && other !== spool.id) await putSlot(fromCfs, other); // swap two CFS slots
-      });
+      // the server swaps: the spool already there goes where this one came from
+      run(() => putSlot(id, spool.id));
     } else if (kind === "slot") {
       run(() => move({ slot_id: id }));
     } else if (kind === "group") {

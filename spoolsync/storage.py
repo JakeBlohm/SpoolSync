@@ -352,7 +352,7 @@ def list_storage(conn: sqlite3.Connection) -> dict:
             f"SELECT {_SLOT_COLS} FROM storage_slots WHERE group_id IS NULL ORDER BY name"
         )
     ]
-    return {"groups": groups, "standalone": standalone, "feeding_spool_id": feeding_id}
+    return {"groups": groups, "standalone": standalone, "cfs": cfs_places(conn), "feeding_spool_id": feeding_id}
 
 
 def _storage_place(conn: sqlite3.Connection, spool_id: int) -> dict | None:
@@ -390,7 +390,7 @@ def place_of(conn: sqlite3.Connection, spool_id: int) -> dict:
         (spool_id,),
     ).fetchone()
     if cfs is not None:
-        return {"kind": "cfs", "label": slot_label(cfs["slot_no"]), "slot_id": None,
+        return {"kind": "cfs", "label": slot_label(cfs["slot_no"]), "slot_id": None, "slot_no": cfs["slot_no"],
                 "protection": "sealed", "feeding": False}
 
     return {"kind": "none", "label": "Unplaced", "slot_id": None, "protection": "exposed", "feeding": False}
@@ -435,18 +435,23 @@ def move_spool(
     slot_id: int | None,
     now: datetime | None = None,
     group_id: int | None = None,
+    cfs_slot: int | None = None,
 ) -> dict:
-    """Move a spool to a storage slot (or a slotless group, or nowhere). Moving into an
-    occupied slot swaps: the other spool goes to this spool's old slot (or unplaced).
-    A feeding spool keeps feeding - it was fed from wherever it physically is."""
+    """Move a spool to a storage slot (or a slotless group, a CFS slot, or nowhere). Moving
+    into an occupied slot swaps: the other spool goes to this spool's old slot or CFS slot
+    (or unplaced). A feeding spool keeps feeding - it was fed from wherever it physically is."""
     if inventory.get_spool(conn, spool_id) is None:
         raise ValueError("spool not found")
+    if cfs_slot is not None:
+        result = set_cfs_spool(conn, cfs_slot, spool_id, now)
+        return {"spool": result["spool"], "swapped": result["swapped"]}
 
     moisture.update_spool(conn, spool_id, now)
 
     with conn:
         current = conn.execute("SELECT id FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone()
         previous_id = current["id"] if current is not None else None
+        previous_cfs = _cfs_slot_of(conn, spool_id) if previous_id is None else None
 
         target_id = _resolve_destination(conn, slot_id, group_id)
         other_id = None
@@ -467,6 +472,10 @@ def move_spool(
             conn.execute(
                 "UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no BETWEEN 1 AND 16"
                 " AND spool_id = ?", (spool_id,))
+            if other_id is not None and previous_cfs is not None:
+                # swapped with the spool in that slot: it goes into the CFS slot this one left
+                conn.execute(f"UPDATE slots SET spool_id = NULL WHERE {_CFS} AND spool_id = ?", (other_id,))
+                _set_cfs_row(conn, previous_cfs, other_id)
         _cleanup_slotless(conn)
 
     return {
@@ -522,8 +531,14 @@ def plan_bulk_move(conn: sqlite3.Connection, spool_ids: list[int], slot_id=None,
 
 
 def bulk_move(conn: sqlite3.Connection, spool_ids: list[int], slot_id=None, group_id=None,
-              now: datetime | None = None) -> list[int]:
+              now: datetime | None = None, cfs_slot: int | None = None) -> list[int]:
     """Move several spools (see plan_bulk_move). Returns the ids that moved."""
+    if cfs_slot is not None:
+        ids = list(dict.fromkeys(int(i) for i in spool_ids))
+        if len(ids) != 1:
+            raise ValueError("a CFS slot holds one spool - move them one at a time")
+        move_spool(conn, ids[0], None, now=now, cfs_slot=cfs_slot)
+        return ids
     plan = plan_bulk_move(conn, spool_ids, slot_id, group_id)
     for sid, target_slot, target_group in plan:
         move_spool(conn, sid, target_slot, now=now, group_id=target_group)
@@ -700,3 +715,163 @@ def unload_spool(
             (spool_id,),
         )
     return inventory.get_spool(conn, spool_id)
+
+
+# ---- the CFS: a spool is in one place only -------------------------------------------------
+# A CFS slot (1-16 in `slots`) is a place like a storage slot. Putting a spool in one takes it
+# out of its storage slot and any other CFS slot; the spool it replaces goes to the place the
+# new one came from (a swap). Taken out with nowhere to go, it's remembered on the slot
+# (left_spool_id) so the next spool put in - by hand or seen by the printer - still swaps.
+
+_CFS = "printer_id = 1 AND slot_no BETWEEN 1 AND 16"
+
+
+def _cfs_row(conn: sqlite3.Connection, slot_no: int):
+    return conn.execute("SELECT * FROM slots WHERE printer_id = 1 AND slot_no = ?", (slot_no,)).fetchone()
+
+
+def _cfs_slot_of(conn: sqlite3.Connection, spool_id: int, other_than: int = 0):
+    row = conn.execute(
+        f"SELECT slot_no FROM slots WHERE {_CFS} AND spool_id = ? AND slot_no != ? ORDER BY slot_no",
+        (spool_id, other_than),
+    ).fetchone()
+    return row["slot_no"] if row is not None else None
+
+
+def _placed(conn: sqlite3.Connection, spool_id: int, ignore_cfs: int = 0) -> bool:
+    if conn.execute("SELECT 1 FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone():
+        return True
+    return _cfs_slot_of(conn, spool_id, ignore_cfs) is not None
+
+
+def _set_cfs_row(conn: sqlite3.Connection, slot_no: int, spool_id) -> None:
+    """Write a CFS slot's spool. What the printer reported (tag/material/colour) is kept, so the
+    watcher doesn't take it as a new reading on its next poll and throw the choice away."""
+    row = _cfs_row(conn, slot_no)
+    if row is None:
+        conn.execute(
+            "INSERT INTO slots (printer_id, slot_no, spool_id, present, material_code, colour_hex,"
+            " tag_seen, updated_at) VALUES (1, ?, ?, ?, '', '', '', ?)",
+            (slot_no, spool_id, 1 if spool_id is not None else 0, _now()),
+        )
+    elif row["tag_seen"]:
+        present = 1 if spool_id is not None else (1 if row["present"] else 0)
+        conn.execute(
+            "UPDATE slots SET spool_id = ?, present = ?, updated_at = ? WHERE printer_id = 1 AND slot_no = ?",
+            (spool_id, present, _now(), slot_no),
+        )
+    else:
+        conn.execute(
+            "UPDATE slots SET spool_id = ?, present = ?, material_code = '', colour_hex = '', tag_seen = '',"
+            " updated_at = ? WHERE printer_id = 1 AND slot_no = ?",
+            (spool_id, 1 if spool_id is not None else 0, _now(), slot_no),
+        )
+
+
+def _take_out_elsewhere(conn: sqlite3.Connection, spool_id: int, slot_no: int) -> None:
+    """The spool is going into CFS slot slot_no: out of storage and every other CFS slot."""
+    conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (spool_id,))
+    conn.execute(
+        f"UPDATE slots SET spool_id = NULL, present = CASE WHEN tag_seen != '' THEN present ELSE 0 END,"
+        f" updated_at = ? WHERE {_CFS} AND spool_id = ? AND slot_no != ?",
+        (_now(), spool_id, slot_no),
+    )
+    conn.execute(f"UPDATE slots SET left_spool_id = NULL WHERE {_CFS} AND left_spool_id = ?", (spool_id,))
+
+
+def settle_cfs(conn: sqlite3.Connection, slot_no: int, spool_id, now: datetime | None = None) -> dict:
+    """Bookkeeping for CFS slot slot_no now holding spool_id (None = empty or a spool we don't
+    know): spool_id leaves every other place, and the spool it replaces (or the last one taken
+    out of this slot) goes where spool_id came from. Doesn't write slot_no's own spool - the
+    caller does (the watcher with the printer's reading, set_cfs_spool by hand). No commit.
+    Returns {"swapped": spool id | None, "to": label | None}."""
+    row = _cfs_row(conn, slot_no)
+    old = row["spool_id"] if row is not None else None
+    left = row["left_spool_id"] if row is not None and "left_spool_id" in row.keys() else None
+    if spool_id is not None and old == spool_id:
+        _take_out_elsewhere(conn, spool_id, slot_no)  # in case it was left somewhere else too
+        _cleanup_slotless(conn)
+        return {"swapped": None, "to": None}
+
+    out = old if old is not None else left
+    if out == spool_id:
+        out = None
+    came_from_storage = came_from_cfs = None
+    if spool_id is not None:
+        came_from_storage = conn.execute(
+            f"SELECT {_SLOT_COLS} FROM storage_slots WHERE spool_id = ?", (spool_id,)).fetchone()
+        came_from_cfs = _cfs_slot_of(conn, spool_id, slot_no)
+        moisture.update_spool(conn, spool_id, now)
+        _take_out_elsewhere(conn, spool_id, slot_no)
+
+    to, keep_left = None, None
+    if out is not None and inventory.get_spool(conn, out) is not None and not _placed(conn, out, slot_no):
+        if spool_id is not None and came_from_storage is not None:
+            moisture.update_spool(conn, out, now)
+            conn.execute("UPDATE storage_slots SET spool_id = ? WHERE id = ?", (out, came_from_storage["id"]))
+            to = _slot_label(came_from_storage, _group_row(conn, came_from_storage["group_id"]))
+        elif spool_id is not None and came_from_cfs is not None:
+            _set_cfs_row(conn, came_from_cfs, out)
+            to = "CFS " + slot_label(came_from_cfs)
+        else:
+            keep_left = out
+    if row is not None:
+        conn.execute("UPDATE slots SET left_spool_id = ? WHERE printer_id = 1 AND slot_no = ?",
+                     (keep_left, slot_no))
+    _cleanup_slotless(conn)
+    return {"swapped": out if to else None, "to": to}
+
+
+def set_cfs_spool(conn: sqlite3.Connection, slot_no: int, spool_id, now: datetime | None = None) -> dict:
+    """Say which spool is in a CFS slot (None = take it out: it goes to Unplaced). See settle_cfs."""
+    if not 1 <= int(slot_no) <= 16:
+        raise ValueError("not a CFS slot")
+    if spool_id is not None and inventory.get_spool(conn, spool_id) is None:
+        raise ValueError("spool not found")
+    with conn:
+        result = settle_cfs(conn, slot_no, spool_id, now)
+        _set_cfs_row(conn, slot_no, spool_id)
+        if spool_id is not None:  # in the CFS now, so not on the side holder
+            conn.execute("UPDATE slots SET spool_id = NULL WHERE printer_id = 1 AND slot_no = 0 AND spool_id = ?",
+                         (spool_id,))
+    return {
+        "spool": inventory.get_spool(conn, spool_id) if spool_id is not None else None,
+        "swapped": inventory.get_spool(conn, result["swapped"]) if result["swapped"] is not None else None,
+        "swapped_to": result["to"],
+    }
+
+
+def cfs_places(conn: sqlite3.Connection) -> list[dict]:
+    """The CFS slots the printer has reported, for the place pickers."""
+    out = []
+    for row in conn.execute(f"SELECT slot_no, spool_id, present FROM slots WHERE {_CFS} ORDER BY slot_no"):
+        spool = inventory.get_spool(conn, row["spool_id"]) if row["spool_id"] is not None else None
+        out.append({"slot_no": row["slot_no"], "label": "CFS · " + slot_label(row["slot_no"]),
+                    "present": bool(row["present"]), "spool": spool})
+    return out
+
+
+def fix_double_places(conn: sqlite3.Connection) -> list[int]:
+    """Repair a spool shown in two places (before 3 Dec 2026 a spool the printer found in a CFS
+    slot kept its storage slot too). The CFS wins - the printer sees it there - and a spool in
+    two CFS slots keeps the one updated last. Returns the spool ids fixed."""
+    fixed = []
+    with conn:
+        rows = conn.execute(
+            f"SELECT slot_no, spool_id FROM slots WHERE {_CFS} AND spool_id IS NOT NULL"
+            " ORDER BY COALESCE(updated_at, '') DESC, slot_no").fetchall()
+        seen = set()
+        for row in rows:
+            sid = row["spool_id"]
+            if sid in seen:
+                conn.execute(
+                    "UPDATE slots SET spool_id = NULL, present = CASE WHEN tag_seen != '' THEN present ELSE 0 END"
+                    " WHERE printer_id = 1 AND slot_no = ?", (row["slot_no"],))
+                fixed.append(sid)
+                continue
+            seen.add(sid)
+            if conn.execute("UPDATE storage_slots SET spool_id = NULL WHERE spool_id = ?", (sid,)).rowcount:
+                fixed.append(sid)
+        if fixed:
+            _cleanup_slotless(conn)
+    return sorted(set(fixed))

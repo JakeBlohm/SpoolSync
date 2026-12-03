@@ -428,7 +428,7 @@
       let unplaced = 0;
       for (let i = 0; i < qty; i += 1) {
         const created = await SS.api("/api/spools", { method: "POST", body });
-        if (place.slot_id || place.group_id) {
+        if (place.slot_id || place.group_id || place.cfs_slot) {
           // one spool per slot; a slotless group (shelf) takes them all
           if (i === 0 || place.group_id) {
             await SS.api("/api/spools/" + created.id + "/move", { method: "POST", body: place });

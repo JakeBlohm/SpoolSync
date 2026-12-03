@@ -128,6 +128,12 @@ MIGRATIONS = [
     -- the usage tracker's state for a running print, so a restart (e.g. Update mid-print) resumes it
     ALTER TABLE prints ADD COLUMN engine_state TEXT;
     """
+    ,
+    """
+    -- the spool that last left a CFS slot without going anywhere (taken out): when the next
+    -- spool put in that slot came from storage, this one goes into the place it left (a swap)
+    ALTER TABLE slots ADD COLUMN left_spool_id INTEGER;
+    """
 ]
 
 
@@ -151,4 +157,6 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     migrate(conn)
+    from spoolsync.storage import fix_double_places
+    fix_double_places(conn)
     return conn
