@@ -332,6 +332,12 @@ def main() -> int:
                 problems.append("History: no Spending card")
             elif api("/api/costs/monthly")["months"] and "€" not in page.locator("#spend-body").inner_text():
                 problems.append("History: Spending card doesn't show the cost in the chosen currency")
+            # put the repo's config.yaml back (the flow server saves into it)
+            page.goto(BASE + "/settings.html", wait_until="networkidle")
+            page.fill("#currency-input", "£")
+            page.fill("#default-cost-input", "")
+            page.click("#save-btn")
+            page.wait_for_timeout(600)
     finally:
         stop_server(proc)
 

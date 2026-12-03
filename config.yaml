@@ -13,8 +13,8 @@ camera:
 spools:
   low_threshold_g: 100
   archive_at_g: 5
-  currency: "\u20AC"
-  default_cost_per_kg: 18.5
+  currency: "\xA3"
+  default_cost_per_kg: 0
 api:
   token: ''
 updates:
