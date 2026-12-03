@@ -332,6 +332,43 @@ def main() -> int:
                 problems.append("History: no Spending card")
             elif api("/api/costs/monthly")["months"] and "€" not in page.locator("#spend-body").inner_text():
                 problems.append("History: Spending card doesn't show the cost in the chosen currency")
+            # phone app: with window.SpoolSyncApp (the Android WebView bridge) the Spools page offers NFC
+            ctx2 = page.context.browser.new_context(viewport={"width": 400, "height": 900})
+            app_page = ctx2.new_page()
+            app_page.on("pageerror", lambda e: problems.append(f"JS error (app): {e}"))
+            app_page.add_init_script("""
+                window.__calls = [];
+                window.SpoolSyncApp = { hasNfc: () => true, writeTag: (id) => window.__calls.push(['write', id]),
+                  scanTag: () => window.__calls.push(['scan']), openSettings: () => window.__calls.push(['settings']),
+                  version: () => 'test' };
+            """)
+            app_page.goto(BASE + "/spools.html", wait_until="networkidle")
+            app_page.wait_for_timeout(500)
+            if app_page.locator(".nav a.nav-app", has_text="Scan tag").count() != 1:
+                problems.append("Phone app: no 'Scan tag' in the nav")
+            else:
+                app_page.locator(".nav a.nav-app", has_text="Scan tag").click()
+            row_btn = app_page.locator("#spools-tbody button", has_text="tag").first
+            if row_btn.count() == 0:
+                problems.append("Phone app: spool rows have no tag button")
+            else:
+                row_btn.click()
+            calls = app_page.evaluate("window.__calls")
+            if not calls or calls[0] != ["scan"] or len(calls) < 2 or calls[1][0] != "write" or not calls[1][1]:
+                problems.append(f"Phone app: nav/row didn't call the bridge ({calls!r})")
+            app_page.locator("#spools-tbody button", has_text="Edit").first.click()
+            app_page.wait_for_timeout(300)
+            if not app_page.locator("#edit-write-tag").is_visible():
+                problems.append("Phone app: spool dialog has no 'Write NFC tags' button")
+            app_page.evaluate("window.dispatchEvent(new CustomEvent('spoolsync-tag-written', {detail: {spoolId: 1}}))")
+            app_page.wait_for_timeout(300)
+            if app_page.locator("#dlg-edit[open]").count():
+                problems.append("Phone app: spool dialog stays open after the tags were written")
+            ctx2.close()
+            page.goto(BASE + "/spools.html", wait_until="networkidle")
+            if page.locator(".nav a.nav-app").count() or page.locator("#spools-tbody button", has_text="Write tag").count():
+                problems.append("Browser (not the app) shows phone-app NFC buttons")
+
             # put the repo's config.yaml back (the flow server saves into it)
             page.goto(BASE + "/settings.html", wait_until="networkidle")
             page.fill("#currency-input", "£")

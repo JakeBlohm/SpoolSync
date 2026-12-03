@@ -289,6 +289,11 @@
         b("Clone", () => cloneSpool(s)),
         b("Edit", () => openEdit(s))
       );
+      if (SS.app && SS.app.nfc) {
+        const t = b(s.tag_uid ? "Tag ✓" : "Write tag", () => SS.app.writeTag(s.id), s.tag_uid ? "" : "primary");
+        t.title = s.tag_uid ? "Tag linked (" + s.tag_uid + ") - tap to write the tags again" : "Write this spool's NFC tags";
+        actions.append(t);
+      }
     }
 
     const pick = SS.el("input", { type: "checkbox", class: "sel-one", "aria-label": "Select " + fullName(s) });
@@ -426,8 +431,10 @@
     $("add-submit").disabled = true;
     try {
       let unplaced = 0;
+      let lastCreated = null;
       for (let i = 0; i < qty; i += 1) {
         const created = await SS.api("/api/spools", { method: "POST", body });
+        lastCreated = created;
         if (place.slot_id || place.group_id || place.cfs_slot) {
           // one spool per slot; a slotless group (shelf) takes them all
           if (i === 0 || place.group_id) {
@@ -437,6 +444,8 @@
       }
       await addColours.commit();
       $("dlg-add").close();
+      // In the phone app, go straight to writing the new spool's tags (Close skips it).
+      if (SS.app && SS.app.nfc && qty === 1 && lastCreated) SS.app.writeTag(lastCreated.id);
       if (unplaced) SS.showInfo(`Added ${qty}. A slot holds one spool, so ${unplaced} ${unplaced === 1 ? "is" : "are"} unplaced - use Move.`);
       await loadSpools();
     } catch (err) {
@@ -469,6 +478,9 @@
       ? "Empty spool weight set for this spool."
       : "From the " + (s.preset_name || "preset") + " preset - change it if your empty spool weighs differently.";
     $("edit-archive").textContent = s.archived ? "Restore" : "Archive";
+    $("edit-tag").textContent = s.tag_uid ? "NFC tag linked (" + s.tag_uid + ")" : "No NFC tag yet";
+    $("edit-write-tag").hidden = !(SS.app && SS.app.nfc);
+    $("edit-write-tag").textContent = s.tag_uid ? "Write tags again" : "Write NFC tags";
     updateWeighPreview();
     try {
       editPicker = await mountPicker("edit-place", s);
@@ -713,6 +725,12 @@
       $(id).addEventListener("change", updateWeighPreview);
     });
     window.addEventListener("hashchange", openSpoolFromHash);
+    $("edit-write-tag").addEventListener("click", () => { if (editing && SS.app) SS.app.writeTag(editing.id); });
+    // the phone app wrote a spool's tags: show the new tag state
+    window.addEventListener("spoolsync-tag-written", () => {
+      if ($("dlg-edit").open) $("dlg-edit").close();
+      reload();
+    });
   }
 
   async function init() {

@@ -1407,3 +1407,19 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   first, by when usage was charged (UTC), weigh-in corrections included.
 - History: Spending card (this month, last 12 months, a bar per month) and a Cost column.
   Settings > Spools: currency symbol (`spools.currency`, default £) and default cost per kg.
+
+## 22. Phone app = web app + NFC (3 Dec 2026, Claude in chat) - replaces the native screens of 14.4 / 16.9
+
+- The Android app shows the web UI in a WebView (`ui/WebAppScreen.kt`; URL = app setting "Web app URL", else the
+  server URL; first run or no connection shows the connect screen; the Settings QR link still connects it).
+  The old native Inventory / Set up / Presets / Spool / New spool screens are gone.
+- Native parts: Write (two tags per spool, verify, link UID), Scan (+ Inspect for unknown tags) and the app's
+  connection settings, shown full-screen over the page. Holding a tag to the phone at any time shows
+  "Tag: #id name - Open" (or "Unknown tag - Inspect") at the bottom; it never navigates on its own.
+- Bridge `window.SpoolSyncApp` (`AppBridge.kt`): `writeTag(id)`, `scanTag()`, `openSettings()`, `hasNfc()`,
+  `version()`. The web side wraps it as `SS.app` (null in a browser). After a write the app fires
+  `spoolsync-tag-written` on the page. The app hands the page its token (localStorage `spoolsync_token`).
+- Web UI in the app: nav gets "Scan tag" and "App"; spool rows get "Write tag" / "Tag ✓"; the spool dialog shows
+  the tag state with "Write NFC tags"; adding one spool opens the write screen straight away.
+- Back: closes the NFC screen, then an open page dialog, then goes back a page, then leaves the app.
+  File inputs use the system picker; downloads open in the browser; other sites open in the browser.

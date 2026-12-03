@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 fun ScanScreen(
     context: Context,
     tags: StateFlow<Tag?>,
-    onNavigate: (String) -> Unit
+    onSpool: (Int) -> Unit
 ) {
     if (NfcAdapter.getDefaultAdapter(context) == null) {
         Text("This phone has no NFC")
@@ -69,7 +69,7 @@ fun ScanScreen(
                 val spoolId = lookUpTag(client, currentTag)
                 if (spoolId != null) {
                     withContext(Dispatchers.Main) {
-                        onNavigate(Routes.spool(spoolId))
+                        onSpool(spoolId)
                     }
                 } else {
                     unknownUidFlow.value = uid

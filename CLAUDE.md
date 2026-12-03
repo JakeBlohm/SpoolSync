@@ -8,7 +8,7 @@ Filament tracker for Jake's Creality K2 (stock firmware, no root) + CFS. Coded b
 |---|---|
 | `spoolsync/` | FastAPI server (Moonraker + Creality WebSocket adapters, SQLite with migrations, Orca proxy, updater) |
 | `site/` | Web UI (plain HTML/CSS/JS, no build step), the main UI |
-| `android/` | Kotlin + Compose app: the NFC tag tool only (pick/create a spool, write + verify a tag) |
+| `android/` | Kotlin app: the web UI in a WebView plus native NFC tag read/write (`window.SpoolSyncApp` bridge) |
 | `orca/` | OrcaSlicer PC helper, installer and export check |
 | `tests/` | pytest (`tests/fixtures/real/` = captured from the real K2) |
 | `tools/` | Helpers, see `tools/README.md` |

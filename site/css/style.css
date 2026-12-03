@@ -633,3 +633,7 @@ body.gv-page { margin: 0; background: #111317; overflow: hidden; height: 100vh; 
 .spend-val { text-align: right; font-variant-numeric: tabular-nums; }
 .spend-g { text-align: right; }
 td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Inside the phone app (Android WebView): NFC links in the nav */
+.nav a.nav-app { opacity: .85; }
+.tag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

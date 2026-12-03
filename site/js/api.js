@@ -160,6 +160,38 @@ window.SS = {
   clearError() { const b = document.getElementById("error"); b.classList.remove("info"); b.textContent = ""; },
 };
 
+// Inside the SpoolSync phone app (Android WebView) the page can use the phone's NFC through
+// window.SpoolSyncApp. SS.app is null in a normal browser.
+SS.app = (function () {
+  const n = window.SpoolSyncApp;
+  if (!n) return null;
+  let nfc = false;
+  try { nfc = !!n.hasNfc(); } catch (e) { nfc = false; }
+  return {
+    nfc,
+    writeTag(id) { n.writeTag(Number(id)); },
+    scanTag() { n.scanTag(); },
+    settings() { n.openSettings(); },
+  };
+})();
+
+(function () {
+  if (!SS.app) return;
+  function addAppNav() {
+    document.body.classList.add("in-app");
+    const nav = document.querySelector(".nav");
+    if (!nav || nav.querySelector(".nav-app")) return;
+    if (SS.app.nfc) {
+      nav.append(SS.el("a", { href: "#", class: "nav-app", title: "Read an NFC tag",
+        onclick: (e) => { e.preventDefault(); SS.app.scanTag(); } }, "Scan tag"));
+    }
+    nav.append(SS.el("a", { href: "#", class: "nav-app", title: "Phone app: server address and token",
+      onclick: (e) => { e.preventDefault(); SS.app.settings(); } }, "App"));
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addAppNav);
+  else addAppNav();
+})();
+
 // Small dot on the Settings tab when an update is waiting (from the server's last check).
 (function () {
   function mark() {

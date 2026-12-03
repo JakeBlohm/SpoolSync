@@ -21,7 +21,7 @@ import com.spoolsync.app.Prefs
 import com.spoolsync.app.parseConnectLink
 
 @Composable
-fun SettingsScreen(context: Context) {
+fun SettingsScreen(context: Context, onSaved: () -> Unit = {}) {
     val urlState = remember { mutableStateOf(Prefs.url(context)) }
     val webUrlState = remember { mutableStateOf(Prefs.webUrl(context)) }
     val tokenState = remember { mutableStateOf(Prefs.token(context)) }
@@ -32,6 +32,8 @@ fun SettingsScreen(context: Context) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        Text("Connect to SpoolSync: scan the QR code under Settings on the web app with the phone camera, or fill this in.")
+        Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = urlState.value,
             onValueChange = { urlState.value = it },
@@ -48,7 +50,7 @@ fun SettingsScreen(context: Context) {
                 webUrlState.value = it
                 Prefs.saveWebUrl(context, it)
             },
-            label = { Text("Web app URL") },
+            label = { Text("Web app URL (blank = server URL)") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -89,7 +91,8 @@ fun SettingsScreen(context: Context) {
 
         Button(
             onClick = {
-                Prefs.save(context, urlState.value, tokenState.value)
+                Prefs.save(context, urlState.value.trim(), tokenState.value.trim())
+                onSaved()
             },
             modifier = Modifier.fillMaxWidth()
         ) {
