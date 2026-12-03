@@ -98,6 +98,13 @@
     <button id="save-btn" class="btn primary" type="submit">Save</button>
     <p id="save-message"></p>
   </form>
+  <div class="card" id="notify-card">
+    <h2>Phone notifications</h2>
+    <p class="meta">Sent to the SpoolSync phone app (turn them on in the app under App → Phone notifications). Changes save straight away.</p>
+    <div id="notify-boxes"></div>
+    <label>CFS swap counts as stuck after (minutes) <input type="number" id="notify-stuck-min" min="1" max="30" step="1"></label>
+    <p><button class="btn small" type="button" id="notify-test">Send a test notification</button> <span class="meta" id="notify-msg"></span></p>
+  </div>
   <div class="card" id="orca-card">
     <h2>OrcaSlicer</h2>
     <p class="meta">Orca and the PC helpers must use the LAN address - they can't get past the Google sign-in.</p>
@@ -137,5 +144,6 @@
 <script src="/js/settings.js"></script>
 <script src="/js/updates.js"></script>
 <script src="/js/orca_setup.js"></script>
+<script src="/js/notify_settings.js"></script>
 </body>
 </html>

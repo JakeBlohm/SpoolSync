@@ -66,6 +66,9 @@ def create_app(config_path=None) -> FastAPI:
     bus = EventBus()
     hub = WsHub()
     bus.subscribe(hub.publish)
+    from .notify import Notifier
+
+    notifier = Notifier(bus)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -77,6 +80,8 @@ def create_app(config_path=None) -> FastAPI:
 
             conn = db_connect(app.state.db_path)
             app.state.conn = conn
+            notifier.conn = conn
+            notifier.cfg_getter = lambda: app.state.cfg
             db_migrate(conn)
 
             from .presets_seed import seed_presets
@@ -129,6 +134,8 @@ def create_app(config_path=None) -> FastAPI:
                         snap = await asyncio.to_thread(watcher.tick)
                         state = getattr(snap, "state", "") if snap is not None else ""
                         await asyncio.to_thread(app.state.heater_guard.tick, adapter, state)
+                        feed = getattr(app.state, "feed", None)
+                        notifier.tick(snap, feed.toolhead() if feed is not None else None)
                     except Exception as e:
                         print("watcher error:", e)
 
@@ -303,6 +310,8 @@ def create_app(config_path=None) -> FastAPI:
     app.state.db_path = db_path
     app.state.bus = bus
     app.state.hub = hub
+    app.state.notifier = notifier
+    notifier.cfg_getter = lambda: app.state.cfg
 
     # Orca's OctoPrint-compatible calls can't send our Bearer token, so when the proxy is on
     # its /api/* paths pass through to the printer unauthenticated (like /server/* already do).

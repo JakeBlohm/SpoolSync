@@ -837,8 +837,9 @@ def _tag_payload(conn, spool_id: int, uid: str | None = None, link: bool = True)
     }
 
 
-_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api", "files", "orca")
+_SETTINGS_SECTIONS = ("printer", "camera", "spools", "api", "files", "orca", "notify")
 _SETTINGS_ALLOWED = {
+    "notify": {"print_done", "print_failed", "print_cancelled", "paused", "spool_low", "swap_stuck", "swap_stuck_min"},
     "orca": {"mix_temps"},
     "files": {"keep_on_printer"},
     "printer": {"adapter", "host", "port", "poll_seconds"},
@@ -945,6 +946,32 @@ def list_prints(limit: int = Query(50), conn=Depends(get_conn), request: Request
     from . import costs
     cfg = request.app.state.cfg if request is not None else {}
     return costs.add_costs(conn, cfg, _list_prints(conn, limit))
+
+
+@router.get("/notifications")
+async def notifications(request: Request, after: int = Query(0), boot: str = Query(""),
+                        wait: int = Query(0)) -> dict:
+    """Phone app feed (spoolsync/notify.py). wait > 0 long-polls up to that many seconds (max 50)
+    for something new. after=-1 asks only for the current cursor."""
+    import asyncio
+
+    n = request.app.state.notifier
+    if after < 0:
+        return {"boot": n.boot, "last_id": n.latest_id(), "items": []}
+    deadline = asyncio.get_running_loop().time() + max(0, min(int(wait), 50))
+    while True:
+        out = n.since(after, boot)
+        if out["items"] or (boot and boot != n.boot) or asyncio.get_running_loop().time() >= deadline:
+            return out
+        if await request.is_disconnected():
+            return out
+        await asyncio.sleep(1)
+
+
+@router.post("/notifications/test")
+def notifications_test(request: Request) -> dict:
+    item = request.app.state.notifier.add("test", "SpoolSync test", "Notifications work on this phone.", "/settings.html")
+    return {"sent": True, "item": item}
 
 
 @router.get("/costs/monthly")

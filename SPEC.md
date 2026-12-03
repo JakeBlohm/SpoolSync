@@ -1423,3 +1423,14 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   the tag state with "Write NFC tags"; adding one spool opens the write screen straight away.
 - Back: closes the NFC screen, then an open page dialog, then goes back a page, then leaves the app.
   File inputs use the system picker; downloads open in the browser; other sites open in the browser.
+
+## 23. Phone notifications (3 Dec 2026, Claude in chat)
+
+- `spoolsync/notify.py` `Notifier`: on the EventBus (`print_finished` → print_done / print_failed / print_cancelled
+  with time taken, grams and cost; `spool_low`) plus `tick(snap, toolhead)` from the watcher loop (printing →
+  paused; CFS loading/unloading/changing longer than `notify.swap_stuck_min`, once per swap). Kept in memory
+  (last 100), each `{id, at, kind, title, body, url}`; `boot` changes when the server restarts.
+- `GET /api/notifications?after=<id>&boot=<boot>&wait=<s≤50>` long-polls; `after=-1` = just the cursor; another
+  boot = empty list + new cursor (no replay). `POST /api/notifications/test`. Config section `notify` (each kind
+  on/off, cancelled off by default), edited on Settings > Phone notifications (saves at once).
+- The phone app polls it from a foreground service and shows Android notifications (tap opens the `url` page).

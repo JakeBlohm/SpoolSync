@@ -369,6 +369,24 @@ def main() -> int:
             if page.locator(".nav a.nav-app").count() or page.locator("#spools-tbody button", has_text="Write tag").count():
                 problems.append("Browser (not the app) shows phone-app NFC buttons")
 
+            # settings: phone notification switches save straight away; the test button queues one
+            page.goto(BASE + "/settings.html", wait_until="networkidle")
+            page.wait_for_timeout(300)
+            before = api("/api/notifications?after=-1")
+            page.locator("#notify-print_done").uncheck()
+            page.wait_for_timeout(500)
+            if api("/api/settings").get("notify", {}).get("print_done") is not False:
+                problems.append("Settings: unticking 'Print finished' notifications didn't save")
+            page.locator("#notify-print_done").check()
+            page.wait_for_timeout(500)
+            if api("/api/settings").get("notify", {}).get("print_done") is not True:
+                problems.append("Settings: ticking 'Print finished' notifications again didn't save")
+            page.click("#notify-test")
+            page.wait_for_timeout(500)
+            got = api(f"/api/notifications?after={before['last_id']}&boot={before['boot']}")
+            if [i["kind"] for i in got.get("items", [])] != ["test"]:
+                problems.append(f"Settings: 'Send a test notification' queued {got!r}")
+
             # put the repo's config.yaml back (the flow server saves into it)
             page.goto(BASE + "/settings.html", wait_until="networkidle")
             page.fill("#currency-input", "£")

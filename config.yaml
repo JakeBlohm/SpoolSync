@@ -17,6 +17,14 @@ spools:
   default_cost_per_kg: 0
 api:
   token: ''
+notify:
+  print_done: true
+  print_failed: true
+  print_cancelled: false
+  paused: true
+  spool_low: true
+  swap_stuck: true
+  swap_stuck_min: 3
 updates:
   enabled: auto
 files:

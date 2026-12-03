@@ -33,6 +33,15 @@ DEFAULTS = {
     "api": {
         "token": "",
     },
+    "notify": {                  # phone app notifications (spoolsync/notify.py)
+        "print_done": True,
+        "print_failed": True,
+        "print_cancelled": False,
+        "paused": True,
+        "spool_low": True,
+        "swap_stuck": True,
+        "swap_stuck_min": 3,
+    },
     "updates": {
         "enabled": "auto",   # auto = on unless the fake printer adapter is in use (tests, demo)
     },
