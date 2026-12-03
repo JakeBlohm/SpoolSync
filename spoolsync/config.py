@@ -27,6 +27,8 @@ DEFAULTS = {
     "spools": {
         "low_threshold_g": 100,
         "archive_at_g": 5,
+        "currency": "£",
+        "default_cost_per_kg": 0,   # 0 = none; used for spools whose preset/colour has no Cost per kg
     },
     "api": {
         "token": "",

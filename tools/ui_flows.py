@@ -314,6 +314,24 @@ def main() -> int:
             page.wait_for_timeout(500)
             if api("/api/settings").get("orca", {}).get("mix_temps") is not True:
                 problems.append("Settings: ticking the Orca print-together box again didn't save")
+
+            # settings: currency + default cost per kg save, and History prices prints with them
+            page.goto(BASE + "/settings.html", wait_until="networkidle")
+            page.fill("#currency-input", "€")
+            page.fill("#default-cost-input", "18.5")
+            page.click("#save-btn")
+            page.wait_for_timeout(600)
+            sp = api("/api/settings").get("spools", {})
+            if sp.get("currency") != "€" or float(sp.get("default_cost_per_kg") or 0) != 18.5:
+                problems.append(f"Settings: currency / default cost per kg didn't save ({sp!r})")
+            if sp.get("low_threshold_g") is None:
+                problems.append("Settings: saving the cost fields lost the low threshold")
+            page.goto(BASE + "/history.html", wait_until="networkidle")
+            page.wait_for_timeout(500)
+            if page.locator("#spend-card").count() != 1:
+                problems.append("History: no Spending card")
+            elif api("/api/costs/monthly")["months"] and "€" not in page.locator("#spend-body").inner_text():
+                problems.append("History: Spending card doesn't show the cost in the chosen currency")
     finally:
         stop_server(proc)
 

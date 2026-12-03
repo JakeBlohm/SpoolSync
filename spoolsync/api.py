@@ -843,7 +843,7 @@ _SETTINGS_ALLOWED = {
     "files": {"keep_on_printer"},
     "printer": {"adapter", "host", "port", "poll_seconds"},
     "camera": {"go2rtc_url"},
-    "spools": {"low_threshold_g"},
+    "spools": {"low_threshold_g", "currency", "default_cost_per_kg"},
     "api": {"token"},
 }
 
@@ -941,8 +941,16 @@ def inspect_tag(body: TagInspectBody, conn=Depends(get_conn)) -> dict:
 
 
 @router.get("/prints")
-def list_prints(limit: int = Query(50), conn=Depends(get_conn)) -> list[dict]:
-    return _list_prints(conn, limit)
+def list_prints(limit: int = Query(50), conn=Depends(get_conn), request: Request = None) -> list[dict]:
+    from . import costs
+    cfg = request.app.state.cfg if request is not None else {}
+    return costs.add_costs(conn, cfg, _list_prints(conn, limit))
+
+
+@router.get("/costs/monthly")
+def costs_monthly(request: Request, months: int = Query(12), conn=Depends(get_conn)) -> dict:
+    from . import costs
+    return costs.monthly(conn, request.app.state.cfg, months)
 
 
 def _filament_warnings(spool: dict | None, body) -> list[str]:

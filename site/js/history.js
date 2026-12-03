@@ -5,6 +5,13 @@
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   let prints = [];
+  let currency = "£";
+
+  function money(v) {
+    const n = Number(v);
+    if (v === null || v === undefined || !Number.isFinite(n)) return "";
+    return currency + n.toFixed(2);
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -77,6 +84,7 @@
         SS.el("th", {}, "File"),
         SS.el("th", {}, "State"),
         SS.el("th", {}, "Usage"),
+        SS.el("th", {}, "Cost"),
         SS.el("th", {}, "Notes")
       )
     );
@@ -85,7 +93,7 @@
     const tbody = document.createElement("tbody");
 
     if (!prints.length) {
-      tbody.appendChild(SS.el("tr", {}, SS.el("td", { colspan: "5" }, "No prints yet")));
+      tbody.appendChild(SS.el("tr", {}, SS.el("td", { colspan: "6" }, "No prints yet")));
       table.appendChild(tbody);
       return;
     }
@@ -99,9 +107,22 @@
         usageItems.forEach((item, index) => {
           if (index > 0) usageCell.appendChild(document.createTextNode(" "));
           usageCell.appendChild(
-            SS.el("span", {}, `${item.label || "Spool"}: ${formatUsageGrams(item.grams)}`)
+            SS.el("span", { title: item.cost != null ? money(item.cost) : "No price for this spool" },
+              `${item.label || "Spool"}: ${formatUsageGrams(item.grams)}`)
           );
         });
+      }
+
+      const costCell = SS.el("td", { class: "num" });
+      if (print.cost != null) {
+        costCell.append(money(print.cost));
+        if (!print.cost_complete) {
+          costCell.append(" ", SS.el("span", { class: "meta", title: "Some spools have no price: set Cost per kg on the preset or colour, or a default in Settings" }, "+ ?"));
+        }
+      } else if (usageItems.length) {
+        costCell.append(SS.el("span", { class: "meta", title: "Set Cost per kg on the preset or colour, or a default in Settings" }, "no price"));
+      } else {
+        costCell.textContent = "—";
       }
 
       const notesCell = SS.el("td");
@@ -132,6 +153,7 @@
           fileCell,
           SS.el("td", {}, SS.el("span", { class: "badge" }, print.state || "")),
           usageCell,
+          costCell,
           notesCell
         )
       );
@@ -265,13 +287,63 @@
     await loadChart();
   }
 
+  function monthName(m) {
+    const [y, mo] = String(m).split("-").map(Number);
+    if (!y || !mo) return String(m);
+    return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" });
+  }
+
+  function renderSpending(data) {
+    const card = $("spend-card");
+    if (!card) return;
+    const months = data && Array.isArray(data.months) ? data.months : [];
+    const body = $("spend-body");
+    clearNode(body);
+    if (!months.length) {
+      body.append(SS.el("p", { class: "meta" }, "Nothing charged yet."));
+      return;
+    }
+    const now = months[0];
+    const total = months.reduce((a, m) => a + (Number(m.cost) || 0), 0);
+    const unpriced = months.reduce((a, m) => a + (Number(m.unpriced_g) || 0), 0);
+    body.append(SS.el("div", { class: "spend-stats" },
+      SS.el("div", {}, SS.el("div", { class: "meta" }, monthName(now.month)), SS.el("strong", {}, money(now.cost)),
+        SS.el("div", { class: "meta" }, SS.kg(now.grams) + " · " + now.prints + " print" + (now.prints === 1 ? "" : "s"))),
+      SS.el("div", {}, SS.el("div", { class: "meta" }, "Last " + months.length + " month" + (months.length === 1 ? "" : "s")),
+        SS.el("strong", {}, money(total)),
+        SS.el("div", { class: "meta" }, SS.kg(months.reduce((a, m) => a + (Number(m.grams) || 0), 0))))));
+    const max = Math.max(...months.map((m) => Number(m.cost) || 0)) || 1;
+    const list = SS.el("div", { class: "spend-bars" });
+    months.forEach((m) => {
+      const pct = Math.round(100 * (Number(m.cost) || 0) / max);
+      const bar = SS.el("div", { class: "spend-bar" });
+      bar.style.width = pct + "%";
+      list.append(SS.el("div", { class: "spend-row" },
+        SS.el("span", { class: "spend-month" }, monthName(m.month)),
+        SS.el("div", { class: "spend-track" }, bar),
+        SS.el("span", { class: "spend-val" }, money(m.cost)),
+        SS.el("span", { class: "meta spend-g" }, SS.kg(m.grams))));
+    });
+    body.append(list);
+    if (unpriced > 0) {
+      body.append(SS.el("p", { class: "meta" }, SS.kg(unpriced) + " used from spools with no price is left out. " +
+        "Set Cost per kg on the preset (Presets > Orca settings) or a default in Settings."));
+    }
+  }
+
   async function load() {
     try {
       SS.clearError();
       ensurePrintsTable();
       ensureSpoolUsageCard();
 
+      let spend = null;
+      try {
+        spend = await SS.api("/api/costs/monthly");
+        if (spend && spend.currency) currency = spend.currency;
+      } catch (e) { /* older server: no costs */ }
       prints = await SS.api("/api/prints");
+      renderSpending(spend);
       if (!Array.isArray(prints)) prints = [];
       renderPrintsTable();
       await populateSpoolSelect();

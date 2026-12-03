@@ -29,6 +29,8 @@ def test_defaults_match_spec():
     assert DEFAULTS["spools"] == {
         "low_threshold_g": 100,
         "archive_at_g": 5,
+        "currency": "£",
+        "default_cost_per_kg": 0,
     }
     assert DEFAULTS["api"]["token"] == ""
     assert DEFAULTS["camera"]["go2rtc_url"] == ""

@@ -163,6 +163,11 @@
     const tokenInput = $("token-input");
     if (tokenInput) tokenInput.value = String(token || "");
 
+    const currencyInput = $("currency-input");
+    if (currencyInput) currencyInput.value = String(spools.currency || "£");
+    const costInput = $("default-cost-input");
+    if (costInput) costInput.value = Number(spools.default_cost_per_kg) > 0 ? String(spools.default_cost_per_kg) : "";
+
     localStorage.setItem("spoolsync_token", String(token || ""));
   }
 
@@ -174,8 +179,12 @@
     const cameraInput = $("camera-input");
     const thresholdInput = $("threshold-input");
     const tokenInput = $("token-input");
+    const currencyInput = $("currency-input");
+    const costInput = $("default-cost-input");
 
     return {
+      currency: (currencyInput ? currencyInput.value.trim() : "") || "£",
+      default_cost_per_kg: Math.max(0, toNumber(costInput ? costInput.value : 0, 0)),
       adapter: adapterSelect ? adapterSelect.value : "fake",
       host: hostInput ? hostInput.value.trim() : "",
       port: toNumber(portInput ? portInput.value : 0, 0),
@@ -209,6 +218,8 @@
       },
       spools: {
         low_threshold_g: values.default_low_threshold,
+        currency: values.currency,
+        default_cost_per_kg: values.default_cost_per_kg,
       },
       api: {
         token: values.token,

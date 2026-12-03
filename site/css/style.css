@@ -622,3 +622,14 @@ body.gv-page { margin: 0; background: #111317; overflow: hidden; height: 100vh; 
 .colour-row .ps-dot { flex: 0 0 auto; margin-top: 4px; }
 .gv-toggle[aria-pressed="true"] { background: var(--accent); color: #071316; border-color: var(--accent); }
 .gv-top .live-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* History: spending per month */
+.spend-stats { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+.spend-stats strong { font-size: 1.5rem; display: block; }
+.spend-bars { display: grid; gap: 6px; }
+.spend-row { display: grid; grid-template-columns: 6.5em 1fr 5em 4.5em; gap: 8px; align-items: center; }
+.spend-track { background: var(--border, rgba(127,127,127,.2)); border-radius: 4px; height: 10px; overflow: hidden; }
+.spend-bar { background: var(--accent); height: 100%; min-width: 2px; }
+.spend-val { text-align: right; font-variant-numeric: tabular-nums; }
+.spend-g { text-align: right; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }

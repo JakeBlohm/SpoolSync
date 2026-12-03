@@ -1396,3 +1396,14 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
 - Watcher: an untagged slot that stays present and now shows the picked spool's colour (SpoolSync's CFS sync wrote
   it) keeps the picked spool instead of re-matching (a non-unique match used to clear it).
 - Startup (`db.connect`) repairs a spool listed in two places: the CFS wins, two CFS slots keep the newest.
+
+## 21. Print costs (3 Dec 2026, Claude in chat)
+
+- `spoolsync/costs.py`. Price per kg for a spool: its colour's Orca "Cost per kg" (Presets > colour), else
+  the preset's, else `spools.default_cost_per_kg` (Settings; 0 = none). Worked out when asked, so a new
+  price re-prices old prints too. No price = cost unknown, never 0.
+- `/api/prints`: each usage entry gets `cost`, each print `cost` + `cost_complete`.
+  `/api/costs/monthly?months=12`: `{currency, months: [{month, grams, cost, unpriced_g, prints}]}`, newest
+  first, by when usage was charged (UTC), weigh-in corrections included.
+- History: Spending card (this month, last 12 months, a bar per month) and a Cost column.
+  Settings > Spools: currency symbol (`spools.currency`, default £) and default cost per kg.
