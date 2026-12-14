@@ -279,16 +279,23 @@ def test_cfs_slot_colours_are_pushed_to_the_printer(conn):
     assert len(link.cfs) == 2
 
 
-def test_tagged_slot_gets_the_spools_name_and_brand(conn):
-    """Real, 30 Nov: a SpoolSync-written tag on a Sunlu spool makes the K2 show the right colour
-    and type but its code's name ('Generic PLA' / 'Generic') - SpoolSync puts its own name back."""
+def test_tagged_slot_is_left_alone(conn):
+    """Real, 14 Dec: writing name/brand onto a slot whose tag the K2 read (state 2) made the K2 drop
+    the tag reading (rfid '0', state 1, editStatus 1), so it looked as if the CFS couldn't read tags.
+    A tagged slot keeps the tag's 'Generic PLA'; an untagged one still gets SpoolSync's name."""
     red = inventory.create_spool(conn, 12, colour_hex="#FD404B")
+    blue = inventory.create_spool(conn, 12, colour_hex="#1E88E5")
     _put_in_slot(conn, 3, red["id"])
+    _put_in_slot(conn, 4, blue["id"])
     link = CfsLink()
     tr = FeedTracker(link=link, clock=Clock())
-    tr.process(conn, cfs_state(["#FFFFFF", "#FFFFFF", "#FD404B", "#000000"],
-                               names={2: ("Generic PLA", "Generic")}))
-    assert link.cfs == [(3, red["id"])]
+    st = cfs_state(["#FFFFFF", "#FFFFFF", "#FD404B", "#1E88E5"],
+                   names={2: ("Generic PLA", "Generic"), 3: ("Generic PLA", "Generic")})
+    mats = st["boxsInfo"]["materialBoxs"][1]["materials"]
+    mats[2].update(rfid="101001", state=2)
+    mats[3].update(rfid="0", state=1)
+    tr.process(conn, st)
+    assert link.cfs == [(4, blue["id"])]
 
 
 def test_cfs_colours_are_not_pushed_while_printing(conn):

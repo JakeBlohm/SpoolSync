@@ -322,7 +322,7 @@ class FeedTracker:
 
     def _sync_cfs(self, conn, state: dict, now: float) -> list[int]:
         """Make the K2's CFS slots show the spool SpoolSync has in each slot (colour, type,
-        name, brand). Only when any of them differ, never while printing, and the same write at most
+        name, brand). Only when any of them differ, never on a slot whose tag the K2 read, never while printing, and the same write at most
         once per CFS_RETRY_S per slot (a tag the printer won't let us override can't loop)."""
         if self.link is None or not self.cfs_sync or self._printing(state):
             return []
@@ -337,6 +337,11 @@ class FeedTracker:
             slot_no = row["slot_no"]
             printer = reported.get(slot_no)
             if printer is None:
+                continue
+            if str(printer.get("state")) == "2":
+                # the K2 read this slot's RFID tag. A modifyMaterial write turns the slot into a
+                # hand-edited one (rfid '0', state 1, editStatus 1): the tag reading is lost and it
+                # looks as if the CFS can't read tags (14 Dec). Leave tagged slots alone.
                 continue
             spool = inventory.get_spool(conn, row["spool_id"])
             if spool is None or not spool.get("colour_hex"):
