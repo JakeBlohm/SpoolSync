@@ -54,7 +54,7 @@ def printer_view(state: dict | None) -> dict:
 
 
 # values that change all the time and say nothing about feeding
-NOISY = re.compile(r"temp|time|pos|speed|fan|progress|layer|flow|usage|light|video|curr|elapse|remain|percent|humid", re.I)
+NOISY = re.compile(r"temp|time|pos|speed|fan|progress|layer|flow|usage|light|video|curr|elapse|remain|percent|humid|connectionCount|usedMaterialLength|accel|cornerVelocity|velocityLimits", re.I)
 
 
 def k2_scalars(state: dict | None) -> dict:
