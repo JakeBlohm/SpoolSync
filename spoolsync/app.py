@@ -424,6 +424,26 @@ def create_app(config_path=None) -> FastAPI:
         text = text.replace("__SERVER__", str(request.base_url).rstrip("/"))
         return PlainTextResponse(text)
 
+    # the phone app, built by GitHub Actions onto the repo's `app` branch; outside /api so a phone
+    # browser can download it without a token
+    from .app_download import APK, AppDownload
+
+    app.state.app_download = AppDownload(Path(db_path).parent)
+
+    @app.get("/app/version")
+    async def app_version():
+        return await asyncio.to_thread(app.state.app_download.info)
+
+    @app.get(f"/app/{APK}")
+    async def app_apk():
+        from fastapi.responses import FileResponse
+
+        path = await asyncio.to_thread(app.state.app_download.refresh)
+        if path is None:
+            return JSONResponse(status_code=404, content={"detail": app.state.app_download.last_error
+                                                          or "no app build yet"})
+        return FileResponse(path, media_type="application/vnd.android.package-archive", filename=APK)
+
     # camera through SpoolSync when opened by its LAN address (phone app); Caddy serves /rtc on the public site
     from . import rtc_proxy
 

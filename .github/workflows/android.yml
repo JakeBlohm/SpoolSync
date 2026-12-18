@@ -50,3 +50,14 @@ jobs:
           else
             gh release create app-latest SpoolSync.apk --title "SpoolSync app 0.2.${{ github.run_number }}" --notes "$NOTES" --prerelease
           fi
+      - name: Publish to the app branch (the SpoolSync server serves it at /app/SpoolSync.apk)
+        run: |
+          mkdir appbranch
+          cp SpoolSync.apk appbranch/
+          echo "0.2.${{ github.run_number }} (commit ${GITHUB_SHA::7})" > appbranch/version.txt
+          cd appbranch
+          git init -q -b app
+          git add SpoolSync.apk version.txt
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "SpoolSync app 0.2.${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" app

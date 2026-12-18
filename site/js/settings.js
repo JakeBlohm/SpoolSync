@@ -286,9 +286,30 @@
 
       await loadSettings();
       drawQr();
+      loadAppVersion();
       await loadStatus();
     } catch (e) {
       SS.showError(e.message);
+    }
+  }
+
+  // the phone app build that /app/SpoolSync.apk serves (outside /api: no token needed)
+  async function loadAppVersion() {
+    const label = $("app-version");
+    const link = $("app-download");
+    if (!label) return;
+    try {
+      const res = await fetch("/app/version", { cache: "no-store" });
+      const info = await res.json();
+      if (info.available) {
+        const mb = (info.size / 1048576).toFixed(1);
+        label.textContent = `Latest build: ${info.version || "unknown version"} (${mb} MB)`;
+      } else {
+        label.textContent = `Not available yet: ${info.error || "no app build yet"}`;
+        if (link) link.classList.add("disabled");
+      }
+    } catch (e) {
+      label.textContent = "Couldn't check the app build";
     }
   }
 
