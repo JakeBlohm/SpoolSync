@@ -338,6 +338,10 @@ class FeedTracker:
             printer = reported.get(slot_no)
             if printer is None:
                 continue
+            if str(printer.get("state")) == "0" or not printer.get("type"):
+                # the slot is empty on the K2 (the spool was just pulled; the watcher clears our
+                # side a moment later). Writing a spool into an empty slot fails (seen 18 Dec).
+                continue
             if str(printer.get("state")) == "2":
                 # the K2 read this slot's RFID tag. A modifyMaterial write turns the slot into a
                 # hand-edited one (rfid '0', state 1, editStatus 1): the tag reading is lost and it

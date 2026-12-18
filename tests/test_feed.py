@@ -298,6 +298,20 @@ def test_tagged_slot_is_left_alone(conn):
     assert link.cfs == [(4, blue["id"])]
 
 
+def test_empty_slot_is_not_written(conn):
+    """Real, 18 Dec: pulling a spool made SpoolSync write it into the now-empty slot before the
+    watcher cleared it ("printer didn't confirm the new filament")."""
+    red = inventory.create_spool(conn, 12, colour_hex="#FD404B")
+    _put_in_slot(conn, 1, red["id"])
+    link = CfsLink()
+    tr = FeedTracker(link=link, clock=Clock())
+    st = cfs_state(["#FFFFFF"] * 4)
+    st["boxsInfo"]["materialBoxs"][1]["materials"][0].update(type="", color="", name="", vendor="",
+                                                             rfid="", state=0)
+    tr.process(conn, st)
+    assert link.cfs == []
+
+
 def test_cfs_colours_are_not_pushed_while_printing(conn):
     red = inventory.create_spool(conn, 12, colour_hex="#E53935")
     _put_in_slot(conn, 1, red["id"])
