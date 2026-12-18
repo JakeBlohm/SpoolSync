@@ -566,6 +566,13 @@ def update_spool(conn: sqlite3.Connection, spool_id: int, fields: dict) -> dict:
     if set_parts:
         values.append(spool_id)
         with conn:
+            if fields.get("tag_uid"):
+                # A tag belongs to one spool. A reused tag (written again for another spool) must stop
+                # opening the spool it was linked to before.
+                conn.execute(
+                    "UPDATE spools SET tag_uid = NULL WHERE upper(tag_uid) = upper(?) AND id != ?",
+                    (fields["tag_uid"], spool_id),
+                )
             conn.execute(
                 f"UPDATE spools SET {', '.join(set_parts)} WHERE id = ?",
                 values,

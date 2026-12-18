@@ -495,6 +495,16 @@ def test_tag_link_saves_uid(client):
     assert client.get("/api/spools/by-uid/60EA1221").json()["id"] == spool["id"]
 
 
+def test_tag_link_moves_a_reused_tag_to_the_new_spool(client):
+    # Seen 18 Dec: a tag first written for one spool, then rewritten for another, still opened the first.
+    old = _create_spool(client, remaining_g=1000)
+    new = _create_spool(client, remaining_g=1000)
+    assert client.post(f"/api/spools/{old['id']}/tag-link", json={"uid": "60EA1221"}).status_code == 200
+    assert client.post(f"/api/spools/{new['id']}/tag-link", json={"uid": "60ea1221"}).status_code == 200
+    assert client.get("/api/spools/by-uid/60EA1221").json()["id"] == new["id"]
+    assert client.get(f"/api/spools/{old['id']}").json()["tag_uid"] is None
+
+
 def test_tag_link_rejects_bad_input(client):
     spool = _create_spool(client, remaining_g=1000)
     assert client.post(f"/api/spools/{spool['id']}/tag-link", json={}).status_code == 400

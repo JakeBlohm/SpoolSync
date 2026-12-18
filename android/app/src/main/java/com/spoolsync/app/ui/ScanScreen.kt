@@ -154,15 +154,17 @@ fun ScanScreen(
     }
 }
 
-/** The spool a tag belongs to: by its linked UID, else by the spool id written on it. Null if unknown. */
+/**
+ * The spool a tag belongs to: by the spool id written on it, else by its linked UID (a tag the phone can't read).
+ * What's written wins, so a reused tag opens the spool it was last written for. Null if unknown.
+ */
 internal fun lookUpTag(client: ApiClient, tag: Tag): Int? {
     val uid = tag.id.toHex()
-    return client.spoolByUid(uid)?.id ?: spoolIdWrittenOnTag(client, tag, uid)
+    return spoolIdWrittenOnTag(client, tag, uid) ?: client.spoolByUid(uid)?.id
 }
 
 /**
- * For a tag the server hasn't linked (e.g. the first of two tags written for one spool): read the spool id
- * SpoolSync wrote on it. Returns null for anything unreadable, foreign, or not matching the spool's colour.
+ * Read the spool id SpoolSync wrote on the tag. Returns null for anything unreadable, foreign, or not matching the spool's colour.
  */
 private fun spoolIdWrittenOnTag(client: ApiClient, tag: Tag, uid: String): Int? {
     val mc = MifareClassic.get(tag) ?: return null
