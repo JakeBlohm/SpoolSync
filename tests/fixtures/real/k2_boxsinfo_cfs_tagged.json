@@ -1,0 +1,147 @@
+{
+ "_source": "Real K2 + CFS boxsInfo (port 9999), captured 2026-12-18 19:49:53 by tools/cfs_watch.py. 1A = a SpoolSync-written tag (#134) read by the CFS (state 2); 1B/1D untagged with names pushed by SpoolSync; 1C empty.",
+ "boxsInfo": {
+  "same_material": [
+   [
+    "100001",
+    "0FD404B",
+    [
+     {
+      "boxId": 1,
+      "materialId": 0
+     }
+    ],
+    "PLA"
+   ],
+   [
+    "0",
+    "0eeeeee",
+    [
+     {
+      "boxId": 1,
+      "materialId": 1
+     }
+    ],
+    ""
+   ],
+   [
+    "0",
+    "0151616",
+    [
+     {
+      "boxId": 1,
+      "materialId": 3
+     }
+    ],
+    ""
+   ]
+  ],
+  "materialBoxs": [
+   {
+    "id": 0,
+    "state": 0,
+    "type": 1,
+    "materials": [
+     {
+      "id": 0,
+      "vendor": "Overture",
+      "type": "PLA",
+      "color": "#0bac4c4",
+      "name": "Overture Matte PLA Light Grey",
+      "minTemp": 0,
+      "maxTemp": 0,
+      "selected": 0,
+      "pressure": 0.04,
+      "percent": 100,
+      "editStatus": 1,
+      "rfid": "0",
+      "state": 1
+     }
+    ]
+   },
+   {
+    "id": 1,
+    "materialBoxName": "MF003",
+    "ac": 0,
+    "state": 1,
+    "type": 0,
+    "temp": 28.0,
+    "humidity": 33.0,
+    "sn": "100010380733226IMNB",
+    "materials": [
+     {
+      "id": 0,
+      "vendor": "Generic",
+      "type": "PLA",
+      "name": "Generic PLA",
+      "rfid": "00001",
+      "color": "#0fd404b",
+      "minTemp": 190,
+      "maxTemp": 240,
+      "pressure": 0.04,
+      "percent": 73,
+      "state": 2,
+      "selected": 0,
+      "editStatus": 0,
+      "scrap": 0,
+      "remaining_length": 7300.0
+     },
+     {
+      "id": 1,
+      "vendor": "Sunlu",
+      "type": "PETG",
+      "name": "White PETG Matte · Sunlu",
+      "rfid": "0",
+      "color": "#0eeeeee",
+      "minTemp": 0,
+      "maxTemp": 0,
+      "percent": 100,
+      "state": 1,
+      "selected": 0,
+      "editStatus": 1,
+      "scrap": 0
+     },
+     {
+      "id": 2,
+      "vendor": "",
+      "type": "",
+      "name": "",
+      "rfid": "",
+      "color": "",
+      "minTemp": 0,
+      "maxTemp": 0,
+      "percent": 100,
+      "state": 0,
+      "selected": 0,
+      "editStatus": 0,
+      "scrap": 0
+     },
+     {
+      "id": 3,
+      "vendor": "Sunlu",
+      "type": "PETG",
+      "name": "Black PETG Matte · Sunlu",
+      "rfid": "0",
+      "color": "#0151616",
+      "minTemp": 0,
+      "maxTemp": 0,
+      "pressure": 0.04,
+      "percent": 100,
+      "state": 1,
+      "selected": 0,
+      "editStatus": 1,
+      "scrap": 0
+     }
+    ]
+   }
+  ],
+  "colorMatch": [
+   {
+    "id": "T1A",
+    "boxId": 1,
+    "materialId": 0
+   }
+  ],
+  "enable": 1
+ }
+}
