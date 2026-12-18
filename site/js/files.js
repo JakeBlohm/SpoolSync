@@ -612,7 +612,12 @@
     table.append(SS.el("div", { class: "ps-head meta" }, "In the file"), SS.el("div", { class: "ps-head meta" }, "CFS slot (loaded)"),
       SS.el("div", { class: "ps-head meta" }, ""));
     const bySlot = new Map(info.slots.map((s) => [s.slot_no, s]));
-    const slotText = (s) => s.label + " · " + [s.vendor, s.type].filter(Boolean).join(" ") + (s.spool ? " (#" + s.spool.id + ")" : "");
+    // "1B · White PETG Matte · Sunlu #124": the spool's own name when SpoolSync knows it
+    const slotText = (s) => {
+      if (s.spool && s.spool.label) return s.label + " · " + s.spool.label + " #" + s.spool.id;
+      const what = [s.vendor, s.type].filter(Boolean).join(" ");
+      return s.label + " · " + (what || "empty");
+    };
     const close = (a, b) => {
       const p = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
       if (!/^#[0-9a-fA-F]{6}$/.test(a || "") || !/^#[0-9a-fA-F]{6}$/.test(b || "")) return false;
@@ -622,7 +627,7 @@
     info.filaments.forEach((f) => {
       const want = SS.el("div", { class: "ps-file" });
       const label = [f.name && f.name.startsWith("SS - ") ? f.name.slice(5) : f.type, f.grams != null ? f.grams + " g" : ""].filter(Boolean).join(" · ");
-      want.append(swatchDot(f.colour), SS.el("span", {}, (f.index + 1) + ". " + label));
+      want.append(swatchDot(f.colour), SS.el("span", { class: "ps-name", title: f.name || label }, (f.index + 1) + ". " + label));
       const select = SS.el("select", { "aria-label": "CFS slot for filament " + (f.index + 1) });
       info.slots.forEach((s) => select.append(SS.el("option", { value: String(s.slot_no) }, slotText(s))));
       select.value = String(f.slot_no);

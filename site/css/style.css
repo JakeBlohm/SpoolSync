@@ -493,15 +493,15 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
 
 /* Files: print dialog - the file's filaments vs the CFS */
 #print-spools { margin: 6px 0 10px; }
-.ps-table { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; margin-top: 6px; }
+.ps-table { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 6px 10px; align-items: center; margin-top: 6px; }
 .ps-head { font-size: 12px; }
 .ps-file, .ps-loaded { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ps-file span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-file .ps-name { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; overflow-wrap: anywhere; }
 .ps-table select { min-width: 0; width: 100%; }
 .ps-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1px solid var(--border); background: var(--surface-3); }
 .ps-ok { color: var(--ok, #3fb950); }
 .ps-warn { color: var(--warn, #d29922); white-space: nowrap; }
-#dlg-print { max-width: 640px; }
+#dlg-print { width: min(680px, 94vw); }
 
 /* Dashboard: the slot the K2 is feeding the nozzle from */
 .card.slot.in-toolhead { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 18px var(--accent-soft); }

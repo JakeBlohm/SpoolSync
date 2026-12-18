@@ -28,8 +28,8 @@ def test_profiles_one_per_stock_group_plus_loaded(client):
                                                            "max_volumetric_speed": 20, "first_layer_nozzle": 245}})
     data = client.get("/api/orca/profiles").json()
     names = [x["name"] for x in data["profiles"] if "Sunlu" in x["name"]]
-    assert names == ["SS - Black Matte Rapid PETG · Sunlu", "SS - White Matte Rapid PETG · Sunlu"]
-    black = next(x for x in data["profiles"] if x["name"].startswith("SS - Black Matte"))["json"]
+    assert names == ["SS - PETG Black Matte Rapid · Sunlu", "SS - PETG White Matte Rapid · Sunlu"]
+    black = next(x for x in data["profiles"] if x["name"].startswith("SS - PETG Black Matte"))["json"]
     assert black["inherits"] == "" and black["from"] == "User"          # standalone (root) preset
     assert "Generic PETG @K2-all" in black["filament_notes"][0]
     assert black["filament_id"] == orca.filament_id(black["name"]) and black["filament_id"].startswith("P")
@@ -55,7 +55,7 @@ def test_bad_tuning_rejected_and_inherits_override(client):
     out = client.patch(f"/api/presets/{p['id']}", json={"orca": {"inherits": "Generic PETG-CF @K2-all"}}).json()
     assert out["orca"] == {"inherits": "Generic PETG-CF @K2-all"}
     prof = next(x for x in client.get("/api/orca/profiles").json()["profiles"]
-                if x["name"] == "SS - Black Matte Rapid PETG · Sunlu")
+                if x["name"] == "SS - PETG Black Matte Rapid · Sunlu")
     assert prof["json"]["inherits"] == "" and "Generic PETG-CF @K2-all" in prof["json"]["filament_notes"][0]
     assert "base_id = \n" in prof["info"]
 
@@ -87,7 +87,7 @@ def test_sync_against_server(client, tmp_path, monkeypatch):
     monkeypatch.setattr(sync, "log_path", lambda: tmp_path / "log.txt")
     assert sync.main(["--server", "http://x", "--orca-dir", str(tmp_path / "Orca"), "--once"]) == 0
     files = sorted(p.name for p in (tmp_path / "Orca" / "user" / "default" / "filament").glob("*.json"))
-    assert "SS - Black Matte Rapid PETG · Sunlu.json" in files
+    assert "SS - PETG Black Matte Rapid · Sunlu.json" in files
 
 
 def _no_cfs(client):
@@ -132,7 +132,7 @@ def test_no_fixed_slot_profiles(client):
     assert not any(n.startswith(("SS - CFS", "SS - Loaded")) for n in names)
     # the slot's lane still points at the spool's own profile
     lane = orca.lane_data(_conn(client))["lane2"]
-    assert lane["name"] == "SS - White Matte Rapid PETG · Sunlu"
+    assert lane["name"] == "SS - PETG White Matte Rapid · Sunlu"
 
 
 def test_lane_data_points_at_exact_profiles(client):
@@ -143,7 +143,7 @@ def test_lane_data_points_at_exact_profiles(client):
     client.post(f"/api/spools/{white['id']}/load", json={"loaded_on_printer": True})
     lane = orca.lane_data(_conn(client))["lane1"]
     assert lane["material"] == "PETG" and lane["color"] == "#EEEEEE" and lane["spool_id"] == white["id"]
-    assert lane["name"] == "SS - White Matte Rapid PETG · Sunlu"
+    assert lane["name"] == "SS - PETG White Matte Rapid · Sunlu"
     assert lane["filament_id"] == orca.filament_id(lane["name"]) and lane["nozzle_temp"] == 240
     # the profile with that id exists in what the PC sync writes
     ids = {x["json"]["filament_id"] for x in client.get("/api/orca/profiles").json()["profiles"]}
@@ -333,7 +333,7 @@ def test_pla_and_petg_slice_together(client):
     for p in (pla, petg):
         client.post("/api/spools", json={"preset_id": p["id"], "colour_hex": "#111111", "colour_name": "Black"})
     profs = _ranges(client)
-    a, b = profs["SS - Black PLA · Flow"], profs["SS - Black PETG · Flow"]
+    a, b = profs["SS - PLA Black · Flow"], profs["SS - PETG Black · Flow"]
     assert a["nozzle_temperature"] == ["200"] and b["nozzle_temperature"] == ["250"]  # print temps untouched
     assert _compatible(a, b)
     assert all(_compatible(x, y) for x in profs.values() for y in profs.values())
@@ -344,6 +344,6 @@ def test_pla_and_petg_slice_together(client):
     assert client.put("/api/settings", json={"orca": {"mix_temps": False}}).json()["saved"]
     assert client.get("/api/settings").json()["orca"]["mix_temps"] is False
     profs = _ranges(client)
-    a, b = profs["SS - Black PLA · Flow"], profs["SS - Black PETG · Flow"]
+    a, b = profs["SS - PLA Black · Flow"], profs["SS - PETG Black · Flow"]
     assert a["nozzle_temperature_range_low"] == ["180"] and a["nozzle_temperature_range_high"] == ["220"]
     assert not _compatible(a, b)

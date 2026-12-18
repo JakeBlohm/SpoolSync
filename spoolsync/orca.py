@@ -145,19 +145,21 @@ def parse_tuning(value) -> dict:
 
 
 def profile_name(colour: str, preset: dict) -> str:
-    """Colour + the preset's type, brand at the end: "Black Matte Rapid PETG · Sunlu". The type is
-    the preset name without the brand (it keeps product lines like Rapid / HS that Orca tuning
-    differs on); words the colour name already has are left out ("Silk Silver PLA", not
-    "Silk Silver Silk PLA")."""
+    """Type first so Orca's cut-off filament boxes still show it, then colour + the rest of the
+    preset name, brand at the end: "PETG Black Matte Rapid · Sunlu" (Jake, 18 Dec). The rest is
+    the preset name without the brand or the type (it keeps product lines like Rapid / HS that
+    Orca tuning differs on); words the colour name already has are left out ("PLA Silk Silver",
+    not "PLA Silk Silver Silk")."""
     brand = (preset.get("brand") or "").strip()
+    material = (preset.get("material") or "").strip()
     colour_words = {w.lower() for w in colour.split()}
-    words = [w for w in (preset.get("name") or preset.get("material") or "").split()
-             if w.lower() != brand.lower() and w.lower() not in colour_words]
-    if brand and len(brand.split()) > 1:  # a multi-word brand ("Elegoo Inc") at the start of the name
-        name_words = (preset.get("name") or "").split()
-        if [w.lower() for w in name_words[:len(brand.split())]] == brand.lower().split():
-            words = [w for w in name_words[len(brand.split()):] if w.lower() not in colour_words]
-    name = " ".join([colour.strip(), *words]).strip()
+    name_words = (preset.get("name") or preset.get("material") or "").split()
+    if brand and [w.lower() for w in name_words[:len(brand.split())]] == brand.lower().split():
+        name_words = name_words[len(brand.split()):]  # brand at the start ("Elegoo Inc PLA")
+    words = [w for w in name_words if w.lower() != brand.lower() and w.lower() not in colour_words]
+    words = [w for w in words if w.lower() != material.lower()]
+    lead = [material] if material and material.lower() not in colour_words else []
+    name = " ".join([*lead, colour.strip(), *words]).strip()
     return f"{name} · {brand}" if brand and name else (name or brand)
 
 
