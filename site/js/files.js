@@ -566,7 +566,11 @@
     $("print-name").textContent = f.name;
     const bits = [SS.bytes(f.size)];
     if (f.estimated_time) bits.push("about " + SS.duration(f.estimated_time));
-    if (f.filament_weight) bits.push(Math.round(f.filament_weight) + " g filament");
+    if (f.filament_weight) {
+      // a tiny test print can be under 1 g: show a decimal rather than "0 g"
+      const g = f.filament_weight < 10 ? Math.round(f.filament_weight * 10) / 10 : Math.round(f.filament_weight);
+      bits.push(g + " g filament");
+    }
     if ((f.used_colours || []).length > 1) bits.push(f.used_colours.length + " colours");
     if (f.on_printer === false) bits.push("☁ copied back to the printer first");
     $("print-info").textContent = bits.join(" · ");
