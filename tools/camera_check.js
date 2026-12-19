@@ -6,7 +6,10 @@
 // frame (use N = the clip's keyframe interval), like the K2's feed losing frames: holes in the buffered video.
 // --clock F makes the stream's timestamps run F times real time; --burst MS delivers frames in clumps every MS ms.
 // --squash F shortens every frame's duration by F (0.5 = frames cover half the time between them).
-// Prints JSON: {fps, reconnects, jumps, frames}. --player-js / --rtc-js serve other files as js/camera.js and
+// --rtc peer|error: the fake go2rtc also answers WebRTC offers - "peer" with a second headless page sending a 30 fps
+// canvas, "error" with go2rtc's error message, "deaf" with an answer whose ICE never connects (both: the player must fall
+// back to MSE; use --warmup MS to wait past the fallback). Without --rtc the page is opened
+// with ?mode=mse. Prints JSON: {fps, reconnects, jumps, frames, mode}. --player-js / --rtc-js serve other files as js/camera.js and
 // <base>/video-rtc.js (to compare with an older player).
 const fs = require('fs');
 const path = require('path');
@@ -26,6 +29,8 @@ const clock = Number(opt('--clock', 1));
 const burst = Number(opt('--burst', 0));
 const playerJs = opt('--player-js', null);
 const rtcJs = opt('--rtc-js', null);
+const rtc = opt('--rtc', null);
+const warmup = Number(opt('--warmup', 3000));
 const SITE = path.resolve(__dirname, '..', 'site');
 
 // Split into the init segment (ftyp+moov) and one buffer per moof+mdat.
@@ -61,10 +66,24 @@ function split(buf) {
 
 (async () => {
   const { init, frags } = split(mp4);
-  const browser = await chromium.launch();
+  // Real IPs in ICE candidates (not mDNS names) so the two pages can reach each other in a container.
+  const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const page = await browser.newPage();
+  // The "camera" for --rtc peer: a page that answers offers with a 30 fps canvas track.
+  let peer = null;
+  if (rtc === 'peer' || rtc === 'deaf') {
+    peer = await browser.newPage();
+    await peer.setContent('<canvas id="c" width="320" height="180"></canvas>');
+    await peer.evaluate(() => {
+      const c = document.getElementById('c');
+      const g = c.getContext('2d');
+      let n = 0;
+      setInterval(() => { g.fillStyle = `hsl(${(n * 7) % 360},70%,50%)`; g.fillRect(0, 0, 320, 180); g.fillStyle = '#fff'; g.font = '40px sans-serif'; g.fillText(String(n++), 20, 100); }, 1000 / 30);
+      window.STREAM = c.captureStream(30);
+    });
+  }
   if (args.includes('--verbose')) page.on('console', (m) => console.error('page:', m.text()));
-  setTimeout(() => { console.error('camera_check: timed out'); process.exit(2); }, (seconds + 30) * 1000).unref();
+  setTimeout(() => { console.error('camera_check: timed out'); process.exit(2); }, (seconds + warmup / 1000 + 30) * 1000).unref();
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
   await page.route('http://spool.test/**', async (route) => {
@@ -83,9 +102,37 @@ function split(buf) {
   await page.routeWebSocket(/\/rtc\/api\/ws/, (ws) => {
     connections += 1;
     let timer = null;
-    ws.onMessage((msg) => {
+    ws.onMessage(async (msg) => {
       let m;
       try { m = JSON.parse(msg); } catch (e) { return; }
+      if (m.type === 'webrtc/offer') {
+        if (rtc === 'error') ws.send(JSON.stringify({ type: 'error', value: 'webrtc/offer: test refuses WebRTC' }));
+        if (rtc !== 'peer' && rtc !== 'deaf') return;
+        const answer = await peer.evaluate(async (sdp) => {
+          window.PC && window.PC.close();
+          const pc = new RTCPeerConnection();
+          window.PC = pc;
+          await pc.setRemoteDescription({ type: 'offer', sdp });
+          const track = window.STREAM.getVideoTracks()[0];
+          pc.getTransceivers()[0].sender.replaceTrack(track);
+          pc.getTransceivers()[0].direction = 'sendonly';
+          await pc.setLocalDescription(await pc.createAnswer());
+          await new Promise((res) => {
+            if (pc.iceGatheringState === 'complete') return res();
+            pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && res();
+            setTimeout(res, 3000);
+          });
+          return pc.localDescription.sdp;
+        }, m.value);
+        // deaf: no candidates at all, like go2rtc's port 8555 being unreachable from outside.
+        const sdp = rtc === 'deaf' ? answer.split('\r\n').filter((l) => !l.startsWith('a=candidate')).join('\r\n') : answer;
+        ws.send(JSON.stringify({ type: 'webrtc/answer', value: sdp }));
+        return;
+      }
+      if (m.type === 'webrtc/candidate') {
+        if (peer && m.value && rtc !== 'deaf') await peer.evaluate((c) => window.PC && window.PC.addIceCandidate({ candidate: c, sdpMid: '0' }).catch(() => {}), m.value);
+        return;
+      }
       if (m.type !== 'mse') return;
       ws.send(JSON.stringify({ type: 'mse', value: 'video/mp4; codecs="avc1.640029"' }));
       ws.send(init);
@@ -105,8 +152,9 @@ function split(buf) {
     ws.onClose(() => clearInterval(timer));
   });
 
-  await page.goto('http://spool.test/camera.html' + (args.includes('--verbose') ? '?debug' : ''));
-  await page.waitForTimeout(3000);
+  const q = [rtc ? '' : 'mode=mse', args.includes('--verbose') ? 'debug' : ''].filter(Boolean).join('&');
+  await page.goto('http://spool.test/camera.html' + (q ? '?' + q : ''));
+  await page.waitForTimeout(warmup);
   const frames = async () => page.evaluate(() => {
     const v = document.querySelector('video') ||
       (document.querySelector('spool-camera') && document.querySelector('spool-camera').video);
@@ -125,7 +173,7 @@ function split(buf) {
     const list = [];
     try { const r = c.state.sb.buffered; for (let i = 0; i < r.length; i++) list.push(r.start(i).toFixed(3) + '-' + r.end(i).toFixed(3)); } catch (e) { /* gone */ }
     if (window.CAM_VERBOSE) console.log('ranges', list.join(' '), 't', v.currentTime, 'rs', v.readyState, 'paused', v.paused, 'err', v.error && v.error.message);
-    return { jumps: c.state.jumps, ranges };
+    return { jumps: c.state.jumps, ranges, mode: c.state.mode };
   });
   console.log(JSON.stringify({ fps: +((f1 - f0) / seconds).toFixed(1), reconnects: connections - 1, frames: f1, ...st }));
   await browser.close();

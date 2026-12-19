@@ -1139,8 +1139,22 @@ playhead is stuck for 3 s while data arrives, and trims video older than 10 s. R
 for 8 s after it started, 45 s without starting, or the socket closed (after 2 s). `?debug` shows fps/lag/jumps/
 reconnects/buffered ranges/readyState. (go2rtc 1.9.x's VideoRTC slowed to 0.1x near the live edge and sat at holes, so the old watchdog
 reconnected every 10 s: about 0.1 fps.) Tested by `tests/test_camera_player.py` via `tools/camera_check.js`.
+WebRTC first (19 Dec 2026, 16.8b): camera.js plays go2rtc's WebRTC and uses the MSE player above only as the fallback.
 Element src = `new URL(base + "/api/ws?src=" + stream, location.href)`
 with ws/wss. Not configured -> text "Camera not configured - set it in Settings."
+
+### 16.8b WebRTC player (19 Dec 2026)
+Why: Creality Cloud's camera looked smoother. It plays the K2's WebRTC straight into the browser, whose jitter buffer
+evens out the feed's late and dropped frames; the MSE player has to retime frames, speed up and skip. camera.js now
+sends go2rtc `{"type":"webrtc/offer","value":<sdp>}` on the same `<base>/api/ws?src=<stream>` socket (one recvonly
+video transceiver, STUN Cloudflare/Google), gets `webrtc/answer`, both sides trickle `webrtc/candidate` (sdpMid "0"),
+and plays the track (jitterBufferTarget 150 ms). Falls back to MSE for the rest of the page when go2rtc sends an
+error naming webrtc, the connection fails, no frame shows within 10 s of the answer (go2rtc's port 8555 unreachable,
+e.g. away from home) or nothing within 45 s. Started WebRTC that shows no frame for 8 s reconnects (frames counted
+with requestVideoFrameCallback; not judged while the tab is hidden). `?mode=mse` / `?mode=webrtc` force one; `?debug`
+shows the mode and why WebRTC fell back. Away from home WebRTC needs UDP/TCP 8555 forwarded to CT 102 (go2rtc's
+default `webrtc: listen ":8555"`); otherwise it falls back. Tested by `tests/test_camera_player.py` (`--rtc peer /
+error / deaf` in `tools/camera_check.js`).
 
 ### 16.8a Full-screen camera (`site/live.html` + `js/live.js`)
 Dashboard camera card: "⛶ Full screen" link to `/live.html`. The page pins `#cam` to the whole screen and runs

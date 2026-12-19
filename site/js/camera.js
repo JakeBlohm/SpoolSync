@@ -9,7 +9,12 @@
 // duration to the real step to the next frame, never slows below 1x, catches up by playing faster, steps over
 // holes, and skips to the live edge only when far behind (seeks cost frames, so at most one per 2 s).
 //
-// Add ?debug to camera.html for a stats line (decoded fps, lag, jumps, reconnects).
+// WebRTC first (19 Dec 2026): go2rtc passes the K2's own WebRTC video straight on to the browser, which plays it
+// through its jitter buffer like Creality Cloud does - smoother than repacking it as fMP4. The MSE player above is
+// the fallback when WebRTC can't connect (e.g. away from home when go2rtc's port 8555 isn't reachable).
+// ?mode=mse or ?mode=webrtc forces one.
+//
+// Add ?debug to camera.html for a stats line (mode, decoded fps, lag, jumps, reconnects).
 import './api.js';
 
 const cam = document.getElementById('cam');
@@ -29,6 +34,12 @@ const KEEP_BEHIND = 10; // s of played video kept in the buffer
 const START_TIMEOUT = 45000; // the K2's WebRTC handshake can take 10+ s
 const DATA_TIMEOUT = 8000; // no fragments for this long after it started: reconnect
 const STUCK_TIMEOUT = 3000; // playhead not moving while data arrives: jump to live
+const RTC_PLAY_TIMEOUT = 10000; // WebRTC answered but no picture this long after: fall back to MSE
+const RTC_STALL = 8000; // WebRTC picture frozen this long after it started: reconnect
+const PC_CONFIG = {
+  bundlePolicy: 'max-bundle',
+  iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }],
+};
 
 function note(text) {
   let n = document.getElementById('cam-note');
@@ -132,9 +143,14 @@ function concat(parts) {
   return out;
 }
 
-export function startPlayer(wsUrl) {
+// mode: 'auto' (WebRTC, then MSE if it doesn't play), 'webrtc' or 'mse'.
+export function startPlayer(wsUrl, mode = 'auto') {
   const MS = window.ManagedMediaSource || window.MediaSource;
-  if (!MS) {
+  const hasRTC = typeof window.RTCPeerConnection === 'function';
+  if (mode === 'auto') mode = hasRTC ? 'webrtc' : 'mse';
+  const fallback = MS && hasRTC && mode === 'webrtc' && !/[?&]mode=webrtc/.test(location.search);
+  if (mode === 'webrtc' && !hasRTC) mode = 'mse';
+  if (mode === 'mse' && !MS) {
     note("Camera: this browser can't play the stream (no MediaSource).");
     return null;
   }
@@ -150,7 +166,7 @@ export function startPlayer(wsUrl) {
   cam.append(video);
 
   const st = {
-    gen: 0, ws: null, ms: null, sb: null, queue: [],
+    mode, shown: 0, rtcFail: '', gen: 0, ws: null, ms: null, sb: null, queue: [], pc: null, answered: 0,
     retime: null,
     started: false, connectAt: 0, lastData: 0, lastT: -1, lastMove: 0,
     jumps: 0, why: {}, lastJump: 0, reconnects: 0, fragments: 0, error: '',
@@ -240,6 +256,12 @@ export function startPlayer(wsUrl) {
   }
 
   function close() {
+    if (st.pc) {
+      st.pc.ontrack = st.pc.onicecandidate = st.pc.onconnectionstatechange = null;
+      try { st.pc.close(); } catch (e) { /* already closed */ }
+    }
+    st.pc = null;
+    st.answered = 0;
     if (st.ws) {
       st.ws.onopen = st.ws.onmessage = st.ws.onclose = st.ws.onerror = null;
       try { st.ws.close(); } catch (e) { /* already closed */ }
@@ -250,6 +272,75 @@ export function startPlayer(wsUrl) {
     st.queue = [];
   }
 
+  // WebRTC through go2rtc's WebSocket: we send an offer for one recvonly video track, go2rtc answers and both
+  // sides trickle ICE candidates (same messages as go2rtc's own video-rtc.js).
+  function connectRTC(gen) {
+    const pc = new RTCPeerConnection(PC_CONFIG);
+    st.pc = pc;
+    pc.addTransceiver('video', { direction: 'recvonly' });
+    pc.ontrack = (ev) => {
+      if (gen !== st.gen) return;
+      try { ev.receiver.jitterBufferTarget = 150; } catch (e) { /* older browsers */ }
+      video.removeAttribute('src');
+      video.srcObject = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      video.play().catch(() => {});
+    };
+    pc.onconnectionstatechange = () => {
+      if (gen !== st.gen) return;
+      if (pc.connectionState === 'failed') rtcFailed('WebRTC connection failed');
+    };
+    const ws = new WebSocket(wsUrl);
+    st.ws = ws;
+    const send = (msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+    pc.onicecandidate = (ev) => {
+      if (gen !== st.gen) return;
+      send({ type: 'webrtc/candidate', value: ev.candidate ? ev.candidate.candidate : '' });
+    };
+    ws.onopen = async () => {
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        if (gen === st.gen) send({ type: 'webrtc/offer', value: offer.sdp });
+      } catch (e) {
+        rtcFailed(String(e && e.message || e));
+      }
+    };
+    ws.onmessage = (ev) => {
+      if (gen !== st.gen || typeof ev.data !== 'string') return;
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (msg.type === 'webrtc/answer') {
+        st.answered = Date.now();
+        pc.setRemoteDescription({ type: 'answer', sdp: msg.value }).catch((e) => rtcFailed(String(e.message || e)));
+      } else if (msg.type === 'webrtc/candidate') {
+        if (msg.value) pc.addIceCandidate({ candidate: msg.value, sdpMid: '0' }).catch(() => {});
+      } else if (msg.type === 'error') {
+        st.error = String(msg.value || 'error');
+        if (st.error.indexOf('webrtc') >= 0) rtcFailed(st.error);
+        else note('Camera: ' + st.error);
+      }
+    };
+    ws.onclose = () => {
+      if (gen !== st.gen || st.pc !== pc) return;
+      // go2rtc keeps the socket for signalling only; once the picture runs it may close without harm.
+      if (st.started && pc.connectionState === 'connected') return;
+      setTimeout(() => { if (gen === st.gen) reconnect('Camera disconnected - reconnecting…'); }, 2000);
+    };
+  }
+
+  // WebRTC didn't work here: use the MSE player for the rest of this page (unless WebRTC was forced).
+  function rtcFailed(why) {
+    if (st.mode !== 'webrtc') return;
+    if (DEBUG) console.log('webrtc failed:', why);
+    if (fallback && !st.started) {
+      st.mode = 'mse';
+      st.rtcFail = why;
+      connect();
+    } else {
+      reconnect('Camera: ' + why + ' - reconnecting…');
+    }
+  }
+
   function connect() {
     close();
     const gen = ++st.gen;
@@ -257,16 +348,20 @@ export function startPlayer(wsUrl) {
     st.connectAt = Date.now();
     st.lastData = 0;
     st.retime = makeRetimer();
-    st.lastT = -1;
+    st.lastT = st.mode === 'webrtc' ? st.shown : -1;
     st.lastMove = Date.now();
+    if (st.mode === 'webrtc') {
+      connectRTC(gen);
+      return;
+    }
 
+    video.srcObject = null;
     const ms = new MS();
     st.ms = ms;
     if (MS === window.ManagedMediaSource) {
       video.removeAttribute('src');
       video.srcObject = ms;
     } else {
-      video.srcObject = null;
       video.src = URL.createObjectURL(ms);
     }
     ms.addEventListener('sourceopen', () => {
@@ -319,7 +414,10 @@ export function startPlayer(wsUrl) {
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) chase();
+    if (document.hidden) return;
+    st.lastMove = Date.now(); // hidden tabs show no frames: don't count that as a stall
+    if (st.answered) st.answered = Date.now();
+    if (st.mode === 'mse') chase();
   });
 
   let dbg = null;
@@ -333,9 +431,21 @@ export function startPlayer(wsUrl) {
     cam.append(dbg);
   }
 
+  // Frames actually shown. A WebRTC stream's currentTime keeps running when no frames come, so it uses this.
+  if (video.requestVideoFrameCallback) {
+    const onFrame = () => { st.shown += 1; video.requestVideoFrameCallback(onFrame); };
+    video.requestVideoFrameCallback(onFrame);
+  }
+  const shownFrames = () => {
+    if (video.requestVideoFrameCallback) return st.shown;
+    const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+    return q ? q.totalVideoFrames : video.currentTime;
+  };
+
   setInterval(() => {
     const now = Date.now();
-    const t = video.currentTime;
+    const t = st.mode === 'webrtc' ? shownFrames() : video.currentTime;
+    if (st.mode === 'webrtc' && video.paused && video.srcObject) video.play().catch(() => {});
     if (t !== st.lastT) {
       st.lastT = t;
       st.lastMove = now;
@@ -345,7 +455,16 @@ export function startPlayer(wsUrl) {
         note('');
       }
     }
-    if (!st.started) {
+    if (st.mode === 'webrtc') {
+      if (document.hidden) {
+        // no frames are shown in a hidden tab: judge nothing until it's visible again
+      } else if (!st.started) {
+        if (st.answered && now - st.answered > RTC_PLAY_TIMEOUT) rtcFailed('no WebRTC picture');
+        else if (now - st.connectAt > START_TIMEOUT) rtcFailed('WebRTC did not start');
+      } else if (now - st.lastMove > RTC_STALL) {
+        reconnect('Camera stopped sending - reconnecting…');
+      }
+    } else if (!st.started) {
       if (now - st.connectAt > START_TIMEOUT) reconnect('Still connecting to the camera…');
     } else if (now - (st.lastData || st.connectAt) > DATA_TIMEOUT) {
       reconnect('Camera stopped sending - reconnecting…');
@@ -355,7 +474,7 @@ export function startPlayer(wsUrl) {
       if (r.length) jump(Math.max(r.start(r.length - 1), r.end(r.length - 1) - 0.3), 'stuck');
       st.lastMove = now;
     }
-    chase();
+    if (st.mode === 'mse') chase();
 
     if (dbg) {
       const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
@@ -368,7 +487,7 @@ export function startPlayer(wsUrl) {
         ranges = r ? r.length : 0;
       } catch (e) { /* source buffer gone */ }
       dbg.textContent =
-        `${frames - lastFrames} fps · lag ${lag.toFixed(2)} s · x${video.playbackRate.toFixed(1)} · jumps ${st.jumps}` +
+        `${st.mode}${st.rtcFail ? ' (webrtc: ' + st.rtcFail + ')' : ''} · ${frames - lastFrames} fps · lag ${lag.toFixed(2)} s · x${video.playbackRate.toFixed(1)} · jumps ${st.jumps}` +
         (st.jumps ? ' (' + Object.entries(st.why).map(([k, v]) => k + ' ' + v).join(', ') + ')' : '') + ' · ' +
         `reconnects ${st.reconnects} · fragments ${st.fragments} · ranges ${ranges} · ready ${video.readyState}`;
       lastFrames = frames;
@@ -400,5 +519,6 @@ export function startPlayer(wsUrl) {
 
   const url = new URL(base + '/api/ws?src=' + encodeURIComponent(stream), location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  window.SS_CAMERA = startPlayer(url.toString());
+  const mode = new URLSearchParams(location.search).get('mode') || 'auto';
+  window.SS_CAMERA = startPlayer(url.toString(), mode);
 })();
