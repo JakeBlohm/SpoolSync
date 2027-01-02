@@ -122,6 +122,27 @@
       } else {
         const bits = [];
         bits.push(res.uploaded ? res.uploaded + " file" + (res.uploaded === 1 ? "" : "s") + " pulled from the PC" : "Nothing new on the PC");
+        if (res.removed) bits.push(res.removed + " moved or deleted there, removed here");
+        const gone = res.gone || [];
+        if (gone.length) {
+          const s = gone.length === 1 ? "" : "s";
+          const list = gone.slice(0, 15).join("\n") + (gone.length > 15 ? "\n… and " + (gone.length - 15) + " more" : "");
+          if (window.confirm(gone.length + " file" + s + " no longer on the PC. Delete " + (s ? "them" : "it") + " here too?\n\n" + list)) {
+            let n = 0;
+            for (const p of gone) {
+              try {
+                await SS.api("/api/files?path=" + encodeURIComponent(p), { method: "DELETE" });
+                n += 1;
+              } catch (err) {
+                res.failed = (res.failed || 0) + 1;
+                res.errors = [...(res.errors || []), p + ": " + err.message];
+              }
+            }
+            bits.push(n + " deleted here");
+          } else {
+            bits.push(gone.length + " kept here");
+          }
+        }
         if (res.failed) bits.push(res.failed + " failed: " + ((res.errors || [])[0] || "see orca-sync.log on the PC"));
         (res.failed ? SS.showError : SS.showInfo)(bits.join(" · "));
         await load();

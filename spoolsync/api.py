@@ -1876,8 +1876,10 @@ class PullDone(BaseModel):
     request: int
     uploaded: int = 0
     already_there: int = 0
+    removed: int = 0         # moved or deleted on the PC, so removed here
     failed: int = 0
     errors: list[str] = []
+    gone: list[str] = []     # gone from the PC but kept here until the Files tab's question is answered
 
 
 @router.post("/files/pull/done")

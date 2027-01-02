@@ -6,6 +6,7 @@
 Starts the app like web_check.py (demo data), then:
 - editing and saving a preset updates it and never creates a second one
 - adding a preset creates exactly one
+- Pull now asks about files that are gone from the PC and deletes them on OK
 - bulk-selecting spools shows the bar with the right count
 - Settings -> OrcaSlicer "print together" box saves and reloads
 """
@@ -88,6 +89,17 @@ def main() -> int:
             if names != ["SS - White PLA · Flow", "SS - Black PLA · Flow"]:
                 problems.append(f"the colour dots don't list the sliced filament names ({names})")
             page.locator("#colours-close").click()
+
+            # files: Pull now asks about files gone from the PC, and "OK" deletes them here
+            page.click("#btn-pull")
+            page.wait_for_timeout(500)
+            urllib.request.urlopen(urllib.request.Request(
+                BASE + "/api/files/pull/done", method="POST", headers={"Content-Type": "application/json"},
+                data=json.dumps({"request": api("/api/files/pull")["request"], "removed": 1,
+                                 "gone": ["flowmulti.gcode"]}).encode()))
+            page.wait_for_timeout(3000)
+            if any(f["name"] == "flowmulti.gcode" for f in api("/api/files")["files"]):
+                problems.append("Pull now: a file gone from the PC isn't deleted after OK")
 
             # presets: edit + save must not duplicate
             page.goto(BASE + "/presets.html", wait_until="networkidle")

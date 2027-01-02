@@ -1455,3 +1455,15 @@ A load that didn't take went 2 -> 3 -> 0 in 1.4 s, so a load counts only after >
   `camera.go2rtc_local` (default `http://127.0.0.1:1984`, same CT; go2rtc lets localhost in without its
   password). Only when `camera.go2rtc_url` is a `/rtc/...` path. Before this `/rtc` existed only behind Caddy on
   spool.branchlab, so the camera was blank on `http://192.168.178.54:8000` (the phone app's address).
+
+## 25. Gcode folder: moves and deletes (2 Jan 2027, Claude in chat)
+
+- The PC helper's gcode folder sync also removes files on the printer/SpoolSync that were moved, renamed or
+  deleted in the PC folder (Jake, 2 Jan; it was upload-only before). Move = upload to the new place, then delete
+  the old copy. Folders gone from the PC are removed once empty.
+- Only files in the helper's state (sent from this PC, or found there identical) are candidates, and only if the
+  printer's copy still has the same size. Seen missing in two loops, or at once on Pull now. Skipped when the PC
+  folder is missing or part of it can't be read, and while the printer is off. A printing file is retried later.
+- Held back, never deleted on its own: everything gone when the PC folder is empty, more than 5 files that are
+  also more than are left, and files already gone when this version first ran. Pull now returns them as `gone`
+  and the Files tab asks. Changing the folder setting starts with a fresh state.

@@ -14,8 +14,10 @@ file Orca replaced is put back, and it keeps itself up to date from SpoolSync (/
 
 Gcode folder (optional): set "gcode_folder" in %LOCALAPPDATA%\SpoolSync\settings.json (the
 installer does this from $env:SPOOLSYNC_GCODE_DIR). New or changed .gcode/.bgcode files in it are
-uploaded to the printer (through SpoolSync) into the same subfolders. One way only: nothing is
-ever deleted on the printer. Files already on the printer with the same size are not re-sent.
+uploaded to the printer (through SpoolSync) into the same subfolders. A file moved, renamed or
+deleted in that folder is moved or deleted there too. Only files this PC sent (or found already
+there, identical) are ever removed: files that only exist on the printer/SpoolSync are left alone.
+Files already on the printer with the same size are not re-sent.
 
     pythonw spoolsync-orca-sync.py --server http://192.168.178.54:8000
     python  spoolsync-orca-sync.py --server http://192.168.178.54:8000 --once     (one sync, prints what it did)
@@ -27,6 +29,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -155,13 +158,34 @@ def upload_gcode(server: str, token: str | None, folder: str, file: Path) -> Non
         r.read()
 
 
-class GcodeSync:
-    """Upload new/changed gcode from a PC folder to the printer, keeping subfolders."""
+def delete_remote(server: str, token: str | None, path: str, is_dir: bool = False) -> None:
+    req = urllib.request.Request(server.rstrip("/") + "/api/files?path=" + urllib.parse.quote(path)
+                                 + ("&dir=1" if is_dir else ""), method="DELETE")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        r.read()
 
-    def __init__(self, server: str, token: str | None, state_file: Path, uploader=None, lister=None):
+
+# extra keys in the state file; file keys are relative paths, so they never start with "/"
+ROOT_KEY = "/root"   # the PC folder the state belongs to
+HELD_KEY = "/held"   # gone from the PC, but not deleted on the printer until Jake says so
+MASS_DELETE = 5      # more files than this AND more than are left = probably not on purpose
+
+
+class GcodeSync:
+    """Mirror gcode from a PC folder to the printer, keeping subfolders: new/changed files are
+    uploaded, files that were moved or deleted on the PC are removed (see remove_gone)."""
+
+    def __init__(self, server: str, token: str | None, state_file: Path, uploader=None, lister=None,
+                 browser=None, deleter=None):
         self.server, self.token = server, token
         self.state_file = state_file
         self.state = load_json(state_file)          # relpath -> [size, mtime_ns] already on the printer
+        self.missing: set = set()                   # relpaths gone from the PC last loop
+        # the whole listing of a printer folder, and delete (path, is_dir)
+        self.browse = browser or (lambda folder: _get_json(server, token, "/api/files?path=" + urllib.parse.quote(folder)))
+        self.delete = deleter or (lambda path, is_dir: delete_remote(server, token, path, is_dir))
         self.seen: dict = {}                        # relpath -> (size, mtime_ns) last loop (still being written?)
         self.upload = uploader or (lambda folder, f: upload_gcode(server, token, folder, f))
         self.list_remote = lister or (lambda folder: {
@@ -171,16 +195,21 @@ class GcodeSync:
     def run(self, root: Path, now_please: bool = False) -> dict:
         """now_please (Pull now from SpoolSync): don't wait a loop to see the file is finished,
         only that it hasn't changed for 3 s."""
-        stats = {"uploaded": 0, "already_there": 0, "failed": 0, "errors": []}
+        stats = {"uploaded": 0, "already_there": 0, "removed": 0, "failed": 0, "errors": [], "gone": []}
         if not root.is_dir():
             return stats
+        before = json.dumps(self.state)
+        first_look = ROOT_KEY not in self.state
+        if self.state.get(ROOT_KEY, str(root)) != str(root):
+            # another folder was set: what the old one had says nothing about this one
+            self.state, self.missing, first_look = {}, set(), False
         remote_cache: dict = {}
         now = time.time()
-        for f in sorted(root.rglob("*")):
-            if not f.is_file() or f.suffix.lower() not in GCODE_EXT or f.name.startswith((".", "~")):
-                continue
+        files, complete = self.scan(root)
+        if complete or not first_look:  # the first look only counts when it saw everything
+            self.state[ROOT_KEY] = str(root)
+        for f, st in files:
             rel = f.relative_to(root).as_posix()
-            st = f.stat()
             sig = [st.st_size, st.st_mtime_ns]
             folder = f.parent.relative_to(root).as_posix()
             folder = "" if folder == "." else folder
@@ -229,12 +258,120 @@ class GcodeSync:
                 stats["failed"] += 1
                 stats["errors"].append(f"{rel}: {e}"[:300])
                 log(f"upload of {rel} failed, will retry: {e}")
-        if stats["uploaded"] or stats["already_there"]:
+        if complete:  # a folder that couldn't be read would look like deleted files
+            here = {f.relative_to(root).as_posix(): [st.st_size, st.st_mtime_ns] for f, st in files}
+            self.remove_gone(root, here, stats, now_please, first_look)
+        if json.dumps(self.state) != before:
             try:
                 self.state_file.write_text(json.dumps(self.state), encoding="utf-8")
             except OSError:
                 pass
         return stats
+
+    @staticmethod
+    def scan(root: Path) -> tuple[list, bool]:
+        """([(file, stat)], everything could be read?)"""
+        errors: list = []
+        found = []
+        for folder, _dirs, names in os.walk(root, onerror=errors.append):
+            for n in names:
+                f = Path(folder) / n
+                if f.suffix.lower() not in GCODE_EXT or n.startswith((".", "~")):
+                    continue
+                try:
+                    if f.is_file():
+                        found.append((f, f.stat()))
+                except OSError as e:
+                    errors.append(e)
+        return sorted(found, key=lambda x: x[0]), not errors
+
+    def remove_gone(self, root: Path, here: dict, stats: dict, now_please: bool, first_look: bool) -> None:
+        """Delete on the printer what was moved or deleted on the PC. `here`: relpath -> sig of
+        every gcode file on the PC now.
+
+        - A moved/renamed file (same size and time elsewhere in the folder) goes only once its new
+          place has been sent.
+        - Held back instead of deleted: files already gone when this feature arrived, and a lot of
+          files vanishing at once. Pull now reports them ("gone") and the Files tab asks.
+        - The printer's copy is left alone if it isn't the one this PC sent (other size)."""
+        gone = {rel for rel in self.state if not rel.startswith("/") and rel not in here}
+        places: dict = {}
+        for rel, sig in here.items():
+            places.setdefault(tuple(sig), []).append(rel)
+        moved = {rel for rel in gone if tuple(self.state[rel]) in places}
+        deleted = gone - moved
+        held = set(self.state.get(HELD_KEY, [])) & deleted
+        new = deleted - held
+        if new and (first_look or not here or (len(new) > MASS_DELETE and len(new) > len(here))):
+            log(f"{len(new)} files are gone from the PC folder; not deleting them on the printer without asking "
+                "(press Pull now on the Files tab): " + ", ".join(sorted(new))[:1000])
+            held |= new
+        # seen missing twice (30 s apart), so a file being replaced isn't taken for a deleted one
+        confirmed = gone - held if now_please else (gone - held) & self.missing
+        self.missing = gone
+        listings: dict = {}
+        cleared = set()   # folders something was deleted from
+        for rel in sorted(confirmed | (held if now_please else set())):
+            sig = self.state[rel]
+            if rel in moved and not any(self.state.get(p) == sig for p in places[tuple(sig)]):
+                continue  # the new copy isn't on the printer yet
+            folder, _, name = rel.rpartition("/")
+            try:
+                there = self.remote_files(folder, listings)
+                if there is None:
+                    continue  # printer off: try again later
+                if name not in there or there[name] != sig[0]:
+                    if name in there:
+                        log(f"{rel} is gone from the PC, but the printer has a different file there - left alone")
+                elif rel in held:
+                    stats["gone"].append(rel)
+                    continue
+                else:
+                    self.delete(rel, False)
+                    cleared.add(folder)
+                    stats["removed"] += 1
+                    log(f"{'moved' if rel in moved else 'deleted'} on the PC: removed {rel} from the printer")
+                self.state.pop(rel, None)
+                self.missing.discard(rel)
+                held.discard(rel)
+            except Exception as e:  # e.g. it's printing
+                stats["failed"] += 1
+                stats["errors"].append(f"{rel}: {e}"[:300])
+                log(f"removing {rel} failed, will retry: {e}")
+        if held:
+            self.state[HELD_KEY] = sorted(held)
+        else:
+            self.state.pop(HELD_KEY, None)
+        for folder in sorted(cleared, key=len, reverse=True):
+            self.remove_empty(root, folder)
+
+    def remote_files(self, folder: str, listings: dict):
+        """name -> size in a printer folder; {} if the folder is gone; None if the printer is off
+        (SpoolSync then lists only what it keeps itself)."""
+        if folder not in listings:
+            try:
+                out = self.browse(folder)
+                listings[folder] = None if out.get("printer_offline") else {
+                    f["name"]: f.get("size") for f in out.get("files", [])}
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                listings[folder] = {}
+        return listings[folder]
+
+    def remove_empty(self, root: Path, folder: str) -> None:
+        """A folder moved or deleted on the PC: remove it on the printer once nothing is in it."""
+        while folder and not (root / folder).exists():
+            try:
+                out = self.browse(folder)
+                if out.get("printer_offline") or out.get("files") or out.get("dirs"):
+                    return
+                self.delete(folder, True)
+                log(f"removed the empty folder {folder} from the printer")
+            except Exception as e:
+                log(f"couldn't remove the empty folder {folder}: {e}")
+                return
+            folder = folder.rpartition("/")[0]
 
 
 def self_update(server: str, argv) -> None:
@@ -368,7 +505,7 @@ def pull_if_asked(server: str, token: str | None, gcode: "GcodeSync", pulled):
         _post_json(server, token, "/api/files/pull/done", {"request": req, **stats})
     except Exception as e:
         log(f"couldn't report the pull: {e}")
-    log(f"pull now: {stats['uploaded']} uploaded, {stats['failed']} failed")
+    log(f"pull now: {stats['uploaded']} uploaded, {stats.get('removed', 0)} removed, {stats['failed']} failed")
     return req
 
 
